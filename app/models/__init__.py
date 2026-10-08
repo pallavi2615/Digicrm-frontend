@@ -32,7 +32,25 @@ from app.models.pack import PackConfig
 from app.models.proposal_event import ProposalEvent 
 from app.models.cms import CmsPage, CmsPost, CmsHomeSlide, CmsMenuItem, CmsCampaign, CmsSeoSettings
 from app.models.workspace_template import WorkspaceTemplateLibrary
-
+from app.models.brand import BrandAccount, CreatorProfile, BrandCampaign, CampaignApplication, BrandDeal, DealDeliverable, DealComment, DealInvoice, CreatorBrief
+from app.models.education import (
+    EducationSetup, EduBranch, EduCourse, EduBatch,
+)
+from app.models.realestate import (
+    ReAssignmentRule,
+    ReChannelPartner,
+    ReClient,
+    ReCommission,
+    ReDeal,
+    ReDocument,
+    ReFollowup,
+    ReLoan,
+    ReNegotiation,
+    RePaymentSchedule,
+    ReProject,
+    ReProperty,
+    ReSiteVisit,
+)
 __all__ = [
     "Tenant",
     "User",
@@ -79,5 +97,31 @@ __all__ = [
     "CmsMenuItem", 
     "CmsSeoSettings",
     "CmsCampaign", 
-    "WorkspaceTemplateLibrary"
+    "WorkspaceTemplateLibrary",
+    "BrandAccount", 
+    "CreatorProfile", 
+    "BrandCampaign",
+    "CampaignApplication", 
+    "BrandDeal", 
+    "DealDeliverable",
+    "DealComment", 
+    "DealInvoice", 
+    "CreatorBrief",
+    "EducationSetup", 
+    "EduBranch", 
+    "EduCourse", 
+    "EduBatch",
+    "ReChannelPartner",
+    "ReClient",
+    "ReAssignmentRule",
+    "ReCommission",
+    "ReDeal",
+    "ReDocument",
+    "ReFollowup",
+    "ReLoan",
+    "ReNegotiation",
+    "RePaymentSchedule",
+    "ReProject",
+    "ReProperty",
+    "ReSiteVisit",    
 ]

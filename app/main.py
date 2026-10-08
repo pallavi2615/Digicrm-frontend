@@ -57,6 +57,10 @@ from app.models.cms import (
 from app.routes import workspace_template_routes
 from app.models.workspace_template import WorkspaceTemplateLibrary
 from app.routes import payout_routes
+from app.routes import brand_routes
+from app.routes import education_routes
+from app.routes import realestate_routes
+from app.routes import re_buyer_routes
 
 logger = logging.getLogger(__name__)
 
@@ -122,6 +126,11 @@ app.include_router(proposal_event_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(cms_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(workspace_template_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(payout_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(brand_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(education_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(realestate_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(re_buyer_routes.router, prefix=settings.API_V1_PREFIX)
+
 
 # Public webhook (no /api/v1 prefix)
 app.include_router(webhook_routes.router)                    
