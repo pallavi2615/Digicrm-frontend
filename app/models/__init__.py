@@ -51,6 +51,10 @@ from app.models.realestate import (
     ReProperty,
     ReSiteVisit,
 )
+from .industry_workspace import IndustryWorkspace
+
+
+
 __all__ = [
     "Tenant",
     "User",
@@ -123,5 +127,6 @@ __all__ = [
     "RePaymentSchedule",
     "ReProject",
     "ReProperty",
-    "ReSiteVisit",    
+    "ReSiteVisit",
+    "IndustryWorkspace",    
 ]

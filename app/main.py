@@ -51,9 +51,7 @@ from app.routes import lead_source_routes
 from app.routes import pack_routes
 from app.routes import proposal_event_routes
 from app.routes import cms_routes
-from app.models.cms import (
-    CmsPage, CmsPost, CmsHomeSlide, CmsMenuItem, CmsCampaign, CmsSeoSettings
-) 
+from app.models.cms import (CmsPage, CmsPost, CmsHomeSlide, CmsMenuItem, CmsCampaign, CmsSeoSettings) 
 from app.routes import workspace_template_routes
 from app.models.workspace_template import WorkspaceTemplateLibrary
 from app.routes import payout_routes
@@ -61,6 +59,8 @@ from app.routes import brand_routes
 from app.routes import education_routes
 from app.routes import realestate_routes
 from app.routes import re_buyer_routes
+from app.routes import agency_routes
+from app.routes import workspace_routes
 
 logger = logging.getLogger(__name__)
 
@@ -130,7 +130,8 @@ app.include_router(brand_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(education_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(realestate_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(re_buyer_routes.router, prefix=settings.API_V1_PREFIX)
-
+app.include_router(agency_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(workspace_routes.router, prefix=settings.API_V1_PREFIX)
 
 # Public webhook (no /api/v1 prefix)
 app.include_router(webhook_routes.router)                    

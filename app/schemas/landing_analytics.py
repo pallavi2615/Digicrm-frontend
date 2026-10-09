@@ -66,3 +66,18 @@ class LandingAnalyticsResponse(BaseModel):
     top_sources: List[SourceRow]
     recent_events: List[RecentEventRow]
     range_days: int
+
+class RawEventOut(BaseModel):
+    tenant_id: str
+    event_type: str
+    source: Optional[str] = None
+    utm_source: Optional[str] = None
+    session_id: Optional[str] = None
+    created_at: str
+
+    class Config:
+        from_attributes = True
+
+
+class QualifiedCountOut(BaseModel):
+    count: int

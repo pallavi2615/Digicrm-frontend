@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 from sqlalchemy import desc, func, distinct
 from typing import Optional
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta 
 
 from app.db.database import get_db
 from app.core.permissions import require_role
@@ -29,6 +29,8 @@ from app.schemas.landing_analytics import (
     LandingKPI,
     SourceRow,
     RecentEventRow,
+    RawEventOut, 
+    QualifiedCountOut,
 )
 
 router = APIRouter(prefix="/landing", tags=["Landing Analytics"])
@@ -217,3 +219,78 @@ def get_landing_analytics(
         recent_events=recent_events,
         range_days=days,
     )
+@router.get("/events", response_model=list[RawEventOut])
+def get_raw_events(
+    tenant_id: Optional[str] = Query(None),
+    from_date: str = Query(..., alias="from"),
+    to_date: str = Query(..., alias="to"),
+    user: User = Depends(require_role(SA_CONST, ADMIN_ROLE, MANAGER_ROLE)),
+    db: Session = Depends(get_db),
+):
+    """Raw landing events for a date range (conversions page)."""
+    from_dt = datetime.fromisoformat(f"{from_date}T00:00:00")
+    to_dt   = datetime.fromisoformat(f"{to_date}T23:59:59")
+
+    q = db.query(LandingEvent).filter(
+        LandingEvent.created_at >= from_dt,
+        LandingEvent.created_at <= to_dt,
+    )
+
+    # Tenant scoping
+    if user.role != SA_CONST:
+        if not user.tenant_id:
+            raise HTTPException(400, "User has no tenant")
+        q = q.filter(LandingEvent.tenant_id == user.tenant_id)
+    elif tenant_id and tenant_id != "all":
+        q = q.filter(LandingEvent.tenant_id == int(tenant_id))
+
+    q = q.order_by(desc(LandingEvent.created_at)).limit(20000)
+
+    return [
+        RawEventOut(
+            tenant_id=str(e.tenant_id),
+            event_type=e.event_type,
+            source=e.source,
+            utm_source=getattr(e, "utm_source", None),
+            session_id=e.session_id,
+            created_at=e.created_at.isoformat(),
+        )
+        for e in q.all()
+    ]
+
+
+# ============================================================
+# QUALIFIED LEADS COUNT — Conversions funnel
+# ============================================================
+
+QUALIFIED_STATUSES = ["qualified", "contacted", "proposal_sent", "negotiation", "won"]
+
+
+@router.get("/qualified-count", response_model=QualifiedCountOut)
+def get_qualified_count(
+    tenant_id: Optional[str] = Query(None),
+    from_date: str = Query(..., alias="from"),
+    to_date: str = Query(..., alias="to"),
+    user: User = Depends(require_role(SA_CONST, ADMIN_ROLE, MANAGER_ROLE)),
+    db: Session = Depends(get_db),
+):
+    """Count of leads in qualified-stage statuses within the date range."""
+    from app.models.lead import Lead  # adjust path if your Lead lives elsewhere
+
+    from_dt = datetime.fromisoformat(f"{from_date}T00:00:00")
+    to_dt   = datetime.fromisoformat(f"{to_date}T23:59:59")
+
+    q = db.query(func.count(Lead.id)).filter(
+        Lead.created_at >= from_dt,
+        Lead.created_at <= to_dt,
+        Lead.status.in_(QUALIFIED_STATUSES),
+    )
+
+    if user.role != SA_CONST:
+        if not user.tenant_id:
+            raise HTTPException(400, "User has no tenant")
+        q = q.filter(Lead.tenant_id == user.tenant_id)
+    elif tenant_id and tenant_id != "all":
+        q = q.filter(Lead.tenant_id == int(tenant_id))
+
+    return QualifiedCountOut(count=q.scalar() or 0)

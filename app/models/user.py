@@ -18,6 +18,13 @@ class User(Base):
     department = Column(String(100))
     designation = Column(String(100))
     tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True)
+    manager_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
 
     reset_token = Column(String(255), nullable=True, index=True)
     reset_token_expires = Column(DateTime(timezone=True), nullable=True)

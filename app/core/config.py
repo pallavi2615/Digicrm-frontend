@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
-    CORS_ORIGINS: str = "http://localhost:8081"
+    CORS_ORIGINS: str = "http://localhost:8080", "http://localhost:8081", "http://127.0.0.1:8080", "http://127.0.0.1:8081"
     FRONTEND_URL: str = "http://localhost:8081"
     WEBHOOK_BASE_URL: str = "http://localhost:8000/webhook"
 

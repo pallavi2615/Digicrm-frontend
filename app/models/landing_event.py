@@ -53,6 +53,7 @@ class LandingEvent(Base):
 
     # ── Context ──
     source = Column(String(200), nullable=True, index=True)
+    utm_source  = Column(String, nullable=True)
     page_url = Column(String(1000), nullable=True)
     user_agent = Column(String(500), nullable=True)
     ip_address = Column(String(45), nullable=True)
