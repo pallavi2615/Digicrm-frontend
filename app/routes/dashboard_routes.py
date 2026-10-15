@@ -502,8 +502,7 @@
 
 
 
-
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy import func, desc, extract
 from datetime import date, datetime, timedelta
@@ -524,6 +523,10 @@ from app.models.lead import Lead
 from app.models.proposal import Proposal
 from app.models.audit_log import AuditLog
 from app.models.task import Task
+from app.models.tenant import Tenant
+from app.models.industry import Industry
+from app.models.it_project import ITProject
+from app.models.it_ticket import ITTicket
 from dateutil.relativedelta import relativedelta
 
 router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
@@ -561,6 +564,73 @@ def _scope_audit(query, user, db):
     return query.filter(
         AuditLog.tenant_id == user.tenant_id,
         AuditLog.user_id == user.id,
+    )
+
+
+# ════════════════════════════════════════════════════════════
+# INDUSTRY RESOLVER (for industry-specific endpoints)
+# ════════════════════════════════════════════════════════════
+
+# Maps industry name (lowercased) → normalized slug
+INDUSTRY_SLUG_MAP = {
+    "it company": "it",
+    "it": "it",
+    "information technology": "it",
+    "real estate": "realestate",
+    "realestate": "realestate",
+    "property": "realestate",
+    "fintech dsa": "fintech",
+    "fintech": "fintech",
+    "education": "education",
+    "coaching": "coaching",
+    "healthcare": "healthcare",
+    "healthcare clinics": "healthcare",
+    "insurance": "insurance",
+    "automotive": "automotive",
+    "travel": "travel",
+    "manufacturing": "manufacturing",
+    "product sales": "productsales",
+    "creator": "creator",
+    "creator crm": "creator",
+    "distribution": "distribution",
+    "distribution os": "distribution",
+    "restaurant": "restaurant",
+    "restaurant os": "restaurant",
+}
+
+
+def _resolve_industry_key(
+    user: User,
+    db: Session,
+    requested: Optional[str] = None,
+) -> Optional[str]:
+    """
+    Resolve industry key for the current user.
+
+    - SuperAdmin: `requested` param (from frontend switcher) use karo.
+    - Tenant user: apni industry DB (Tenant.industry_id → Industry.name) se nikalo.
+    """
+    if user.role == SA_CONST:
+        if not requested:
+            return None
+        return requested.lower().replace(" ", "").replace("-", "").replace("_", "")
+
+    # Tenant user → DB se resolve
+    if not user.tenant_id:
+        return None
+
+    tenant = db.query(Tenant).filter(Tenant.id == user.tenant_id).first()
+    if not tenant or not tenant.industry_id:
+        return None
+
+    industry = db.query(Industry).filter(Industry.id == tenant.industry_id).first()
+    if not industry:
+        return None
+
+    name = (industry.name or "").lower().strip()
+    return INDUSTRY_SLUG_MAP.get(
+        name,
+        name.replace(" ", "").replace("-", "").replace("_", ""),
     )
 
 
@@ -903,4 +973,210 @@ def get_top_performers(
             {"source": row.source or "unknown", "count": int(row.count or 0)}
             for row in top_sources
         ],
+    }
+
+
+# ════════════════════════════════════════════════════════════
+# INDUSTRY-SPECIFIC DASHBOARD — IT
+# ════════════════════════════════════════════════════════════
+@router.get("/industry/it")
+def get_it_industry_dashboard(
+    user: User = Depends(require_feature_permission("dashboard", "view")),
+    db: Session = Depends(get_db),
+):
+    """
+    IT industry-specific metrics for the combined dashboard.
+    Sirf tab allowed jab user ka industry 'it' ho (ya SuperAdmin ho).
+    """
+    # Security check
+    if user.role != SA_CONST:
+        industry_key = _resolve_industry_key(user, db)
+        if industry_key != "it":
+            raise HTTPException(403, "Access denied: not an IT industry tenant")
+
+    # ── Scoping helpers ──
+    def _scope_projects(query):
+        if user.role == SA_CONST:
+            return query
+        if not user.tenant_id:
+            return query.filter(ITProject.id == -1)
+        return query.filter(ITProject.tenant_id == user.tenant_id)
+
+    def _scope_tickets(query):
+        if user.role == SA_CONST:
+            return query
+        if not user.tenant_id:
+            return query.filter(ITTicket.id == -1)
+        return query.filter(ITTicket.tenant_id == user.tenant_id)
+
+    # ── KPI 1: Active Projects ──
+    active_projects = _scope_projects(
+        db.query(func.count(ITProject.id))
+    ).filter(ITProject.status == "active").scalar() or 0
+
+    # ── KPI 2: Delivered ──
+    delivered = _scope_projects(
+        db.query(func.count(ITProject.id))
+    ).filter(ITProject.status == "delivered").scalar() or 0
+
+    # ── KPI 3: Open Tickets ──
+    open_tickets = _scope_tickets(
+        db.query(func.count(ITTicket.id))
+    ).filter(ITTicket.status == "open").scalar() or 0
+
+    # ── KPI 4: Revenue Booked ──
+    revenue_booked = _scope_projects(
+        db.query(func.coalesce(func.sum(ITProject.amount), 0))
+    ).scalar() or 0
+
+    # ── Chart 1: Projects by Stage ──
+    projects_by_stage = _scope_projects(
+        db.query(
+            ITProject.stage,
+            func.count(ITProject.id).label("count"),
+        )
+    ).group_by(ITProject.stage).all()
+
+    # ── Chart 2: Tickets by Priority ──
+    tickets_by_priority = _scope_tickets(
+        db.query(
+            ITTicket.priority,
+            func.count(ITTicket.id).label("count"),
+        )
+    ).group_by(ITTicket.priority).all()
+
+    return {
+        "industry": "it",
+        "active_projects": int(active_projects),
+        "delivered": int(delivered),
+        "open_tickets": int(open_tickets),
+        "revenue_booked": float(revenue_booked),
+        "projects_by_stage": [
+            {"stage": row.stage or "unknown", "count": int(row.count or 0)}
+            for row in projects_by_stage
+        ],
+        "tickets_by_priority": [
+            {"priority": row.priority or "medium", "count": int(row.count or 0)}
+            for row in tickets_by_priority
+        ],
+    }
+
+
+# ════════════════════════════════════════════════════════════
+# INDUSTRY-SPECIFIC DASHBOARD — REAL ESTATE
+# ════════════════════════════════════════════════════════════
+@router.get("/industry/realestate")
+def get_realestate_industry_dashboard(
+    user: User = Depends(require_feature_permission("dashboard", "view")),
+    db: Session = Depends(get_db),
+):
+    """
+    Real Estate industry-specific metrics.
+    Agar RE models available nahi hain toh graceful empty response.
+    """
+    if user.role != SA_CONST:
+        industry_key = _resolve_industry_key(user, db)
+        if industry_key != "realestate":
+            raise HTTPException(403, "Access denied: not a Real Estate tenant")
+
+    # Try importing RE models — graceful fallback
+    try:
+        from app.models.realestate import Property, SiteVisit
+    except ImportError:
+        return {
+            "industry": "realestate",
+            "properties_listed": 0,
+            "site_visits_this_week": 0,
+            "deals_closed": 0,
+            "inventory_available": 0,
+            "visits_by_status": [],
+            "properties_by_type": [],
+        }
+
+    def _scope_property(query):
+        if user.role == SA_CONST:
+            return query
+        if not user.tenant_id:
+            return query.filter(Property.id == -1)
+        return query.filter(Property.tenant_id == user.tenant_id)
+
+    def _scope_visits(query):
+        if user.role == SA_CONST:
+            return query
+        if not user.tenant_id:
+            return query.filter(SiteVisit.id == -1)
+        return query.filter(SiteVisit.tenant_id == user.tenant_id)
+
+    # ── KPIs ──
+    properties_listed = _scope_property(db.query(func.count(Property.id))).scalar() or 0
+
+    inventory_available = _scope_property(
+        db.query(func.count(Property.id))
+    ).filter(Property.status == "available").scalar() or 0
+
+    week_start = date.today() - timedelta(days=date.today().weekday())
+    site_visits_this_week = _scope_visits(
+        db.query(func.count(SiteVisit.id))
+    ).filter(SiteVisit.scheduled_at >= week_start).scalar() or 0
+
+    deals_closed = _scope_property(
+        db.query(func.count(Property.id))
+    ).filter(Property.status == "sold").scalar() or 0
+
+    # ── Charts ──
+    visits_by_status = _scope_visits(
+        db.query(
+            SiteVisit.status,
+            func.count(SiteVisit.id).label("count"),
+        )
+    ).group_by(SiteVisit.status).all()
+
+    properties_by_type = _scope_property(
+        db.query(
+            Property.property_type,
+            func.count(Property.id).label("count"),
+        )
+    ).group_by(Property.property_type).all()
+
+    return {
+        "industry": "realestate",
+        "properties_listed": int(properties_listed),
+        "site_visits_this_week": int(site_visits_this_week),
+        "deals_closed": int(deals_closed),
+        "inventory_available": int(inventory_available),
+        "visits_by_status": [
+            {"status": row.status or "pending", "count": int(row.count or 0)}
+            for row in visits_by_status
+        ],
+        "properties_by_type": [
+            {"type": row.property_type or "unknown", "count": int(row.count or 0)}
+            for row in properties_by_type
+        ],
+    }
+
+
+# ════════════════════════════════════════════════════════════
+# GENERIC INDUSTRY DISPATCHER (future-proof)
+# ════════════════════════════════════════════════════════════
+@router.get("/industry/{industry_key}")
+def get_industry_dashboard(
+    industry_key: str,
+    user: User = Depends(require_feature_permission("dashboard", "view")),
+    db: Session = Depends(get_db),
+):
+    """
+    Dynamic industry dispatcher.
+    Naye industry add karne ke liye bas naya handler add karo.
+    """
+    key = industry_key.lower().replace(" ", "").replace("-", "").replace("_", "")
+
+    if key == "it":
+        return get_it_industry_dashboard(user=user, db=db)
+    if key == "realestate":
+        return get_realestate_industry_dashboard(user=user, db=db)
+
+    # Fallback: graceful empty
+    return {
+        "industry": key,
+        "message": "No industry dashboard configured",
     }

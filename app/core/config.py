@@ -14,9 +14,9 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
-    CORS_ORIGINS: str = "http://localhost:8080", "http://localhost:8081", "http://127.0.0.1:8080", "http://127.0.0.1:8081"
-    FRONTEND_URL: str = "http://localhost:8081"
-    WEBHOOK_BASE_URL: str = "http://localhost:8000/webhook"
+    CORS_ORIGINS: str = "http://localhost:8080", "http://localhost:8081", "http://localhost:5173", "http://127.0.0.1:8080", "http://127.0.0.1:8081", "http://127.0.0.1:5173"
+    FRONTEND_URL: str = "http://localhost:8080", "http://localhost:5173"
+    WEBHOOK_BASE_URL: str = "http://localhost:8000/webhook", "http://localhost:5173/webhook"
 
     # SMTP Settings (naya)
     SMTP_HOST: str = "smtp.gmail.com"
@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     SMTP_FROM_EMAIL: str = "noreply@digicrm.ai"
     SMTP_FROM_NAME: str = "DigiCRM AI"
     SMTP_USE_TLS: bool = True
+
+    BHARAT_VERIFY_BASE_URL: str = "http://192.168.1.54:8001"
+    BHARAT_VERIFY_JWT_KEY: str = ""
+    BHARAT_VERIFY_PARTNER_ID: str = "ESP00062"
    
 
     # Token expiry

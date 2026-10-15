@@ -556,8 +556,6 @@
 #     db.commit()
 #     return None
 
-
-
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile, File
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
@@ -568,7 +566,7 @@ import io
 import json
 import logging
 from io import StringIO
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 
 from app.db.database import get_db
@@ -583,10 +581,12 @@ from app.core.constants import (
 from app.core.scoping import scope_leads, ensure_can_view_lead
 from app.services.audit_service import AuditService
 from app.services.notification_service import NotificationService
+from app.services.lead_service import auto_assign_lead, bulk_auto_assign_leads
 from app.models.user import User
 from app.models.lead import Lead
 from app.models.company import Company
 from app.models.contact import Contact
+from app.models.lead_schedule import LeadSchedule, ScheduleStatus
 from app.schemas.lead import (
     LeadCreate,
     LeadUpdate,
@@ -594,6 +594,23 @@ from app.schemas.lead import (
     LeadStatusUpdate,
     LeadImportResult,
 )
+
+# ── Optional models (present in most projects) ──
+try:
+    from app.models.proposal import Proposal
+except ImportError:
+    Proposal = None
+
+try:
+    from app.models.Followup import FollowupTask
+except ImportError:
+    FollowupTask = None
+
+try:
+    from app.models.task import Task
+except ImportError:
+    Task = None
+
 
 logger = logging.getLogger(__name__)
 
@@ -718,7 +735,7 @@ def export_leads(
 
 
 # ════════════════════════════════════════════════════════════
-# IMPORT
+# IMPORT (CSV) — AUTO-ASSIGN ENABLED
 # ════════════════════════════════════════════════════════════
 @router.post("/import", response_model=LeadImportResult)
 async def import_leads(
@@ -727,6 +744,9 @@ async def import_leads(
     current_user: User = Depends(get_current_user),
 ):
     tenant_id = current_user.tenant_id
+    if not tenant_id:
+        raise HTTPException(400, "User has no tenant")
+
     content = (await file.read()).decode("utf-8-sig")
     reader = csv.DictReader(StringIO(content))
 
@@ -741,6 +761,7 @@ async def import_leads(
 
     total_rows = imported = failed = 0
     errors: List[str] = []
+    created_leads: List[Lead] = []
 
     for idx, row in enumerate(reader, start=2):
         total_rows += 1
@@ -780,22 +801,28 @@ async def import_leads(
 
             lead_in = LeadCreate(**cleaned)
 
-            # Executive → always self
             if current_user.role == EXECUTIVE_ROLE:
                 lead_in.assigned_to = current_user.id
 
+            manual_assigned_to = lead_in.assigned_to
+
             nested = db.begin_nested()
             try:
+                lead_data = lead_in.model_dump(exclude_none=True)
+                lead_data.pop("assigned_to", None)
+
                 lead = Lead(
-                    **lead_in.model_dump(exclude_none=True),
+                    **lead_data,
                     tenant_id=tenant_id,
                     status="new",
                     score=0,
+                    assigned_to=manual_assigned_to,
                 )
                 db.add(lead)
                 db.flush()
                 nested.commit()
                 imported += 1
+                created_leads.append(lead)
             except Exception:
                 nested.rollback()
                 raise
@@ -804,6 +831,11 @@ async def import_leads(
             failed += 1
             errors.append(f"Row {idx}: {str(e)}")
             continue
+
+    unassigned = [l for l in created_leads if not l.assigned_to]
+    if unassigned:
+        assigned_count = bulk_auto_assign_leads(db, unassigned)
+        logger.info(f"Bulk auto-assigned {assigned_count} leads from import (tenant {tenant_id})")
 
     try:
         db.commit()
@@ -825,7 +857,7 @@ async def import_leads(
 
 
 # ════════════════════════════════════════════════════════════
-# CREATE
+# CREATE (Manual) — AUTO-ASSIGN ENABLED
 # ════════════════════════════════════════════════════════════
 @router.post("", response_model=LeadResponse, status_code=201)
 def create_lead(
@@ -837,21 +869,22 @@ def create_lead(
     if not user.tenant_id:
         raise HTTPException(400, "User has no tenant")
 
-    assigned_to = payload.assigned_to or user.id
-
     if user.role == EXECUTIVE_ROLE:
         assigned_to = user.id
-
-    if user.role == MANAGER_ROLE and payload.assigned_to:
-        target = db.query(User).filter(User.id == payload.assigned_to).first()
-        if not target:
-            raise HTTPException(404, "Assignee not found")
-        if not (
-            target.invited_by == user.id
-            or getattr(target, "manager_id", None) == user.id
-            or target.id == user.id
-        ):
-            raise HTTPException(403, "You can only assign leads to your team")
+    elif payload.assigned_to:
+        if user.role == MANAGER_ROLE:
+            target = db.query(User).filter(User.id == payload.assigned_to).first()
+            if not target:
+                raise HTTPException(404, "Assignee not found")
+            if not (
+                target.invited_by == user.id
+                or getattr(target, "manager_id", None) == user.id
+                or target.id == user.id
+            ):
+                raise HTTPException(403, "You can only assign leads to your team")
+        assigned_to = payload.assigned_to
+    else:
+        assigned_to = None
 
     lead = Lead(
         tenant_id=user.tenant_id,
@@ -869,6 +902,10 @@ def create_lead(
     )
     db.add(lead)
     db.flush()
+
+    if not lead.assigned_to:
+        auto_assign_lead(db, lead)
+        db.flush()
 
     AuditService(db).log_created_obj(
         entity_obj=lead, tenant_id=user.tenant_id, user=user, request=request,
@@ -888,6 +925,282 @@ def create_lead(
     db.commit()
     db.refresh(lead)
     return lead
+
+
+# ════════════════════════════════════════════════════════════
+# ⭐ 360° VIEW — MUST come BEFORE /{lead_id} route
+# ════════════════════════════════════════════════════════════
+@router.get("/{lead_id}/360")
+def get_lead_360(
+    lead_id: int,
+    user: User = Depends(require_feature_permission("leads", "view")),
+    db: Session = Depends(get_db),
+):
+    """
+    Aggregated 360° view of a lead:
+    profile, company, contact, schedules, tasks, proposals, timeline, stats.
+    """
+    lead = db.query(Lead).filter(Lead.id == lead_id).first()
+    if not lead:
+        raise HTTPException(404, "Lead not found")
+    ensure_can_view_lead(user, lead, db)
+
+    now = datetime.now(timezone.utc)
+    cf = lead.custom_fields or {}
+
+    # ── Basic info ──
+    profile = {
+        "id": lead.id,
+        "name": lead.name,
+        "email": lead.email,
+        "phone": lead.phone,
+        "designation": lead.designation or cf.get("designation"),
+        "company_name": lead.company_name,
+        "industry": cf.get("industry"),
+        "city": cf.get("city"),
+        "country": cf.get("country"),
+        "source": lead.source,
+        "status": lead.status,
+        "priority": lead.priority,
+        "score": lead.score,
+        "estimated_value": float(lead.estimated_value or 0),
+        "assigned_to": lead.assigned_to,
+        "assigned_to_name": None,
+        "message": lead.message,
+        "created_at": lead.created_at,
+        "updated_at": lead.updated_at,
+        "contact_id": lead.contact_id,
+        "company_id": lead.company_id,
+    }
+
+    if lead.assigned_to:
+        assignee = db.query(User).filter(User.id == lead.assigned_to).first()
+        if assignee:
+            profile["assigned_to_name"] = assignee.full_name or assignee.email
+
+    # ── Company info ──
+    company = None
+    if lead.company_id:
+        c = db.query(Company).filter(Company.id == lead.company_id).first()
+        if c:
+            company = {
+                "id": c.id,
+                "name": c.name,
+                "industry": getattr(c, "industry", None),
+                "location": getattr(c, "location", None),
+                "website": getattr(c, "website", None),
+            }
+
+    # ── Contact info ──
+    contact = None
+    if lead.contact_id:
+        ct = db.query(Contact).filter(Contact.id == lead.contact_id).first()
+        if ct:
+            contact = {
+                "id": ct.id,
+                "first_name": ct.first_name,
+                "last_name": ct.last_name,
+                "email": ct.email,
+                "phone": ct.phone,
+                "designation": ct.designation,
+            }
+
+    # ── Schedules ──
+    all_schedules = (
+        db.query(LeadSchedule)
+        .filter(LeadSchedule.lead_id == lead.id)
+        .order_by(LeadSchedule.scheduled_at.desc())
+        .all()
+    )
+
+    upcoming_schedules = [
+        {
+            "id": s.id,
+            "activity_type": s.activity_type,
+            "display_type": s.display_type,
+            "title": s.title,
+            "notes": s.notes,
+            "status": s.status.value if hasattr(s.status, "value") else str(s.status),
+            "priority": s.priority.value if hasattr(s.priority, "value") else str(s.priority),
+            "scheduled_at": s.scheduled_at,
+            "duration_minutes": s.duration_minutes,
+            "reminder_minutes_before": s.reminder_minutes_before,
+            "attachment_url": s.attachment_url,
+            "attachment_name": s.attachment_name,
+        }
+        for s in all_schedules
+        if s.scheduled_at >= now and s.status == ScheduleStatus.PENDING
+    ][::-1]
+
+    past_schedules = [
+        {
+            "id": s.id,
+            "activity_type": s.activity_type,
+            "display_type": s.display_type,
+            "title": s.title,
+            "notes": s.notes,
+            "status": s.status.value if hasattr(s.status, "value") else str(s.status),
+            "priority": s.priority.value if hasattr(s.priority, "value") else str(s.priority),
+            "scheduled_at": s.scheduled_at,
+            "duration_minutes": s.duration_minutes,
+            "completed_at": s.completed_at,
+            "attachment_url": s.attachment_url,
+            "attachment_name": s.attachment_name,
+        }
+        for s in all_schedules
+        if s.status != ScheduleStatus.PENDING or s.scheduled_at < now
+    ]
+
+    # ── Follow-up tasks ──
+    tasks = []
+    if FollowupTask is not None:
+        try:
+            ftasks = (
+                db.query(FollowupTask)
+                .filter(FollowupTask.lead_id == lead.id)
+                .order_by(desc(FollowupTask.created_at))
+                .limit(20)
+                .all()
+            )
+            tasks = [
+                {
+                    "id": t.id,
+                    "title": getattr(t, "title", None) or getattr(t, "subject", None),
+                    "status": getattr(t, "status", None),
+                    "due_at": getattr(t, "due_at", None) or getattr(t, "due_date", None),
+                    "created_at": getattr(t, "created_at", None),
+                }
+                for t in ftasks
+            ]
+        except Exception:
+            tasks = []
+
+    # ── Proposals ──
+    proposals = []
+    if Proposal is not None:
+        try:
+            props = (
+                db.query(Proposal)
+                .filter(Proposal.lead_id == lead.id)
+                .order_by(desc(Proposal.created_at))
+                .limit(20)
+                .all()
+            )
+            proposals = [
+                {
+                    "id": p.id,
+                    "title": getattr(p, "title", None),
+                    "status": getattr(p, "status", None),
+                    "amount": float(getattr(p, "amount", 0) or 0),
+                    "created_at": p.created_at,
+                }
+                for p in props
+            ]
+        except Exception:
+            proposals = []
+
+    # ── Timeline ──
+    timeline = []
+
+    timeline.append({
+        "type": "created",
+        "at": lead.created_at,
+        "title": "Lead created",
+        "description": f"Source: {lead.source or 'manual'}",
+    })
+
+    if lead.updated_at and lead.created_at and lead.updated_at != lead.created_at:
+        timeline.append({
+            "type": "updated",
+            "at": lead.updated_at,
+            "title": "Lead updated",
+            "description": None,
+        })
+
+    for s in all_schedules:
+        st = s.status.value if hasattr(s.status, "value") else str(s.status)
+        timeline.append({
+            "type": "schedule",
+            "subtype": s.activity_type,
+            "at": s.scheduled_at,
+            "title": s.title,
+            "description": s.notes,
+            "status": st,
+            "schedule_id": s.id,
+        })
+        if s.completed_at:
+            timeline.append({
+                "type": "schedule_completed",
+                "at": s.completed_at,
+                "title": f"Completed: {s.title}",
+                "description": None,
+            })
+
+    for t in tasks:
+        timeline.append({
+            "type": "task",
+            "at": t.get("created_at"),
+            "title": t.get("title") or "Follow-up task",
+            "description": f"Status: {t.get('status')}",
+        })
+
+    for p in proposals:
+        timeline.append({
+            "type": "proposal",
+            "at": p.get("created_at"),
+            "title": p.get("title") or "Proposal",
+            "description": f"Status: {p.get('status')} · ₹{p.get('amount', 0):,.0f}",
+        })
+
+    timeline = sorted(
+        [t for t in timeline if t.get("at")],
+        key=lambda x: x["at"],
+        reverse=True,
+    )[:50]
+
+    # ── Stats ──
+    total_schedules = len(all_schedules)
+    completed = sum(1 for s in all_schedules if s.status == ScheduleStatus.COMPLETED)
+    pending = sum(1 for s in all_schedules if s.status == ScheduleStatus.PENDING)
+    overdue = sum(
+        1 for s in all_schedules
+        if s.status == ScheduleStatus.PENDING and s.scheduled_at < now
+    )
+
+    next_schedule = None
+    if upcoming_schedules:
+        ns = upcoming_schedules[0]
+        next_schedule = {
+            "id": ns["id"],
+            "title": ns["title"],
+            "activity_type": ns["activity_type"],
+            "scheduled_at": ns["scheduled_at"],
+        }
+
+    stats = {
+        "total_schedules": total_schedules,
+        "completed_schedules": completed,
+        "pending_schedules": pending,
+        "overdue_schedules": overdue,
+        "total_proposals": len(proposals),
+        "total_tasks": len(tasks),
+        "estimated_value": profile["estimated_value"],
+        "next_schedule": next_schedule,
+    }
+
+    return {
+        "profile": profile,
+        "company": company,
+        "contact": contact,
+        "schedules": {
+            "upcoming": upcoming_schedules,
+            "past": past_schedules,
+        },
+        "tasks": tasks,
+        "proposals": proposals,
+        "timeline": timeline,
+        "stats": stats,
+    }
 
 
 # ════════════════════════════════════════════════════════════
@@ -1041,3 +1354,51 @@ def delete_lead(
     db.delete(lead)
     db.commit()
     return None
+
+
+# ════════════════════════════════════════════════════════════
+# BULK RE-ASSIGN
+# ════════════════════════════════════════════════════════════
+@router.post("/reassign-all")
+def reassign_all_leads(
+    user: User = Depends(require_feature_permission("leads", "edit")),
+    db: Session = Depends(get_db),
+):
+    if user.role not in (SA_CONST, ADMIN_ROLE, MANAGER_ROLE):
+        raise HTTPException(403, "Only admins/managers can reassign")
+
+    if not user.tenant_id:
+        raise HTTPException(400, "User has no tenant")
+
+    from app.services.lead_service import get_assignable_users
+
+    users = get_assignable_users(db, user.tenant_id)
+    if not users:
+        raise HTTPException(400, "No assignable users found")
+
+    leads = (
+        db.query(Lead)
+        .filter(
+            Lead.tenant_id == user.tenant_id,
+            Lead.status.in_(["new", "contacted", "qualified"]),
+        )
+        .order_by(Lead.created_at)
+        .all()
+    )
+
+    if not leads:
+        return {"total_leads": 0, "reassigned": 0, "users": len(users)}
+
+    for lead in leads:
+        lead.assigned_to = None
+    db.flush()
+
+    reassigned = bulk_auto_assign_leads(db, leads)
+
+    db.commit()
+
+    return {
+        "total_leads": len(leads),
+        "reassigned": reassigned,
+        "users": len(users),
+    }

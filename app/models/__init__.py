@@ -52,6 +52,10 @@ from app.models.realestate import (
     ReSiteVisit,
 )
 from .industry_workspace import IndustryWorkspace
+from .wallet import Wallet, WalletTransaction
+from .digiverify import VerificationCheck
+from .system_setting import SystemSettings
+from app.models.lead_schedule import LeadSchedule
 
 
 
@@ -70,6 +74,7 @@ __all__ = [
     "FollowupSequenceStep",
     "FollowupTask",
     "LeadResponse",
+    "LeadSchedule",
     "Task",
     "TaskAttachment",
     "CalendarEvent",
@@ -128,5 +133,9 @@ __all__ = [
     "ReProject",
     "ReProperty",
     "ReSiteVisit",
-    "IndustryWorkspace",    
+    "IndustryWorkspace",  
+    "Wallet", 
+    "WalletTransaction" , 
+    "VerificationCheck",
+    "SystemSettings",
 ]

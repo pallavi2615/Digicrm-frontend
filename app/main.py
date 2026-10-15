@@ -61,6 +61,21 @@ from app.routes import realestate_routes
 from app.routes import re_buyer_routes
 from app.routes import agency_routes
 from app.routes import workspace_routes
+from app.routes import wallet_routes
+from app.models.wallet import Wallet, WalletTransaction
+from app.models.digiverify import VerificationCheck
+from app.models.system_setting import SystemSettings
+from app.routes import wallet_routes, digiverify_routes
+from app.worker.bharat_verify_monitor import (
+    start_bharat_verify_monitor,
+    stop_bharat_verify_monitor,
+)
+from app.routes import lead_schedule_routes
+from app.worker.schedule_reminder import (
+    start_schedule_reminder_worker,
+    stop_schedule_reminder_worker,
+)
+
 
 logger = logging.getLogger(__name__)
 
@@ -132,6 +147,10 @@ app.include_router(realestate_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(re_buyer_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(agency_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(workspace_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(wallet_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(wallet_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(digiverify_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(lead_schedule_routes.router, prefix=settings.API_V1_PREFIX)
 
 # Public webhook (no /api/v1 prefix)
 app.include_router(webhook_routes.router)                    
@@ -155,6 +174,8 @@ def startup_event():
     # 1. Start workers
     start_worker()
     start_automation_worker()
+    start_bharat_verify_monitor()
+    start_schedule_reminder_worker() 
 
     # 2. Seed default CMS rows
     seed_defaults()
@@ -164,6 +185,8 @@ def startup_event():
 def shutdown_event():
     stop_worker()
     stop_automation_worker()
+    stop_bharat_verify_monitor()
+    stop_schedule_reminder_worker()
 
 
 def seed_defaults():

@@ -35,9 +35,11 @@ class Proposal(Base):
     amount = Column(Numeric(12, 2), default=0)
     currency = Column(String(10), default="INR")
     status = Column(String(50), default="draft", index=True)
+    industry = Column(String(50), index=True)
     valid_until = Column(Date)
     terms = Column(Text)
     public_token = Column(String(255), unique=True, index=True)
+    
 
     # New fields
     probability = Column(Integer, default=0)
@@ -67,3 +69,8 @@ class Proposal(Base):
     company_name = Column(String(200))
     notes = Column(Text)
     document_content = Column(Text)
+
+    # __table_args__ = (
+    #     Index("ix_proposals_tenant_industry", "tenant_id", "industry"),
+    #     Index("ix_proposals_tenant_status", "tenant_id", "status"),
+    # )

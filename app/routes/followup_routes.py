@@ -856,7 +856,7 @@ def attach_sequence_to_lead(
             priority="medium",
             due_date=due,
             assigned_to=user.id,
-            created_by=user.id,
+            # created_by=user.id,
         )
         db.add(task)
         created.append(task)

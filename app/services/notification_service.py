@@ -73,6 +73,48 @@ class NotificationService:
             action_url=f"/leads/{lead_id}",
         )
 
+    def notify_schedule_created(
+        self,
+        user_id: int,
+        tenant_id: int,
+        schedule_id: int,
+        title: str,
+        scheduled_at,
+        activity_type: str = "activity",
+    ):
+        label = activity_type.replace("_", " ").title()
+        self.create_notification(
+            user_id=user_id,
+            tenant_id=tenant_id,
+            title=f"{label} scheduled",
+            message=f'"{title}" on {scheduled_at:%d %b %Y, %I:%M %p}',
+            type="schedule_created",
+            reference_id=schedule_id,
+            reference_type="lead_schedule",
+        )
+
+    def notify_schedule_reminder(
+        self,
+        user_id: int,
+        tenant_id: int,
+        schedule_id: int,
+        lead_id: int,
+        title: str,
+        scheduled_at,
+        activity_type: str = "activity",
+    ):
+        label = activity_type.replace("_", " ").title()
+        self.create_notification(
+            user_id=user_id,
+            tenant_id=tenant_id,
+            title=f"⏰ Upcoming {label}",
+            message=f'"{title}" due at {scheduled_at:%I:%M %p}',
+            type="schedule_reminder",
+            reference_id=schedule_id,
+            reference_type="lead_schedule",
+            link=f"/leads?lead_id={lead_id}&schedule={schedule_id}",
+        )
+
     def notify_followup_overdue(self, *, user_id, tenant_id, lead_id, lead_name, due_date):
         return self.create(
             user_id=user_id,

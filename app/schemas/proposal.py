@@ -29,6 +29,7 @@ class ProposalCreate(BaseModel):
     pipeline_stage: Optional[str] = "in_pipeline"
     lead_name: Optional[str] = None
     template_id: Optional[int] = None
+    industry: Optional[str] = None 
     
     save_as_template: Optional[bool] = False  
 
@@ -51,6 +52,7 @@ class ProposalUpdate(BaseModel):
     pipeline_stage: Optional[str] = None
     lead_name: Optional[str] = None
     template_id: Optional[int] = None
+    industry: Optional[str] = None 
 
 
 # ============ STATUS UPDATE ============
@@ -81,6 +83,7 @@ class ProposalResponse(BaseModel):
     pipeline_stage: str = "in_pipeline"
     lead_name: Optional[str] = None
     template_id: Optional[int] = None
+    industry: Optional[str] = None 
 
     sent_at: Optional[datetime] = None
     viewed_at: Optional[datetime] = None

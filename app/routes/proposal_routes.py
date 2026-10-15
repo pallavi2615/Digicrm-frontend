@@ -858,6 +858,7 @@ def list_proposals(
     pipeline_stage: Optional[str] = None,
     approval_status: Optional[str] = None,
     lead_id: Optional[int] = None,
+    industry: Optional[str] = None,
     search: Optional[str] = None,
     skip: int = 0,
     limit: int = 100,
@@ -874,6 +875,8 @@ def list_proposals(
         query = query.filter(Proposal.approval_status == approval_status)
     if lead_id:
         query = query.filter(Proposal.lead_id == lead_id)
+    if industry:                                 # ⭐ NEW filter
+        query = query.filter(Proposal.industry == industry)
     if search:
         query = query.filter(Proposal.title.ilike(f"%{search}%"))
 
@@ -882,11 +885,14 @@ def list_proposals(
 
 @router.get("/stats")
 def proposal_stats(
+    industry: Optional[str] = None,
     user: User = Depends(require_feature_permission("pipeline", "view")),
     db: Session = Depends(get_db),
 ):
     query = apply_tenant_filter(db.query(Proposal), user, db)
 
+    if industry:                            # ⭐ NEW filter
+        query = query.filter(Proposal.industry == industry)
     total = query.count()
     draft = query.filter(Proposal.status == "draft").count()
     sent = query.filter(Proposal.status == "sent").count()
@@ -984,6 +990,7 @@ def create_proposal(
         pipeline_stage=payload.pipeline_stage or "in_pipeline",
         lead_name=payload.lead_name,
         template_id=payload.template_id,
+        industry=payload.industry,  
         created_by=user.id,
     )
     db.add(proposal)
