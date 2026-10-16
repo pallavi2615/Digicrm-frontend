@@ -410,9 +410,6 @@
 #     return None
 
 
-
-
-
 import os
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Request
@@ -430,7 +427,7 @@ from app.core.constants import (
     MANAGER_ROLE,
     EXECUTIVE_ROLE,
 )
-from app.core.scoping import scope_query, ensure_can_view    # ⭐
+from app.core.scoping import scope_query, ensure_can_view
 from app.services.audit_service import AuditService
 from app.models.user import User
 from app.models.task import Task, TaskAttachment
@@ -441,7 +438,7 @@ from app.schemas.task import (
 router = APIRouter(prefix="/tasks", tags=["Tasks"])
 
 SUPER_ADMIN_ROLE = "super_admin"
-OWNER_FIELD = "assigned_to"    # ⭐
+OWNER_FIELD = "assigned_to"
 
 UPLOAD_DIR = "uploads/tasks"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
@@ -459,8 +456,58 @@ ALLOWED_TYPES = [
 MAX_FILE_SIZE = 10 * 1024 * 1024
 
 
+# ════════════════════════════════════════════════════════════
+# HELPERS
+# ════════════════════════════════════════════════════════════
+
 def _scope(query, user, db):
     return scope_query(query, user, db, owner_field=OWNER_FIELD)
+
+
+def _get_team_member_ids(db: Session, user: User) -> List[int]:
+    """
+    Resolve team member IDs for 'team' scope.
+
+    IMPORTANT: khud ko EXCLUDE karo — kyunki "My Tasks" tab alag hai.
+
+    - Manager    → Only team members
+    - Admin      → Only team members
+    - SuperAdmin → All tenant and their users
+    - Executive  → empty
+    """
+    if user.role == SA_CONST:
+        if user.tenant_id:
+            rows = (
+                db.query(User.id)
+                .filter(
+                    User.tenant_id == user.tenant_id,
+                    User.id != user.id,
+                )
+                .all()
+            )
+        else:
+            rows = db.query(User.id).filter(User.id != user.id).all()
+        return [r[0] for r in rows]
+
+    if user.role in (ADMIN_ROLE, MANAGER_ROLE):
+        if not user.tenant_id:
+            return []
+
+        team = (
+            db.query(User.id)
+            .filter(
+                User.tenant_id == user.tenant_id,
+                User.id != user.id,
+                or_(
+                    User.invited_by == user.id,
+                    getattr(User, "manager_id", None) == user.id,
+                ),
+            )
+            .all()
+        )
+        return [r[0] for r in team]
+
+    return []
 
 
 def _get_task_or_404(db: Session, task_id: int, user: User) -> Task:
@@ -481,7 +528,7 @@ def _enrich_task(db: Session, task: Task) -> dict:
 
 
 # ════════════════════════════════════════════════════════════
-# LIST
+# LIST  (?scope=my | team)
 # ════════════════════════════════════════════════════════════
 @router.get("", response_model=List[TaskResponse])
 def list_tasks(
@@ -492,12 +539,22 @@ def list_tasks(
     lead_id: Optional[int] = None,
     due_today: Optional[bool] = False,
     search: Optional[str] = None,
+    scope: Optional[str] = Query(None, pattern="^(my|team)$"),
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
     user: User = Depends(require_feature_permission("tasks", "view")),
     db: Session = Depends(get_db),
 ):
     query = _scope(db.query(Task), user, db)
+
+    if scope == "my":
+        query = query.filter(Task.assigned_to == user.id)
+
+    elif scope == "team":
+        if user.role not in (SA_CONST, ADMIN_ROLE, MANAGER_ROLE):
+            raise HTTPException(403, "Only managers and admins can view team tasks")
+        team_ids = _get_team_member_ids(db, user)
+        query = query.filter(Task.assigned_to.in_(team_ids))
 
     if status:
         query = query.filter(Task.status == status)
@@ -526,14 +583,24 @@ def list_tasks(
 
 
 # ════════════════════════════════════════════════════════════
-# STATS
+# STATS  (?scope=my | team)
 # ════════════════════════════════════════════════════════════
 @router.get("/stats")
 def task_stats(
+    scope: Optional[str] = Query(None, pattern="^(my|team)$"),
     user: User = Depends(require_feature_permission("tasks", "view")),
     db: Session = Depends(get_db),
 ):
     query = _scope(db.query(Task), user, db)
+
+    if scope == "my":
+        query = query.filter(Task.assigned_to == user.id)
+    elif scope == "team":
+        if user.role not in (SA_CONST, ADMIN_ROLE, MANAGER_ROLE):
+            raise HTTPException(403, "Only managers and admins can view team tasks")
+        team_ids = _get_team_member_ids(db, user)
+        query = query.filter(Task.assigned_to.in_(team_ids))
+
     today = date.today()
 
     return {
@@ -566,7 +633,117 @@ def tasks_today(
 
 
 # ════════════════════════════════════════════════════════════
-# GET SINGLE
+# ⭐ TEAM MEMBERS — MUST BE BEFORE /{task_id}
+# ════════════════════════════════════════════════════════════
+@router.get("/team-members")
+def get_team_members(
+    user: User = Depends(require_feature_permission("tasks", "view")),
+    db: Session = Depends(get_db),
+):
+    """
+    Return list of users this user can assign tasks to.
+    Used for assignee dropdown in task create/edit forms.
+
+    - Executive   → [self]
+    - Manager     → self + team members
+    - Admin       → self + team members
+    - SuperAdmin  → self + all tenant users
+    """
+    if user.role == SA_CONST:
+        if user.tenant_id:
+            users = (
+                db.query(User)
+                .filter(
+                    User.tenant_id == user.tenant_id,
+                    User.id != user.id,
+                )
+                .order_by(User.full_name)
+                .all()
+            )
+        else:
+            users = db.query(User).filter(User.id != user.id).order_by(User.full_name).all()
+
+        result = [
+            {
+                "id": user.id,
+                "name": user.full_name or user.email,
+                "email": user.email,
+                "role": user.role,
+                "is_self": True,
+            }
+        ]
+        result.extend([
+            {
+                "id": u.id,
+                "name": u.full_name or u.email,
+                "email": u.email,
+                "role": u.role,
+                "is_self": False,
+            }
+            for u in users
+        ])
+        return result
+
+    if user.role in (ADMIN_ROLE, MANAGER_ROLE):
+        if not user.tenant_id:
+            return [
+                {
+                    "id": user.id,
+                    "name": user.full_name or user.email,
+                    "email": user.email,
+                    "role": user.role,
+                    "is_self": True,
+                }
+            ]
+
+        team = (
+            db.query(User)
+            .filter(
+                User.tenant_id == user.tenant_id,
+                User.id != user.id,
+                or_(
+                    User.invited_by == user.id,
+                    getattr(User, "manager_id", None) == user.id,
+                ),
+            )
+            .order_by(User.full_name)
+            .all()
+        )
+
+        result = [
+            {
+                "id": user.id,
+                "name": (user.full_name or user.email) + " (You)",
+                "email": user.email,
+                "role": user.role,
+                "is_self": True,
+            }
+        ]
+        result.extend([
+            {
+                "id": u.id,
+                "name": u.full_name or u.email,
+                "email": u.email,
+                "role": u.role,
+                "is_self": False,
+            }
+            for u in team
+        ])
+        return result
+
+    return [
+        {
+            "id": user.id,
+            "name": (user.full_name or user.email) + " (You)",
+            "email": user.email,
+            "role": user.role,
+            "is_self": True,
+        }
+    ]
+
+
+# ════════════════════════════════════════════════════════════
+# GET SINGLE — must be AFTER /team-members
 # ════════════════════════════════════════════════════════════
 @router.get("/{task_id}", response_model=TaskResponse)
 def get_task(
@@ -598,9 +775,10 @@ def create_task(
         tenant_id = user.tenant_id
 
     assigned_to = payload.assigned_to
+
     if user.role == EXECUTIVE_ROLE:
         assigned_to = user.id
-    elif user.role == MANAGER_ROLE:
+    elif user.role in (MANAGER_ROLE, ADMIN_ROLE):
         if payload.assigned_to:
             target = db.query(User).filter(User.id == payload.assigned_to).first()
             if not target or not (
