@@ -555,7 +555,6 @@
 #     db.delete(lead)
 #     db.commit()
 #     return None
-
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile, File
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
@@ -615,6 +614,35 @@ except ImportError:
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/leads", tags=["Leads"])
+
+
+# ════════════════════════════════════════════════════════════
+# HELPER — datetime timezone normalization
+# ════════════════════════════════════════════════════════════
+def _aware_utc(dt):
+    """
+    Convert any datetime to timezone-aware UTC.
+    Safe for None / strings / naive datetimes.
+    """
+    if dt is None:
+        return None
+    if isinstance(dt, str):
+        try:
+            dt = datetime.fromisoformat(dt.replace("Z", "+00:00"))
+        except (ValueError, TypeError):
+            return None
+    if isinstance(dt, datetime):
+        if dt.tzinfo is None:
+            return dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    return None
+
+
+def _status_str(val) -> str:
+    """Get string value from Enum or plain string."""
+    if val is None:
+        return ""
+    return val.value if hasattr(val, "value") else str(val)
 
 
 # ════════════════════════════════════════════════════════════
@@ -954,34 +982,36 @@ def get_lead_360(
         "name": lead.name,
         "email": lead.email,
         "phone": lead.phone,
-        "designation": lead.designation or cf.get("designation"),
-        "company_name": lead.company_name,
-        "industry": cf.get("industry"),
-        "city": cf.get("city"),
-        "country": cf.get("country"),
-        "source": lead.source,
-        "status": lead.status,
-        "priority": lead.priority,
-        "score": lead.score,
-        "estimated_value": float(lead.estimated_value or 0),
-        "assigned_to": lead.assigned_to,
+        "designation": getattr(lead, "designation", None) or cf.get("designation"),
+        "company_name": getattr(lead, "company_name", None),
+        "industry": cf.get("industry") or getattr(lead, "industry", None),
+        "city": cf.get("city") or getattr(lead, "city", None),
+        "country": cf.get("country") or getattr(lead, "country", None),
+        "source": getattr(lead, "source", None),
+        "status": getattr(lead, "status", None),
+        "priority": getattr(lead, "priority", None),
+        "score": getattr(lead, "score", 0),
+        "estimated_value": float(getattr(lead, "estimated_value", 0) or 0),
+        "assigned_to": getattr(lead, "assigned_to", None),
         "assigned_to_name": None,
-        "message": lead.message,
-        "created_at": lead.created_at,
-        "updated_at": lead.updated_at,
-        "contact_id": lead.contact_id,
-        "company_id": lead.company_id,
+        "message": getattr(lead, "message", None),
+        "created_at": getattr(lead, "created_at", None),
+        "updated_at": getattr(lead, "updated_at", None),
+        "contact_id": getattr(lead, "contact_id", None),
+        "company_id": getattr(lead, "company_id", None),
     }
 
-    if lead.assigned_to:
-        assignee = db.query(User).filter(User.id == lead.assigned_to).first()
+    if profile["assigned_to"]:
+        assignee = db.query(User).filter(User.id == profile["assigned_to"]).first()
         if assignee:
-            profile["assigned_to_name"] = assignee.full_name or assignee.email
+            profile["assigned_to_name"] = (
+                getattr(assignee, "full_name", None) or assignee.email
+            )
 
     # ── Company info ──
     company = None
-    if lead.company_id:
-        c = db.query(Company).filter(Company.id == lead.company_id).first()
+    if profile["company_id"]:
+        c = db.query(Company).filter(Company.id == profile["company_id"]).first()
         if c:
             company = {
                 "id": c.id,
@@ -993,62 +1023,62 @@ def get_lead_360(
 
     # ── Contact info ──
     contact = None
-    if lead.contact_id:
-        ct = db.query(Contact).filter(Contact.id == lead.contact_id).first()
+    if profile["contact_id"]:
+        ct = db.query(Contact).filter(Contact.id == profile["contact_id"]).first()
         if ct:
             contact = {
                 "id": ct.id,
-                "first_name": ct.first_name,
-                "last_name": ct.last_name,
-                "email": ct.email,
-                "phone": ct.phone,
-                "designation": ct.designation,
+                "first_name": getattr(ct, "first_name", None),
+                "last_name": getattr(ct, "last_name", None),
+                "email": getattr(ct, "email", None),
+                "phone": getattr(ct, "phone", None),
+                "designation": getattr(ct, "designation", None),
             }
 
     # ── Schedules ──
-    all_schedules = (
+    all_schedules_raw = (
         db.query(LeadSchedule)
         .filter(LeadSchedule.lead_id == lead.id)
         .order_by(LeadSchedule.scheduled_at.desc())
         .all()
     )
 
+    all_schedules = []
+    for s in all_schedules_raw:
+        try:
+            all_schedules.append({
+                "id": s.id,
+                "activity_type": s.activity_type,
+                "display_type": getattr(s, "display_type", None) or s.activity_type,
+                "title": s.title,
+                "notes": s.notes,
+                "status": _status_str(s.status),
+                "priority": _status_str(getattr(s, "priority", "medium")),
+                "scheduled_at": s.scheduled_at,
+                "duration_minutes": s.duration_minutes,
+                "reminder_minutes_before": getattr(s, "reminder_minutes_before", 5),
+                "attachment_url": getattr(s, "attachment_url", None),
+                "attachment_name": getattr(s, "attachment_name", None),
+                "completed_at": getattr(s, "completed_at", None),
+            })
+        except Exception as e:
+            logger.warning(f"Skipping schedule {getattr(s, 'id', '?')}: {e}")
+
+    # ⭐ Normalize datetimes before comparing
     upcoming_schedules = [
-        {
-            "id": s.id,
-            "activity_type": s.activity_type,
-            "display_type": s.display_type,
-            "title": s.title,
-            "notes": s.notes,
-            "status": s.status.value if hasattr(s.status, "value") else str(s.status),
-            "priority": s.priority.value if hasattr(s.priority, "value") else str(s.priority),
-            "scheduled_at": s.scheduled_at,
-            "duration_minutes": s.duration_minutes,
-            "reminder_minutes_before": s.reminder_minutes_before,
-            "attachment_url": s.attachment_url,
-            "attachment_name": s.attachment_name,
-        }
-        for s in all_schedules
-        if s.scheduled_at >= now and s.status == ScheduleStatus.PENDING
+        s for s in all_schedules
+        if _aware_utc(s["scheduled_at"]) is not None
+        and _aware_utc(s["scheduled_at"]) >= now
+        and s["status"] == "pending"
     ][::-1]
 
     past_schedules = [
-        {
-            "id": s.id,
-            "activity_type": s.activity_type,
-            "display_type": s.display_type,
-            "title": s.title,
-            "notes": s.notes,
-            "status": s.status.value if hasattr(s.status, "value") else str(s.status),
-            "priority": s.priority.value if hasattr(s.priority, "value") else str(s.priority),
-            "scheduled_at": s.scheduled_at,
-            "duration_minutes": s.duration_minutes,
-            "completed_at": s.completed_at,
-            "attachment_url": s.attachment_url,
-            "attachment_name": s.attachment_name,
-        }
-        for s in all_schedules
-        if s.status != ScheduleStatus.PENDING or s.scheduled_at < now
+        s for s in all_schedules
+        if not (
+            _aware_utc(s["scheduled_at"]) is not None
+            and _aware_utc(s["scheduled_at"]) >= now
+            and s["status"] == "pending"
+        )
     ]
 
     # ── Follow-up tasks ──
@@ -1065,14 +1095,15 @@ def get_lead_360(
             tasks = [
                 {
                     "id": t.id,
-                    "title": getattr(t, "title", None) or getattr(t, "subject", None),
-                    "status": getattr(t, "status", None),
+                    "title": getattr(t, "title", None) or getattr(t, "subject", None) or "Task",
+                    "status": _status_str(getattr(t, "status", None)),
                     "due_at": getattr(t, "due_at", None) or getattr(t, "due_date", None),
                     "created_at": getattr(t, "created_at", None),
                 }
                 for t in ftasks
             ]
-        except Exception:
+        except Exception as e:
+            logger.warning(f"FollowupTask fetch failed: {e}")
             tasks = []
 
     # ── Proposals ──
@@ -1089,50 +1120,52 @@ def get_lead_360(
             proposals = [
                 {
                     "id": p.id,
-                    "title": getattr(p, "title", None),
-                    "status": getattr(p, "status", None),
+                    "title": getattr(p, "title", None) or "Proposal",
+                    "status": _status_str(getattr(p, "status", None)),
                     "amount": float(getattr(p, "amount", 0) or 0),
                     "created_at": p.created_at,
                 }
                 for p in props
             ]
-        except Exception:
+        except Exception as e:
+            logger.warning(f"Proposal fetch failed: {e}")
             proposals = []
 
     # ── Timeline ──
     timeline = []
 
-    timeline.append({
-        "type": "created",
-        "at": lead.created_at,
-        "title": "Lead created",
-        "description": f"Source: {lead.source or 'manual'}",
-    })
-
-    if lead.updated_at and lead.created_at and lead.updated_at != lead.created_at:
+    if profile["created_at"]:
         timeline.append({
-            "type": "updated",
-            "at": lead.updated_at,
-            "title": "Lead updated",
-            "description": None,
+            "type": "created",
+            "at": profile["created_at"],
+            "title": "Lead created",
+            "description": f"Source: {profile['source'] or 'manual'}",
         })
+
+    if profile["updated_at"] and profile["created_at"]:
+        if _aware_utc(profile["updated_at"]) != _aware_utc(profile["created_at"]):
+            timeline.append({
+                "type": "updated",
+                "at": profile["updated_at"],
+                "title": "Lead updated",
+                "description": None,
+            })
 
     for s in all_schedules:
-        st = s.status.value if hasattr(s.status, "value") else str(s.status)
         timeline.append({
             "type": "schedule",
-            "subtype": s.activity_type,
-            "at": s.scheduled_at,
-            "title": s.title,
-            "description": s.notes,
-            "status": st,
-            "schedule_id": s.id,
+            "subtype": s["activity_type"],
+            "at": s["scheduled_at"],
+            "title": s["title"],
+            "description": s["notes"],
+            "status": s["status"],
+            "schedule_id": s["id"],
         })
-        if s.completed_at:
+        if s.get("completed_at"):
             timeline.append({
                 "type": "schedule_completed",
-                "at": s.completed_at,
-                "title": f"Completed: {s.title}",
+                "at": s["completed_at"],
+                "title": f"Completed: {s['title']}",
                 "description": None,
             })
 
@@ -1152,6 +1185,10 @@ def get_lead_360(
             "description": f"Status: {p.get('status')} · ₹{p.get('amount', 0):,.0f}",
         })
 
+    # ⭐ Normalize all datetimes to aware UTC before sorting
+    for t in timeline:
+        t["at"] = _aware_utc(t.get("at"))
+
     timeline = sorted(
         [t for t in timeline if t.get("at")],
         key=lambda x: x["at"],
@@ -1160,11 +1197,13 @@ def get_lead_360(
 
     # ── Stats ──
     total_schedules = len(all_schedules)
-    completed = sum(1 for s in all_schedules if s.status == ScheduleStatus.COMPLETED)
-    pending = sum(1 for s in all_schedules if s.status == ScheduleStatus.PENDING)
+    completed = sum(1 for s in all_schedules if s["status"] == "completed")
+    pending = sum(1 for s in all_schedules if s["status"] == "pending")
     overdue = sum(
         1 for s in all_schedules
-        if s.status == ScheduleStatus.PENDING and s.scheduled_at < now
+        if s["status"] == "pending"
+        and _aware_utc(s["scheduled_at"]) is not None
+        and _aware_utc(s["scheduled_at"]) < now
     )
 
     next_schedule = None

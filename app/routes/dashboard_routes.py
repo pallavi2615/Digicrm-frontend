@@ -894,35 +894,44 @@ def get_sales_funnel(
     user: User = Depends(require_feature_permission("dashboard", "view")),
     db: Session = Depends(get_db),
 ):
+    """
+    Sales funnel — counts based on Lead.status.
+    Matches the Pipeline page exactly.
+    """
     leads_query = _scope_leads(db.query(Lead), user, db)
 
-    new_count = leads_query.filter(Lead.status == "new").count()
-    contacted_count = leads_query.filter(Lead.status == "contacted").count()
-    qualified_count = leads_query.filter(Lead.status == "qualified").count()
-    won_count = leads_query.filter(Lead.status == "won").count()
-    lost_count = leads_query.filter(Lead.status == "lost").count()
+    new_count         = leads_query.filter(Lead.status == "new").count()
+    contacted_count   = leads_query.filter(Lead.status == "contacted").count()
+    qualified_count   = leads_query.filter(Lead.status == "qualified").count()
+    proposal_count    = leads_query.filter(Lead.status == "proposal_sent").count()
+    negotiation_count = leads_query.filter(Lead.status == "negotiation").count()
+    won_count         = leads_query.filter(Lead.status == "won").count()
+    lost_count        = leads_query.filter(Lead.status == "lost").count()
 
-    proposals_query = _scope_proposals(db.query(Proposal), user, db)
-    proposal_sent = proposals_query.filter(Proposal.status == "sent").count()
-    negotiation = proposals_query.filter(Proposal.pipeline_stage == "negotiation").count()
-
-    total_leads = new_count + contacted_count + qualified_count + won_count + lost_count
+    total_leads = (
+        new_count + contacted_count + qualified_count
+        + proposal_count + negotiation_count
+        + won_count + lost_count
+    )
 
     return {
         "stages": [
-            {"name": "new", "label": "New", "count": new_count},
-            {"name": "contacted", "label": "Contacted", "count": contacted_count},
-            {"name": "qualified", "label": "Qualified", "count": qualified_count},
-            {"name": "proposal_sent", "label": "Proposal Sent", "count": proposal_sent},
-            {"name": "negotiation", "label": "Negotiation", "count": negotiation},
-            {"name": "won", "label": "Won", "count": won_count},
+            {"name": "new",           "label": "New",           "count": new_count},
+            {"name": "contacted",     "label": "Contacted",     "count": contacted_count},
+            {"name": "qualified",     "label": "Qualified",     "count": qualified_count},
+            {"name": "proposal_sent", "label": "Proposal Sent", "count": proposal_count},
+            {"name": "negotiation",   "label": "Negotiation",   "count": negotiation_count},
+            {"name": "won",           "label": "Won",           "count": won_count},
+            {"name": "lost",          "label": "Lost",          "count": lost_count},
         ],
         "total_leads": total_leads,
         "conversion_rate": (
             round(won_count / total_leads * 100, 2) if total_leads > 0 else 0
         ),
+        "lost_rate": (
+            round(lost_count / total_leads * 100, 2) if total_leads > 0 else 0
+        ),
     }
-
 
 # ════════════════════════════════════════════════════════════
 # TOP PERFORMERS
