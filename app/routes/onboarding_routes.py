@@ -1,0 +1,389 @@
+# app/api/v1/onboarding.py
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+import copy
+
+from app.db.database import get_db
+from app.models.user import User
+from app.models.tenant import Tenant
+from app.models.master import ModuleMaster, FeatureMaster, CountryMaster, IndustryTemplate
+from app.models.industry import Industry, TenantIndustry
+from app.core.deps import get_current_user
+from app.schemas.onboarding import (
+    BusinessRegionSchema, IndustrySchema, ModulesSchema,
+    BrandSchema, TeamAutomationSchema, LaunchWorkspaceResponse,
+    ModuleCreate, FeatureCreate
+)
+
+router = APIRouter(prefix="/onboarding", tags=["Onboarding"])
+
+INDUSTRY_BUSINESS_TYPES = {
+    "financial_services": ["DSA", "Microfinance", "Gold Loan", "NBFC", "Co-Operative Bank"],
+    "real_estate": ["Builder / Developer", "Broker", "Channel Partner", "Rental / PG"],
+    "healthcare": ["Hospital", "Clinic", "Diagnostic Lab", "Pharmacy"],
+    "default": ["B2B", "B2C", "B2B2C", "Services / Agency", "Marketplace", "Other"]
+}
+
+def get_tenant_draft(db: Session, user: User):
+    if not user.tenant_id:
+        raise HTTPException(400, "User has no tenant")
+    if user.role not in ("super_admin", "admin"):
+        raise HTTPException(403, "Only workspace admin can complete onboarding")
+    tenant = db.query(Tenant).filter(Tenant.id == user.tenant_id).first()
+    if not tenant:
+        raise HTTPException(404, "Tenant not found")
+    if not tenant.launch_config:
+        tenant.launch_config = {}
+    return tenant
+
+
+@router.get("/master/countries")
+def get_countries(db: Session = Depends(get_db)):
+    countries = db.query(CountryMaster).filter(CountryMaster.is_active == True).all()
+    return [
+        {
+            "name": c.name, 
+            "currency": c.currency or "USD",
+            "timezone": c.timezone or "UTC", 
+            "timezones": c.timezones or [c.timezone or "UTC"],
+            "language": c.language or "English", 
+            "languages": c.languages or [c.language or "English"],
+            "phone_code": c.phone_code or "+1",
+            "date_format": c.date_format or "DD/MM/YYYY",   # ⭐ NEW
+        }
+        for c in countries
+    ]
+
+
+@router.get("/master/modules")
+def get_modules(db: Session = Depends(get_db)):
+    """Launch CRM form ke liye — Groups + Modules dono return karo"""
+    modules = db.query(ModuleMaster).filter(ModuleMaster.is_active == True).order_by(ModuleMaster.sort_order).all()
+    result = []
+    for m in modules:
+        features = db.query(FeatureMaster).filter(
+            FeatureMaster.module_id == m.id, FeatureMaster.is_active == True
+        ).all()
+        result.append({
+            "key": m.key, "name": m.name, "description": m.description,
+            "icon": m.icon, "category": m.category, "is_core": m.is_core,
+            "default_enabled": m.default_enabled,
+            "dependencies": m.dependencies or [],  # ⭐ SAFE: None handle
+            "parent_key": m.parent_key, "url_path": m.url_path,
+            "features": [{"key": f.key, "name": f.name, "description": f.description} for f in features]
+        })
+    return result
+
+
+@router.post("/admin/modules")
+def create_module(payload: ModuleCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    if current_user.role != "super_admin":
+        raise HTTPException(403, "Only SuperAdmin")
+    if db.query(ModuleMaster).filter(ModuleMaster.key == payload.key).first():
+        raise HTTPException(400, "Module key exists")
+    m = ModuleMaster(**payload.model_dump())
+    db.add(m)
+    db.commit()
+    return {"message": "Module added", "id": m.id}
+
+
+@router.post("/admin/features")
+def create_feature(payload: FeatureCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    if current_user.role != "super_admin":
+        raise HTTPException(403, "Only SuperAdmin")
+    module = db.query(ModuleMaster).filter(ModuleMaster.key == payload.module_key).first()
+    if not module:
+        raise HTTPException(404, "Module not found")
+    f = FeatureMaster(module_id=module.id, key=payload.key, name=payload.name, description=payload.description)
+    db.add(f)
+    db.commit()
+    return {"message": "Feature added", "id": f.id}
+
+
+@router.get("/draft")
+def get_draft(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    tenant = get_tenant_draft(db, current_user)
+    return {"config": tenant.launch_config, "is_onboarded": tenant.is_onboarded}
+
+
+@router.put("/step-1")
+def save_step_1(payload: BusinessRegionSchema, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    tenant = get_tenant_draft(db, current_user)
+    country_data = db.query(CountryMaster).filter(CountryMaster.name == payload.country).first()
+    currency = country_data.currency if country_data else "USD"
+    timezone = payload.timezone or (country_data.timezone if country_data else "UTC")
+    language = payload.preferred_language or (country_data.language if country_data else "English")
+    if country_data and not payload.phone:
+        payload.phone = country_data.phone_code
+
+    config = copy.deepcopy(tenant.launch_config)
+    config["step1"] = {**payload.model_dump(), "currency": currency, "timezone": timezone, "language": language}
+    tenant.launch_config = config
+    tenant.name = payload.workspace_name
+    db.commit()
+    return {
+        "message": "Step 1 saved", "config": config,
+        "autofilled": {
+            "currency": currency,
+            "timezones": country_data.timezones if country_data else ["UTC"],
+            "languages": country_data.languages if country_data else ["English"],
+        }
+    }
+
+
+@router.put("/step-2")
+def save_step_2(payload: IndustrySchema, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    tenant = get_tenant_draft(db, current_user)
+    config = copy.deepcopy(tenant.launch_config)
+    config["step2"] = payload.model_dump()
+    tenant.launch_config = config
+    db.commit()
+    return {"message": "Step 2 saved", "config": config}
+
+
+@router.put("/step-3")
+def save_step_3(payload: ModulesSchema, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Yaha hum user ke select kiye hue modules ko save karte hain (groups as-is)"""
+    tenant = get_tenant_draft(db, current_user)
+    requested = set(payload.modules)
+    all_modules = db.query(ModuleMaster).all()
+    
+    # ⭐ Auto-include dependencies (par group ko nahi)
+    changed = True
+    while changed:
+        changed = False
+        for m in all_modules:
+            if m.key in requested:
+                # ⭐ SAFE: None / empty list dono handle
+                deps = m.dependencies or []
+                for dep in deps:
+                    if dep not in requested:
+                        requested.add(dep)
+                        changed = True
+
+    config = copy.deepcopy(tenant.launch_config)
+    config["step3"] = {"modules": list(requested)}
+    tenant.launch_config = config
+    db.commit()
+    return {"message": "Step 3 saved", "config": config}
+
+
+@router.put("/step-4")
+def save_step_4(payload: BrandSchema, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    tenant = get_tenant_draft(db, current_user)
+    config = copy.deepcopy(tenant.launch_config)
+    config["step4"] = payload.model_dump()
+    tenant.launch_config = config
+    db.commit()
+    return {"message": "Step 4 saved", "config": config}
+
+
+@router.put("/step-5")
+def save_step_5(payload: TeamAutomationSchema, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    tenant = get_tenant_draft(db, current_user)
+    config = copy.deepcopy(tenant.launch_config)
+    config["step5"] = payload.model_dump()
+    tenant.launch_config = config
+    db.commit()
+    return {"message": "Step 5 saved", "config": config}
+
+# app/api/v1/onboarding.py
+
+@router.post("/final-launch", response_model=LaunchWorkspaceResponse)
+def final_launch(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    tenant = get_tenant_draft(db, current_user)
+    if tenant.is_onboarded:
+        raise HTTPException(400, "Already onboarded")
+
+    config = tenant.launch_config
+    if not config.get("step1") or not config.get("step2") or not config.get("step3"):
+        raise HTTPException(400, "Incomplete form")
+
+    step1 = config.get("step1", {})
+    step2 = config.get("step2", {})
+    step3 = config.get("step3", {})
+    step5 = config.get("step5", {})
+
+    # 1. Save basic info
+    tenant.currency = step1.get("currency")
+    tenant.timezone = step1.get("timezone")
+    tenant.language = step1.get("language")
+    tenant.industry = step2.get("industry")
+    tenant.business_type = step2.get("business_type")
+
+    # 2. Save Modules (Jo user ne Step 3 me select kiye)
+    selected_keys = set(step3.get("modules", []))
+    all_modules = db.query(ModuleMaster).all()
+    
+    # Auto-include dependencies
+    for m in all_modules:
+        if m.parent_key in selected_keys:
+            selected_keys.add(m.key)
+    
+    tenant.enabled_modules = list(selected_keys)
+
+    # 3. Save Features
+    enabled_features = {}
+    for m_key in selected_keys:
+        module = db.query(ModuleMaster).filter(ModuleMaster.key == m_key).first()
+        if module and module.category != "group":
+            feats = db.query(FeatureMaster).filter(
+                FeatureMaster.module_id == module.id, FeatureMaster.is_active == True
+            ).all()
+            enabled_features[m_key] = [f.key for f in feats]
+    tenant.enabled_features = enabled_features
+
+    # 4. Save Pipeline Stages (Jo user ne Step 5 me drag/edit kiye)
+    # Ye stages user ne jo select kiye, wahi save honge
+    custom_stages = step5.get("pipeline_stages", [])
+    if not tenant.settings:
+        tenant.settings = {}
+    
+    tenant.settings["pipeline_stages"] = custom_stages
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(tenant, "settings")
+    
+    # 5. Save Industry Link (if needed)
+    if step2.get("industry"):
+        industry = db.query(Industry).filter(Industry.key == step2["industry"], Industry.is_active == True).first()
+        if industry:
+            link = db.query(TenantIndustry).filter(
+                TenantIndustry.tenant_id == tenant.id,
+                TenantIndustry.industry_id == industry.id
+            ).first()
+            if link:
+                link.status = "active"
+            else:
+                db.add(TenantIndustry(tenant_id=tenant.id, industry_id=industry.id, status="active"))
+
+    tenant.is_onboarded = True
+    db.commit()
+
+    return LaunchWorkspaceResponse(
+        status="success",
+        message="Workspace launched successfully",
+        redirect_url="/dashboard",
+    )
+
+
+# @router.get("/my-modules")
+# def get_my_modules(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+#     tenant = db.query(Tenant).filter(Tenant.id == current_user.tenant_id).first()
+#     if not tenant: return []
+
+#     enabled_keys = set(tenant.enabled_modules or [])
+    
+#     # ⭐ System modules force include karo
+#     system_modules = db.query(ModuleMaster).filter(
+#         ModuleMaster.category == 'system', 
+#         ModuleMaster.is_active == True
+#     ).all()
+#     for sm in system_modules:
+#         enabled_keys.add(sm.key)
+
+#     # ⭐ NAYA: Support modules force include karo (Ye missing tha!)
+#     support_modules = db.query(ModuleMaster).filter(
+#         ModuleMaster.category == 'support',
+#         ModuleMaster.is_active == True
+#     ).all()
+#     for sm in support_modules:
+#         enabled_keys.add(sm.key)
+    
+#     all_modules = db.query(ModuleMaster).filter(
+#         ModuleMaster.key.in_(enabled_keys),
+#         ModuleMaster.is_active == True
+#     ).order_by(ModuleMaster.sort_order).all()
+
+#     module_map = {}
+#     for m in all_modules:
+#         enabled_feats = (tenant.enabled_features or {}).get(m.key, [])
+#         module_map[m.key] = {
+#             "key": m.key, "name": m.name, "icon": m.icon,
+#             "category": m.category, "url_path": m.url_path or f"/{m.key}",
+#             "enabled_features": enabled_feats, "children": [],
+#         }
+
+#     top_level = []
+#     for m in all_modules:
+#         node = module_map[m.key]
+#         if m.parent_key and m.parent_key in module_map:
+#             module_map[m.parent_key]["children"].append(node)
+#         else:
+#             top_level.append(node)
+
+#     # Sirf wahi top-level items return karo jo groups nahi hain
+#     final_result = []
+#     for node in top_level:
+#         if node["category"] == "group":
+#             final_result.extend(node["children"])
+#         else:
+#             final_result.append(node)
+
+#     return final_result
+
+@router.get("/my-modules")
+def get_my_modules(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    raise Exception("RESTART_SUCCESSFUL_12345") 
+    tenant = db.query(Tenant).filter(Tenant.id == current_user.tenant_id).first()
+    if not tenant: return []
+
+    enabled_keys = set(tenant.enabled_modules or [])
+    
+    # ⭐ 100% DYNAMIC: is_always_on = True wale saare modules force include karo
+    always_on_modules = db.query(ModuleMaster).filter(
+        ModuleMaster.is_always_on == True,
+        ModuleMaster.is_active == True
+    ).all()
+    
+    print(f"DEBUG: always_on_modules = {[m.key for m in always_on_modules]}")
+    
+    for sm in always_on_modules:
+        enabled_keys.add(sm.key)
+    
+    all_modules = db.query(ModuleMaster).filter(
+        ModuleMaster.key.in_(enabled_keys),
+        ModuleMaster.is_active == True
+    ).order_by(ModuleMaster.sort_order).all()
+
+    module_map = {}
+    for m in all_modules:
+        module_map[m.key] = {
+            "key": m.key, "name": m.name, "icon": m.icon,
+            "category": m.category, "url_path": m.url_path or f"/{m.key}",
+            "parent_key": m.parent_key,
+            "children": [],
+        }
+
+    top_level = []
+    for m in all_modules:
+        node = module_map[m.key]
+        if m.parent_key and m.parent_key in module_map:
+            module_map[m.parent_key]["children"].append(node)
+        else:
+            top_level.append(node)
+
+    return top_level
+
+@router.get("/master/industries")
+def get_industries(db: Session = Depends(get_db)):
+    """Frontend dropdown ke liye saari active industries fetch karega"""
+    industries = db.query(IndustryTemplate).filter(IndustryTemplate.is_active == True).all()
+    return [{"key": ind.key, "label": ind.label} for ind in industries]
+
+@router.get("/master/industry-templates/{industry_key}")
+def get_industry_template(industry_key: str, db: Session = Depends(get_db)):
+    template = db.query(IndustryTemplate).filter(IndustryTemplate.key == industry_key).first()
+    if not template:
+        raise HTTPException(404, "Industry template not found")
+        
+    default_modules = [m.module_key for m in template.modules if m.is_default]
+    pipeline_stages = [s.name for s in sorted(template.stages, key=lambda x: x.sort_order)]
+    
+    # ⭐ Business Types fetch karo
+    business_types = INDUSTRY_BUSINESS_TYPES.get(industry_key, INDUSTRY_BUSINESS_TYPES["default"])
+    
+    return {
+        "modules": default_modules, 
+        "pipeline_stages": pipeline_stages,
+        "business_types": business_types   # ⭐ Frontend ko bhejo
+    }

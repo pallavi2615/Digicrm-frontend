@@ -320,14 +320,17 @@ router = APIRouter(prefix="/pipeline", tags=["Pipeline"])
 
 SUPER_ADMIN_ROLE = "super_admin"
 
+# ⭐ UPDATED: 2 new stages (attempt_to_call, call_again)
 DEFAULT_STAGES = [
-    {"key": "new", "label": "New", "color": "#6B7280", "probability": 10, "order_index": 1},
-    {"key": "contacted", "label": "Contacted", "color": "#3B82F6", "probability": 25, "order_index": 2},
-    {"key": "qualified", "label": "Qualified", "color": "#8B5CF6", "probability": 40, "order_index": 3},
-    {"key": "proposal_sent", "label": "Proposal", "color": "#F59E0B", "probability": 60, "order_index": 4},
-    {"key": "negotiation", "label": "Negotiation", "color": "#EC4899", "probability": 80, "order_index": 5},
-    {"key": "won", "label": "Won", "color": "#10B981", "probability": 100, "order_index": 6, "is_won": True},
-    {"key": "lost", "label": "Lost", "color": "#EF4444", "probability": 0, "order_index": 7, "is_lost": True},
+    {"key": "new",             "label": "New",             "color": "#6B7280", "probability": 10,  "order_index": 1},
+    {"key": "contacted",       "label": "Contacted",       "color": "#3B82F6", "probability": 25,  "order_index": 2},
+    {"key": "attempt_to_call", "label": "Attempt to Call", "color": "#F59E0B", "probability": 15,  "order_index": 3},
+    {"key": "call_again",      "label": "Call Again",      "color": "#F97316", "probability": 20,  "order_index": 4},
+    {"key": "qualified",       "label": "Qualified",       "color": "#8B5CF6", "probability": 40,  "order_index": 5},
+    {"key": "proposal_sent",   "label": "Proposal",        "color": "#F59E0B", "probability": 60,  "order_index": 6},
+    {"key": "negotiation",     "label": "Negotiation",     "color": "#EC4899", "probability": 80,  "order_index": 7},
+    {"key": "won",             "label": "Won",             "color": "#10B981", "probability": 100, "order_index": 8, "is_won": True},
+    {"key": "lost",            "label": "Lost",            "color": "#EF4444", "probability": 0,   "order_index": 9, "is_lost": True},
 ]
 
 
@@ -544,6 +547,27 @@ def move_deal_to_stage(
             changes={"status": {"before": old_status, "after": payload.status}},
             request=request,
         )
+
+        # ⭐ AUTO-SCHEDULE for call statuses
+        if payload.status in ("attempt_to_call", "call_again"):
+            from datetime import datetime, timezone, timedelta
+            from app.models.lead_schedule import LeadSchedule, ScheduleStatus
+
+            schedule = LeadSchedule(
+                tenant_id=lead.tenant_id,
+                lead_id=lead.id,
+                user_id=lead.assigned_to or user.id,
+                activity_type="call",
+                activity_label="Follow-up Call",
+                title=f"Call Again: {lead.name or lead.email or f'Lead #{lead.id}'}",
+                notes=f"Auto-created from pipeline move to '{payload.status}'",
+                scheduled_at=datetime.now(timezone.utc) + timedelta(days=1),
+                duration_minutes=15,
+                reminder_minutes_before=10,
+                priority="high" if payload.status == "call_again" else "medium",
+                status=ScheduleStatus.PENDING,
+            )
+            db.add(schedule)
 
     db.commit()
     db.refresh(lead)

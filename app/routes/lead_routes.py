@@ -555,15 +555,18 @@
 #     db.delete(lead)
 #     db.commit()
 #     return None
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile, File
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
 from fastapi.responses import StreamingResponse
 import csv
 import io
 import json
 import logging
+import pandas as pd
+import math
 from io import StringIO
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -646,15 +649,45 @@ def _status_str(val) -> str:
 
 
 # ════════════════════════════════════════════════════════════
-# LIST
+# HELPER — Attach Assignee Details to Lead Response
 # ════════════════════════════════════════════════════════════
-@router.get("", response_model=List[LeadResponse])
+def _attach_assignee_details(lead: Lead, db: Session) -> LeadResponse:
+    """Helper for single lead endpoints (get, create, update)"""
+    response = LeadResponse.model_validate(lead)
+    
+    if lead.assigned_to:
+        assignee = db.query(User).filter(User.id == lead.assigned_to).first()
+        if assignee:
+            response.assigned_to_name = getattr(assignee, "full_name", None) or getattr(assignee, "email", "Unknown")
+            response.assigned_to_phone = getattr(assignee, "phone", None)
+            
+    if lead.company_id:
+        company = db.query(Company).filter(Company.id == lead.company_id).first()
+        if company:
+            response.company_name = company.name
+
+    if lead.contact_id:
+        contact = db.query(Contact).filter(Contact.id == lead.contact_id).first()
+        if contact:
+            full_name = f"{contact.first_name or ''} {contact.last_name or ''}".strip()
+            response.contact_name = full_name or None
+
+    return response
+
+
+# ════════════════════════════════════════════════════════════
+# LIST (UPDATED: Pagination + Priority + Date Filters)
+# ════════════════════════════════════════════════════════════
+@router.get("")
 def list_leads(
     status_filter: Optional[str] = Query(None, alias="status"),
     source: Optional[str] = None,
+    priority: Optional[str] = None,                        # 👈 Added Priority
     search: Optional[str] = None,
-    skip: int = 0,
-    limit: int = 100,
+    from_date: Optional[str] = Query(None),                # 👈 Added from_date
+    to_date: Optional[str] = Query(None),                  # 👈 Added to_date
+    page: int = Query(1, ge=1, description="Page number"),
+    size: int = Query(20, ge=1, le=100, description="Items per page"),
     user: User = Depends(require_feature_permission("leads", "view")),
     db: Session = Depends(get_db),
 ):
@@ -665,6 +698,8 @@ def list_leads(
         query = query.filter(Lead.status == status_filter)
     if source:
         query = query.filter(Lead.source == source)
+    if priority:                                           # 👈 Priority Filter
+        query = query.filter(Lead.priority == priority)
     if search:
         query = query.filter(
             (Lead.name.ilike(f"%{search}%")) |
@@ -672,7 +707,65 @@ def list_leads(
             (Lead.phone.ilike(f"%{search}%"))
         )
 
-    return query.order_by(desc(Lead.created_at)).offset(skip).limit(limit).all()
+    # 👈 Date Filters Apply
+    if from_date:
+        try:
+            from_dt = datetime.strptime(from_date, "%Y-%m-%d").replace(
+                hour=0, minute=0, second=0, microsecond=0
+            )
+            query = query.filter(Lead.created_at >= from_dt)
+        except ValueError:
+            raise HTTPException(400, "Invalid from_date. Use YYYY-MM-DD")
+
+    if to_date:
+        try:
+            to_dt = datetime.strptime(to_date, "%Y-%m-%d").replace(
+                hour=23, minute=59, second=59, microsecond=999999
+            )
+            query = query.filter(Lead.created_at <= to_dt)
+        except ValueError:
+            raise HTTPException(400, "Invalid to_date. Use YYYY-MM-DD")
+
+    # 1. Total count calculate karo (filters lagne ke baad)
+    total_items = query.count()
+    
+    # 2. Offset aur limit calculate karo
+    offset = (page - 1) * size
+    leads = query.order_by(desc(Lead.created_at)).offset(offset).limit(size).all()
+
+    # ⭐ FETCH ALL ASSIGNED USERS AT ONCE
+    assignee_ids = list(set([l.assigned_to for l in leads if l.assigned_to]))
+    users_map = {}
+    if assignee_ids:
+        users = db.query(User).filter(User.id.in_(assignee_ids)).all()
+        users_map = {u.id: u for u in users}
+
+    # ⭐ MAP THE DATA TO THE RESPONSE
+    response_list = []
+    for lead in leads:
+        lead_dict = lead.__dict__.copy()
+        
+        if lead.assigned_to and lead.assigned_to in users_map:
+            assignee = users_map[lead.assigned_to]
+            lead_dict["assigned_to_name"] = getattr(assignee, "full_name", None) or getattr(assignee, "email", "Unknown")
+            lead_dict["assigned_to_phone"] = getattr(assignee, "phone", None)
+            
+        response_list.append(LeadResponse(**lead_dict))
+
+    # 3. Calculate total pages
+    total_pages = math.ceil(total_items / size) if size > 0 else 0
+
+    return {
+        "items": response_list,
+        "meta": {
+            "total_items": total_items,
+            "total_pages": total_pages,
+            "current_page": page,
+            "page_size": size,
+            "has_next": page < total_pages,
+            "has_previous": page > 1
+        }
+    }
 
 
 # ════════════════════════════════════════════════════════════
@@ -689,20 +782,29 @@ def lead_stats(
     return {
         "total": query.count(),
         "new": query.filter(Lead.status == "new").count(),
+        "attempt_to_call": query.filter(Lead.status == "attempt_to_call").count(), 
+        "call_again": query.filter(Lead.status == "call_again").count(), 
         "contacted": query.filter(Lead.status == "contacted").count(),
         "qualified": query.filter(Lead.status == "qualified").count(),
+        "proposal_sent": query.filter(Lead.status == "proposal_sent").count(), 
+        "negotiation": query.filter(Lead.status == "negotiation").count(),
         "won": query.filter(Lead.status == "won").count(),
         "lost": query.filter(Lead.status == "lost").count(),
     }
 
 
 # ════════════════════════════════════════════════════════════
-# EXPORT
+# EXPORT — with date filter
 # ════════════════════════════════════════════════════════════
 @router.get("/export")
 def export_leads(
     format: str = "csv",
     status: Optional[str] = None,
+    source: Optional[str] = None,
+    priority: Optional[str] = None,
+    assigned_to: Optional[int] = None,
+    from_date: Optional[str] = Query(None, description="Start date YYYY-MM-DD"),
+    to_date: Optional[str] = Query(None, description="End date YYYY-MM-DD"),
     user: User = Depends(require_feature_permission("leads", "view")),
     db: Session = Depends(get_db),
 ):
@@ -711,11 +813,47 @@ def export_leads(
 
     query = db.query(Lead)
     query = scope_leads(query, user, db)
+
     if status:
         query = query.filter(Lead.status == status)
+    if source:
+        query = query.filter(Lead.source == source)
+    if priority:
+        query = query.filter(Lead.priority == priority)
+    if assigned_to:
+        query = query.filter(Lead.assigned_to == assigned_to)
+
+    if from_date:
+        try:
+            from_dt = datetime.strptime(from_date, "%Y-%m-%d").replace(
+                hour=0, minute=0, second=0, microsecond=0
+            )
+            query = query.filter(Lead.created_at >= from_dt)
+        except ValueError:
+            raise HTTPException(400, "Invalid from_date. Use YYYY-MM-DD")
+
+    if to_date:
+        try:
+            to_dt = datetime.strptime(to_date, "%Y-%m-%d").replace(
+                hour=23, minute=59, second=59, microsecond=999999
+            )
+            query = query.filter(Lead.created_at <= to_dt)
+        except ValueError:
+            raise HTTPException(400, "Invalid to_date. Use YYYY-MM-DD")
+
+    if from_date and to_date and from_date > to_date:
+        raise HTTPException(400, "from_date cannot be after to_date")
 
     leads = query.order_by(desc(Lead.created_at)).all()
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+    date_suffix = ""
+    if from_date and to_date:
+        date_suffix = f"_{from_date}_to_{to_date}"
+    elif from_date:
+        date_suffix = f"_from_{from_date}"
+    elif to_date:
+        date_suffix = f"_until_{to_date}"
 
     if format == "csv":
         output = io.StringIO()
@@ -735,7 +873,7 @@ def export_leads(
                 lead.created_at.isoformat() if lead.created_at else "",
             ])
         output.seek(0)
-        filename = f"leads_export_{timestamp}.csv"
+        filename = f"leads_export{date_suffix}_{timestamp}.csv"
         return StreamingResponse(
             iter([output.getvalue()]),
             media_type="text/csv",
@@ -754,7 +892,7 @@ def export_leads(
         }
         for lead in leads
     ]
-    filename = f"leads_export_{timestamp}.json"
+    filename = f"leads_export{date_suffix}_{timestamp}.json"
     return StreamingResponse(
         iter([json.dumps(data, indent=2)]),
         media_type="application/json",
@@ -775,9 +913,26 @@ async def import_leads(
     if not tenant_id:
         raise HTTPException(400, "User has no tenant")
 
-    content = (await file.read()).decode("utf-8-sig")
-    reader = csv.DictReader(StringIO(content))
-
+    # content = (await file.read()).decode("utf-8-sig")
+    # reader = csv.DictReader(StringIO(content))
+    content = await file.read()
+    if file.filename.endswith(".csv"):
+        try:
+            decoded = content.decode("utf-8-sig")
+            reader = list(csv.DictReader(StringIO(decoded)))
+        except Exception as e:
+            raise HTTPException(400, f"Invalid CSV file: {str(e)}")
+    elif file.filename.endswith((".xls", ".xlsx")):
+        try:
+            df = pd.read_excel(io.BytesIO(content))
+            # NaN ko None me convert karo taaki JSON valid rahe
+            df = df.where(pd.notnull(df), None)
+            reader = df.to_dict(orient="records")
+        except Exception as e:
+            raise HTTPException(400, f"Invalid Excel file: {str(e)}")
+    else:
+        raise HTTPException(400, "Only CSV and Excel files are supported")
+    
     LEAD_COLUMNS = {
         "name", "email", "phone", "company_name", "designation", "website",
         "industry", "country", "city", "message", "contact_person",
@@ -885,7 +1040,7 @@ async def import_leads(
 
 
 # ════════════════════════════════════════════════════════════
-# CREATE (Manual) — AUTO-ASSIGN ENABLED
+# CREATE (Manual) — AUTO-ASSIGN ENABLED (UPDATED)
 # ════════════════════════════════════════════════════════════
 @router.post("", response_model=LeadResponse, status_code=201)
 def create_lead(
@@ -919,7 +1074,7 @@ def create_lead(
         name=payload.name,
         email=payload.email,
         phone=payload.phone,
-        company_name=payload.company,
+        company_name=payload.company_name if hasattr(payload, 'company_name') else payload.company,
         message=payload.message,
         source=payload.source or "manual",
         status="new",
@@ -952,7 +1107,9 @@ def create_lead(
 
     db.commit()
     db.refresh(lead)
-    return lead
+    
+    # ⭐ RETURN WITH ASSIGNEE DETAILS
+    return _attach_assignee_details(lead, db)
 
 
 # ════════════════════════════════════════════════════════════
@@ -994,6 +1151,7 @@ def get_lead_360(
         "estimated_value": float(getattr(lead, "estimated_value", 0) or 0),
         "assigned_to": getattr(lead, "assigned_to", None),
         "assigned_to_name": None,
+        "assigned_to_phone": None, # ⭐ Added to 360 view
         "message": getattr(lead, "message", None),
         "created_at": getattr(lead, "created_at", None),
         "updated_at": getattr(lead, "updated_at", None),
@@ -1007,6 +1165,7 @@ def get_lead_360(
             profile["assigned_to_name"] = (
                 getattr(assignee, "full_name", None) or assignee.email
             )
+            profile["assigned_to_phone"] = getattr(assignee, "phone", None) # ⭐ Added
 
     # ── Company info ──
     company = None
@@ -1064,7 +1223,6 @@ def get_lead_360(
         except Exception as e:
             logger.warning(f"Skipping schedule {getattr(s, 'id', '?')}: {e}")
 
-    # ⭐ Normalize datetimes before comparing
     upcoming_schedules = [
         s for s in all_schedules
         if _aware_utc(s["scheduled_at"]) is not None
@@ -1185,7 +1343,6 @@ def get_lead_360(
             "description": f"Status: {p.get('status')} · ₹{p.get('amount', 0):,.0f}",
         })
 
-    # ⭐ Normalize all datetimes to aware UTC before sorting
     for t in timeline:
         t["at"] = _aware_utc(t.get("at"))
 
@@ -1243,7 +1400,7 @@ def get_lead_360(
 
 
 # ════════════════════════════════════════════════════════════
-# GET SINGLE
+# GET SINGLE (UPDATED: Assignee Name & Phone)
 # ════════════════════════════════════════════════════════════
 @router.get("/{lead_id}", response_model=LeadResponse)
 def get_lead(
@@ -1256,24 +1413,12 @@ def get_lead(
         raise HTTPException(404, "Lead not found")
     ensure_can_view_lead(user, lead, db)
 
-    response = LeadResponse.model_validate(lead)
-
-    if lead.company_id:
-        company = db.query(Company).filter(Company.id == lead.company_id).first()
-        if company:
-            response.company_name = company.name
-
-    if lead.contact_id:
-        contact = db.query(Contact).filter(Contact.id == lead.contact_id).first()
-        if contact:
-            full_name = f"{contact.first_name or ''} {contact.last_name or ''}".strip()
-            response.contact_name = full_name or None
-
-    return response
+    # ⭐ RETURN WITH ASSIGNEE DETAILS
+    return _attach_assignee_details(lead, db)
 
 
 # ════════════════════════════════════════════════════════════
-# UPDATE
+# UPDATE (UPDATED: Assignee Name & Phone)
 # ════════════════════════════════════════════════════════════
 @router.put("/{lead_id}", response_model=LeadResponse)
 def update_lead(
@@ -1337,11 +1482,13 @@ def update_lead(
 
     db.commit()
     db.refresh(lead)
-    return lead
+    
+    # ⭐ RETURN WITH ASSIGNEE DETAILS
+    return _attach_assignee_details(lead, db)
 
 
 # ════════════════════════════════════════════════════════════
-# PATCH STATUS
+# PATCH STATUS — AUTO FOLLOW-UP ON CALL STATUSES (UPDATED)
 # ════════════════════════════════════════════════════════════
 @router.patch("/{lead_id}/status", response_model=LeadResponse)
 def update_lead_status(
@@ -1357,19 +1504,60 @@ def update_lead_status(
     ensure_can_view_lead(user, lead, db)
 
     old_status = lead.status
-    lead.status = payload.status
+    new_status = payload.status
 
-    if old_status != payload.status:
-        AuditService(db).log_updated_obj(
-            entity_obj=lead, tenant_id=lead.tenant_id, user=user,
-            changes={"status": {"before": old_status, "after": payload.status}},
-            request=request,
+    if old_status == new_status:
+        # ⭐ RETURN WITH ASSIGNEE DETAILS
+        return _attach_assignee_details(lead, db)
+
+    lead.status = new_status
+    db.flush()
+
+    AuditService(db).log_updated_obj(
+        entity_obj=lead, tenant_id=lead.tenant_id, user=user,
+        changes={"status": {"before": old_status, "after": new_status}},
+        request=request,
+    )
+
+    if new_status in ("attempt_to_call", "call_again"):
+        from datetime import timedelta
+        from app.models.lead_schedule import LeadSchedule, ScheduleStatus
+
+        schedule = LeadSchedule(
+            tenant_id=lead.tenant_id,
+            lead_id=lead.id,
+            user_id=lead.assigned_to or user.id,
+            activity_type="call",
+            activity_label="Follow-up Call",
+            title=f"Call Again: {lead.name or lead.email or f'Lead #{lead.id}'}",
+            notes=(
+                f"Auto-created after status changed from '{old_status}' to '{new_status}'. "
+                f"Please follow up with the lead."
+            ),
+            scheduled_at=datetime.now(timezone.utc) + timedelta(days=1),
+            duration_minutes=15,
+            reminder_minutes_before=10,
+            priority="high" if new_status == "call_again" else "medium",
+            status=ScheduleStatus.PENDING,
         )
+        db.add(schedule)
+
+        if lead.assigned_to:
+            try:
+                NotificationService(db).notify_lead_assigned(
+                    user_id=lead.assigned_to,
+                    tenant_id=lead.tenant_id,
+                    lead_id=lead.id,
+                    lead_name=lead.name or lead.email or f"Lead #{lead.id}",
+                )
+            except Exception as e:
+                logger.exception("Notification failed: %s", e)
 
     db.commit()
     db.refresh(lead)
-    return lead
-
+    
+    # ⭐ RETURN WITH ASSIGNEE DETAILS
+    return _attach_assignee_details(lead, db)
 
 # ════════════════════════════════════════════════════════════
 # DELETE

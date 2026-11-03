@@ -43,3 +43,51 @@ PROPOSAL_STATUS_VIEWED = "viewed"
 PROPOSAL_STATUS_ACCEPTED = "accepted"
 PROPOSAL_STATUS_DECLINED = "declined"
 PROPOSAL_STATUS_EXPIRED = "expired"
+
+# ════════════════════════════════════════════════════════════════════
+# MODULE 15 — Reports / Dashboards / Management MIS
+# ════════════════════════════════════════════════════════════════════
+
+REPORT_CATEGORIES = {
+    "executive":    ["leads", "applications", "approvals", "disbursals", "revenue"],
+    "funnel":       ["stage_wise", "drop_off", "conversion"],
+    "acquisition":  ["source", "campaign", "product"],
+    "productivity": ["branch", "team", "manager", "employee"],
+    "lender":       ["login", "approval", "rejection", "tat"],
+    "partner":      ["dsa", "pending_files", "commission"],
+    "verification": ["pass_fail", "exception", "provider"],
+    "collections":  ["dpd", "ptp", "recovery", "agency"],
+    "marketing":    ["cost", "qualified", "cac", "roas"],
+    "service":      ["complaint", "sla"],
+}
+
+EXPORT_FORMATS = ("csv", "xlsx", "pdf")
+
+# Per-format daily export limits (Zoho-aligned: 200 standard, 300 Ultimate)
+EXPORT_DAILY_LIMITS = {
+    "standard": 200,
+    "premium": 300,
+}
+
+# Application statuses (funnel)
+APPLICATION_STATUSES = [
+    "logged", "underwriting", "verification",
+    "approved", "rejected", "disbursed",
+]
+
+# Approval statuses
+APPROVAL_STATUSES = ["pending", "approved", "rejected", "escalated"]
+
+# DPD buckets — (label, min_days, max_days)
+DPD_BUCKETS = [
+    ("0-30",  0,  30),
+    ("31-60", 31, 60),
+    ("61-90", 61, 90),
+    ("90+",   91, 10**9),
+]
+
+# SLA buckets in hours
+SLA_HOURS_BUCKETS = [(0, 4), (4, 8), (8, 24), (24, 48), (48, 10**9)]
+
+# Zoho dashboard share modes
+DASHBOARD_SHARE_MODES = ("only_me", "all", "custom")

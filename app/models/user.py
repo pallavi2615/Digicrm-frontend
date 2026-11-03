@@ -13,11 +13,13 @@ class User(Base):
     password_hash = Column(String(255), nullable=False)
     role = Column(String(50), default="executive", index=True)
     status = Column(String(20), default="active", nullable=False) 
-    phone = Column(String(20))
+    phone = Column(String, nullable=True)
     avatar_url = Column(String(500))
     department = Column(String(100))
     designation = Column(String(100))
     tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True)
+
+    is_onboarded = Column(Boolean, default=False)
     manager_id = Column(
         Integer,
         ForeignKey("users.id", ondelete="SET NULL"),

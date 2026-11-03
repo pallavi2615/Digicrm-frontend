@@ -97,6 +97,7 @@ class TicketResponse(BaseModel):
     custom_fields: Optional[dict] = {}
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+    attachments: Optional[List[TicketAttachmentResponse]] = []
 
     class Config:
         from_attributes = True
@@ -113,4 +114,6 @@ class TicketStats(BaseModel):
     pending: int
     resolved: int
     closed: int
+    reopened: int     
+    reassigned: int
     sla_breached: int

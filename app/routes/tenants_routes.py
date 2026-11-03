@@ -43,6 +43,7 @@ from app.models.industry import Industry, TenantIndustry
 from app.utils.password import generate_temp_password
 from app.core.security import hash_password
 from app.utils.email import send_tenant_welcome_with_credentials
+from app.models.tenant_document import TenantDocument, DocumentStatus, DocumentType
 
 router = APIRouter(prefix="/tenant", tags=["Tenant"])
 
@@ -335,19 +336,61 @@ def create_tenant_with_admin_user(
 ):
     """
     SuperAdmin creates tenant + admin user + auto-assigns industries + sends welcome email.
+    
+    ⭐ Documents are OPTIONAL.
+    - If draft_id provided → all docs must be verified + GST/CIN required
+    - If draft_id NOT provided → skip document validation entirely
     """
-    # Slug uniqueness
+    # ⭐ Check slug uniqueness
     if db.query(Tenant).filter(Tenant.subdomain == payload.slug).first():
         raise HTTPException(400, f"Slug '{payload.slug}' already taken")
 
-    # Email uniqueness
+    # ⭐ Check email uniqueness
     if db.query(User).filter(User.email == payload.admin_email).first():
         raise HTTPException(400, f"Email '{payload.admin_email}' already registered")
 
-    # Custom domain uniqueness
+    # ⭐ Check custom domain uniqueness
     if payload.custom_domain:
         if db.query(Tenant).filter(Tenant.custom_domain == payload.custom_domain).first():
             raise HTTPException(400, f"Custom domain '{payload.custom_domain}' already taken")
+
+    # ⭐ OPTIONAL: Document validation (only if draft_id provided)
+    documents = []
+    if payload.draft_id:
+        documents = (
+            db.query(TenantDocument)
+            .filter(TenantDocument.draft_id == payload.draft_id)
+            .all()
+        )
+
+        if not documents:
+            raise HTTPException(
+                400,
+                f"No documents found for draft_id '{payload.draft_id}'. "
+                f"Either upload documents or remove draft_id to skip verification."
+            )
+
+        # All uploaded documents must be verified
+        unverified = [d for d in documents if d.status != DocumentStatus.VERIFIED]
+        if unverified:
+            pending_types = ", ".join(d.document_type.value for d in unverified)
+            raise HTTPException(
+                400,
+                f"Cannot create tenant. Unverified documents: {pending_types}. "
+                f"All documents must be verified OR remove draft_id to skip."
+            )
+
+        # If documents provided, GST + CIN required
+        REQUIRED_DOCUMENTS = {DocumentType.GST, DocumentType.CIN}
+        verified_types = {d.document_type for d in documents}
+        missing = REQUIRED_DOCUMENTS - verified_types
+        if missing:
+            missing_str = ", ".join(m.value for m in missing)
+            raise HTTPException(
+                400,
+                f"Missing required verified documents: {missing_str}. "
+                f"Either upload them OR remove draft_id to skip."
+            )
 
     try:
         (tenant, admin_user, temp_password,
@@ -366,6 +409,14 @@ def create_tenant_with_admin_user(
             custom_domain=payload.custom_domain,
             created_by=admin,
         )
+        db.flush()
+
+        # ⭐ Link documents to tenant (only if they exist)
+        if payload.draft_id and documents:
+            db.query(TenantDocument).filter(
+                TenantDocument.draft_id == payload.draft_id
+            ).update({"tenant_id": tenant.id}, synchronize_session=False)
+
         db.commit()
         db.refresh(tenant)
         db.refresh(admin_user)
@@ -385,7 +436,6 @@ def create_tenant_with_admin_user(
         email_error=email_error,
         industries_assigned=industry_keys,
     )
-
 
 # ============================================================
 # RESEND WELCOME EMAIL (SuperAdmin)

@@ -409,9 +409,9 @@
 #     db.commit()
 #     return None
 
-
 import os
 import uuid
+import math
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Request
 from sqlalchemy.orm import Session
 from sqlalchemy import desc, or_
@@ -528,9 +528,9 @@ def _enrich_task(db: Session, task: Task) -> dict:
 
 
 # ════════════════════════════════════════════════════════════
-# LIST  (?scope=my | team)
+# LIST  (?scope=my | team) -> UPDATED WITH PAGINATION
 # ════════════════════════════════════════════════════════════
-@router.get("", response_model=List[TaskResponse])
+@router.get("")
 def list_tasks(
     status: Optional[str] = None,
     industry_group: Optional[str] = None,
@@ -540,8 +540,8 @@ def list_tasks(
     due_today: Optional[bool] = False,
     search: Optional[str] = None,
     scope: Optional[str] = Query(None, pattern="^(my|team)$"),
-    skip: int = Query(0, ge=0),
-    limit: int = Query(100, ge=1, le=500),
+    page: int = Query(1, ge=1, description="Page number"),
+    size: int = Query(20, ge=1, le=100, description="Items per page"),
     user: User = Depends(require_feature_permission("tasks", "view")),
     db: Session = Depends(get_db),
 ):
@@ -574,12 +574,34 @@ def list_tasks(
             or_(Task.title.ilike(pattern), Task.description.ilike(pattern))
         )
 
+    # 1. Total count calculate karo
+    total_items = query.count()
+
+    # 2. Offset aur Limit calculate karo
+    offset = (page - 1) * size
     tasks = (
         query
         .order_by(Task.due_date.asc().nullslast(), desc(Task.created_at))
-        .offset(skip).limit(limit).all()
+        .offset(offset).limit(size).all()
     )
-    return [_enrich_task(db, t) for t in tasks]
+
+    # 3. Enrich karo
+    enriched_tasks = [_enrich_task(db, t) for t in tasks]
+
+    # 4. Total pages calculate karo
+    total_pages = math.ceil(total_items / size) if size > 0 else 0
+
+    return {
+        "items": enriched_tasks,
+        "meta": {
+            "total_items": total_items,
+            "total_pages": total_pages,
+            "current_page": page,
+            "page_size": size,
+            "has_next": page < total_pages,
+            "has_previous": page > 1
+        }
+    }
 
 
 # ════════════════════════════════════════════════════════════

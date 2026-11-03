@@ -247,7 +247,6 @@
 #     db.commit()
 #     return None
 
-
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Request
 from sqlalchemy.orm import Session
 from sqlalchemy import desc, or_, func
@@ -255,6 +254,7 @@ from typing import Optional, List
 from fastapi.responses import StreamingResponse
 import csv
 import io
+import math
 from datetime import datetime
 
 from app.db.database import get_db
@@ -266,7 +266,7 @@ from app.core.constants import (
     MANAGER_ROLE,
     EXECUTIVE_ROLE,
 )
-from app.core.scoping import scope_query, ensure_can_view    # ⭐
+from app.core.scoping import scope_query, ensure_can_view
 from app.services.audit_service import AuditService
 from app.models.user import User
 from app.models.company import Company
@@ -280,7 +280,7 @@ from app.schemas.company import (
 router = APIRouter(prefix="/companies", tags=["Companies"])
 
 SUPER_ADMIN_ROLE = "super_admin"
-OWNER_FIELD = "owner_id"    # ⭐
+OWNER_FIELD = "owner_id"
 
 
 def _scope(query, user, db):
@@ -317,20 +317,21 @@ def company_stats(
 
 
 # ════════════════════════════════════════════════════════════
-# LIST
+# LIST (UPDATED: Standard Pagination)
 # ════════════════════════════════════════════════════════════
-@router.get("", response_model=List[CompanyResponse])
+@router.get("")
 def list_companies(
     search: Optional[str] = None,
     industry: Optional[str] = None,
     industry_group: Optional[str] = None,
     status: Optional[str] = None,
-    skip: int = Query(0, ge=0),
-    limit: int = Query(50, ge=1, le=500),
+    page: int = Query(1, ge=1, description="Page number"),
+    size: int = Query(20, ge=1, le=100, description="Items per page"),
     user: User = Depends(require_feature_permission("companies", "view")),
     db: Session = Depends(get_db),
 ):
     query = _scope(db.query(Company), user, db)
+    
     if industry:
         query = query.filter(Company.industry == industry)
     if status:
@@ -346,7 +347,28 @@ def list_companies(
                 Company.location.ilike(pattern),
             )
         )
-    return query.order_by(desc(Company.created_at)).offset(skip).limit(limit).all()
+
+    # 1. Total count calculate karo
+    total_items = query.count()
+    
+    # 2. Offset aur Limit calculate karo
+    offset = (page - 1) * size
+    companies = query.order_by(desc(Company.created_at)).offset(offset).limit(size).all()
+
+    # 3. Total pages calculate karo
+    total_pages = math.ceil(total_items / size) if size > 0 else 0
+
+    return {
+        "items": companies,
+        "meta": {
+            "total_items": total_items,
+            "total_pages": total_pages,
+            "current_page": page,
+            "page_size": size,
+            "has_next": page < total_pages,
+            "has_previous": page > 1
+        }
+    }
 
 
 # ════════════════════════════════════════════════════════════
@@ -514,7 +536,6 @@ def update_company(
     db.commit()
     db.refresh(company)
     return company
-
 
 
 # ════════════════════════════════════════════════════════════

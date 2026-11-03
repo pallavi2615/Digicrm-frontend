@@ -1,18 +1,6 @@
 """
 Notification service — used by other modules to create notifications.
-
-Usage:
-    from app.services.notification_service import NotificationService
-
-    svc = NotificationService(db)
-    svc.notify_lead_assigned(
-        user_id=5,
-        tenant_id=1,
-        lead_id=42,
-        lead_name="Jane Doe",
-    )
 """
-
 import logging
 from typing import Optional, Dict, Any
 from sqlalchemy.orm import Session
@@ -55,9 +43,11 @@ class NotificationService:
             )
             self.db.add(notif)
             self.db.flush()
+            self.db.commit()  # ⭐ FIX: Data save karne ke liye commit zaroori hai
             return notif
         except Exception as e:
             logger.exception("Notification create failed (non-fatal): %s", e)
+            self.db.rollback() # ⭐ FIX: Error aane pe session clean rakho
             return None
 
     # ── Convenience wrappers ───────────────────────────
@@ -83,14 +73,14 @@ class NotificationService:
         activity_type: str = "activity",
     ):
         label = activity_type.replace("_", " ").title()
-        self.create_notification(
+        self.create(
             user_id=user_id,
             tenant_id=tenant_id,
             title=f"{label} scheduled",
             message=f'"{title}" on {scheduled_at:%d %b %Y, %I:%M %p}',
             type="schedule_created",
-            reference_id=schedule_id,
-            reference_type="lead_schedule",
+            entity_id=schedule_id,
+            entity_type="lead_schedule",
         )
 
     def notify_schedule_reminder(
@@ -104,15 +94,15 @@ class NotificationService:
         activity_type: str = "activity",
     ):
         label = activity_type.replace("_", " ").title()
-        self.create_notification(
+        self.create(
             user_id=user_id,
             tenant_id=tenant_id,
             title=f"⏰ Upcoming {label}",
             message=f'"{title}" due at {scheduled_at:%I:%M %p}',
             type="schedule_reminder",
-            reference_id=schedule_id,
-            reference_type="lead_schedule",
-            link=f"/leads?lead_id={lead_id}&schedule={schedule_id}",
+            entity_id=schedule_id,
+            entity_type="lead_schedule",
+            action_url=f"/leads?lead_id={lead_id}&schedule={schedule_id}",
         )
 
     def notify_followup_overdue(self, *, user_id, tenant_id, lead_id, lead_name, due_date):
@@ -173,6 +163,72 @@ class NotificationService:
             entity_type="proposal",
             entity_id=proposal_id,
             action_url=f"/proposals/{proposal_id}",
+        )
+
+    # ── Ticket notifications ───────────────────────────
+    def notify_ticket_created(
+        self,
+        *,
+        user_id: int,
+        tenant_id: int,
+        ticket_id: int,
+        ticket_number: str,
+        ticket_subject: str,
+        created_by_name: str,
+    ):
+        return self.create(
+            user_id=user_id,
+            tenant_id=tenant_id,
+            type="ticket_created",
+            title=f"New ticket: {ticket_number}",
+            message=f"{created_by_name} created ticket: {ticket_subject}",
+            entity_type="ticket",
+            entity_id=ticket_id,
+            action_url=f"/tickets/{ticket_id}",
+        )
+
+    def notify_ticket_assigned(
+        self,
+        *,
+        user_id: int,
+        tenant_id: int,
+        ticket_id: int,
+        ticket_number: str,
+        ticket_subject: str,
+        assigned_by_name: str,
+    ):
+        return self.create(
+            user_id=user_id,
+            tenant_id=tenant_id,
+            type="ticket_assigned",
+            title=f"Ticket assigned: {ticket_number}",
+            message=f"{assigned_by_name} assigned you: {ticket_subject}",
+            entity_type="ticket",
+            entity_id=ticket_id,
+            action_url=f"/tickets/{ticket_id}",
+        )
+
+    def notify_ticket_status_changed(
+        self,
+        *,
+        user_id: int,
+        tenant_id: int,
+        ticket_id: int,
+        ticket_number: str,
+        ticket_subject: str,
+        old_status: str,
+        new_status: str,
+        changed_by_name: str,
+    ):
+        return self.create(
+            user_id=user_id,
+            tenant_id=tenant_id,
+            type="ticket_status_changed",
+            title=f"Ticket {new_status}: {ticket_number}",
+            message=f"{changed_by_name} changed '{ticket_subject}' from {old_status} to {new_status}",
+            entity_type="ticket",
+            entity_id=ticket_id,
+            action_url=f"/tickets/{ticket_id}",
         )
 
     def notify_sla_breach(self, *, user_id, tenant_id, ticket_id, ticket_number):

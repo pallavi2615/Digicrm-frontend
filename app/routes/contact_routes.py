@@ -251,7 +251,6 @@
 
 
 
-
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Request
 from sqlalchemy.orm import Session
 from sqlalchemy import desc, or_
@@ -259,6 +258,7 @@ from typing import Optional, List
 from fastapi.responses import StreamingResponse
 import csv
 import io
+import math
 from datetime import datetime
 
 from app.db.database import get_db
@@ -270,7 +270,7 @@ from app.core.constants import (
     MANAGER_ROLE,
     EXECUTIVE_ROLE,
 )
-from app.core.scoping import scope_query, ensure_can_view    # ⭐
+from app.core.scoping import scope_query, ensure_can_view
 from app.services.audit_service import AuditService
 from app.models.user import User
 from app.models.contact import Contact
@@ -284,7 +284,7 @@ from app.schemas.contact import (
 router = APIRouter(prefix="/contacts", tags=["Contacts"])
 
 SUPER_ADMIN_ROLE = "super_admin"
-OWNER_FIELD = "owner_id"    # ⭐
+OWNER_FIELD = "owner_id"
 
 
 def _scope(query, user, db):
@@ -300,7 +300,7 @@ def _get_contact_or_404(db: Session, contact_id: int, user: User) -> Contact:
 
 
 # ════════════════════════════════════════════════════════════
-# STATS
+# STATS (UPDATED)
 # ════════════════════════════════════════════════════════════
 @router.get("/stats")
 def contact_stats(
@@ -308,27 +308,39 @@ def contact_stats(
     db: Session = Depends(get_db),
 ):
     query = _scope(db.query(Contact), user, db)
+    
+    # Priority count safely nikalne ke liye
+    all_contacts = query.all()
+    priority_count = sum(
+        1 for c in all_contacts 
+        if c.tags and isinstance(c.tags, list) and "priority" in [str(t).lower() for t in c.tags]
+    )
+
     return {
         "total": query.count(),
         "active": query.filter(Contact.status == "active").count(),
+        "with_email": query.filter(Contact.email.isnot(None), Contact.email != "").count(),
+        "with_company": query.filter(Contact.company_id.isnot(None)).count(),
+        "priority": priority_count,
     }
 
 
 # ════════════════════════════════════════════════════════════
-# LIST
+# LIST (UPDATED: Pagination + Priority Sorting)
 # ════════════════════════════════════════════════════════════
-@router.get("", response_model=List[ContactResponse])
+@router.get("")
 def list_contacts(
     search: Optional[str] = None,
     company_id: Optional[int] = None,
     status: Optional[str] = None,
     industry_group: Optional[str] = None,
-    skip: int = Query(0, ge=0),
-    limit: int = Query(50, ge=1, le=500),
+    page: int = Query(1, ge=1, description="Page number"),
+    size: int = Query(20, ge=1, le=100, description="Items per page"),
     user: User = Depends(require_feature_permission("contacts", "view")),
     db: Session = Depends(get_db),
 ):
     query = _scope(db.query(Contact), user, db)
+    
     if company_id:
         query = query.filter(Contact.company_id == company_id)
     if status:
@@ -345,8 +357,40 @@ def list_contacts(
                 Contact.phone.ilike(pattern),
             )
         )
-    return query.order_by(desc(Contact.created_at)).offset(skip).limit(limit).all()
 
+    # 1. Total count
+    total_items = query.count()
+    
+    # 2. Saara filtered data fetch karo (sorting ke liye)
+    all_contacts = query.order_by(desc(Contact.created_at)).all()
+
+    # 3. Python sorting to push "priority" tags to the top
+    def has_priority(c):
+        if c.tags and isinstance(c.tags, list):
+            return "priority" in [str(t).lower() for t in c.tags]
+        return False
+
+    # Priority waale upar, baaki neeche
+    all_contacts.sort(key=lambda c: (0 if has_priority(c) else 1))
+
+    # 4. Apply Pagination manually
+    offset = (page - 1) * size
+    paginated_contacts = all_contacts[offset : offset + size]
+
+    # 5. Total pages
+    total_pages = math.ceil(total_items / size) if size > 0 else 0
+
+    return {
+        "items": paginated_contacts,
+        "meta": {
+            "total_items": total_items,
+            "total_pages": total_pages,
+            "current_page": page,
+            "page_size": size,
+            "has_next": page < total_pages,
+            "has_previous": page > 1
+        }
+    }
 
 # ════════════════════════════════════════════════════════════
 # EXPORT

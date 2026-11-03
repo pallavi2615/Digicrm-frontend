@@ -56,7 +56,8 @@ from .wallet import Wallet, WalletTransaction
 from .digiverify import VerificationCheck
 from .system_setting import SystemSettings
 from app.models.lead_schedule import LeadSchedule
-
+from app.models.tenant_feature import TenantFeature 
+from app.models.launch_config import LaunchConfiguration
 
 
 __all__ = [
@@ -77,6 +78,7 @@ __all__ = [
     "LeadSchedule",
     "Task",
     "TaskAttachment",
+    "TenantFeature",
     "CalendarEvent",
     "Meeting",
     "Ticket", 
@@ -138,4 +140,5 @@ __all__ = [
     "WalletTransaction" , 
     "VerificationCheck",
     "SystemSettings",
+    "LaunchConfiguration",
 ]

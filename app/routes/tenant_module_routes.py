@@ -1,0 +1,101 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from pydantic import BaseModel
+from typing import List
+
+from app.db.database import get_db
+from app.core.deps import get_current_user
+from app.models.user import User
+from app.models.tenant import Tenant
+from app.core.module_templates import MODULE_TEMPLATES
+from app.models.master import ModuleMaster, FeatureMaster
+from app.services.tenant_onboarding_service import (
+    activate_modules_for_tenant,
+    deactivate_modules_for_tenant,
+)
+
+router = APIRouter(prefix="/tenants", tags=["Tenant Modules"])
+
+
+class ActivateModulesPayload(BaseModel):
+    modules: List[str]
+
+
+@router.post("/activate-modules")
+def activate_modules(
+    payload: ActivateModulesPayload,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Activate modules for current tenant (Updates Tenant.enabled_modules)."""
+    if user.role not in ("admin", "super_admin"):
+        raise HTTPException(403, "Only admins can activate modules")
+    
+    tenant = db.query(Tenant).filter(Tenant.id == user.tenant_id).first()
+    if not tenant:
+        raise HTTPException(404, "Tenant not found")
+        
+    current_modules = set(tenant.enabled_modules or [])
+    current_modules.update(payload.modules)
+    tenant.enabled_modules = list(current_modules)
+    
+    # Also update enabled_features if needed
+    db.commit()
+    
+    return {"success": True, "modules": tenant.enabled_modules}
+
+
+
+# app/api/v1/tenants.py
+
+@router.get("/my-modules")
+def get_my_modules(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    tenant = db.query(Tenant).filter(Tenant.id == current_user.tenant_id).first()
+    if not tenant:
+        return {"modules": []}
+
+    enabled_keys = set(tenant.enabled_modules or [])
+
+    # ⭐ 100% DYNAMIC: is_always_on = True wale saare modules force include karo
+    always_on_modules = db.query(ModuleMaster).filter(
+        ModuleMaster.is_always_on == True,
+        ModuleMaster.is_active == True
+    ).all()
+    for sm in always_on_modules:
+        enabled_keys.add(sm.key)
+
+    all_modules = db.query(ModuleMaster).filter(
+        ModuleMaster.key.in_(enabled_keys),
+        ModuleMaster.is_active == True
+    ).order_by(ModuleMaster.sort_order).all()
+
+    # Tree structure banao
+    module_map = {}
+    for m in all_modules:
+        module_map[m.key] = {
+            "key": m.key,
+            "name": m.name,
+            "icon": m.icon,
+            "category": m.category,
+            "url": m.url_path or f"/{m.key}",
+            "parent_key": m.parent_key,
+            "children": [],
+        }
+
+    top_level = []
+    for m in all_modules:
+        node = module_map[m.key]
+        if m.parent_key and m.parent_key in module_map:
+            module_map[m.parent_key]["children"].append(node)
+        else:
+            top_level.append(node)
+
+    # Category ke hisaab se group karo
+    groups = {}
+    for node in top_level:
+        cat = (node["category"] or "other").capitalize()
+        if cat not in groups:
+            groups[cat] = {"group": cat, "modules": []}
+        groups[cat]["modules"].append(node)
+
+    return {"modules": list(groups.values())}

@@ -10,6 +10,8 @@ class UserResponse(BaseModel):
     email: str
     role: str
     status: str
+    is_onboarded: bool = False  # ⭐ ADD
+    must_change_password: bool = False
     tenant_id: Optional[int] = None
     manager_id: Optional[int] = None       # ⭐ NEW
     invited_by: Optional[int] = None

@@ -8,8 +8,10 @@ os.makedirs("uploads/tasks", exist_ok=True)
 
 from app.core.config import settings
 from app.db.database import Base, engine, SessionLocal          # ⭐ SessionLocal add karo
+from app.models.master import CountryMaster, ModuleMaster, FeatureMaster
 from app.models import *
 from app.routes import ( auth_routes,
+                        onboarding_routes,
                          superadmin_routes, 
                          lead_routes, 
                          webhook_routes,
@@ -28,6 +30,7 @@ from app.routes import ( auth_routes,
                         )
 from app.api.v1.ai import router as ai_router
 from app.routes import tenants_routes
+from app.core.seeder import seed_industries
 from app.worker.followup_worker import start_worker, stop_worker
 from app.routes import task_routes, ticket_routes
 from app.worker.automation_worker import (
@@ -75,9 +78,23 @@ from app.worker.schedule_reminder import (
     start_schedule_reminder_worker,
     stop_schedule_reminder_worker,
 )
+from app.routes import tenant_document_routes 
+from apscheduler.schedulers.background import BackgroundScheduler
+from app.tasks.sla_tasks import check_sla_breaches_background
+from app.routes import tenant_module_routes
+from app.routes import launch_routes
+from app.routes import (
+    fintech_commission_routes,
+    fintech_credit_checks_routes,
+    fintech_kyc_routes,
+    fintech_lender_routes,
+    fintech_loan_routes,
+)
 
 
 logger = logging.getLogger(__name__)
+
+scheduler = BackgroundScheduler()
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -102,6 +119,7 @@ Base.metadata.create_all(bind=engine)
 
 # Routes
 app.include_router(auth_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(onboarding_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(superadmin_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(lead_routes.router, prefix="/api/v1") 
 app.include_router(proposal_routes.router, prefix=settings.API_V1_PREFIX)  
@@ -151,6 +169,14 @@ app.include_router(wallet_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(wallet_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(digiverify_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(lead_schedule_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(tenant_document_routes.router, prefix="/api/v1")
+app.include_router(tenant_module_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(launch_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(fintech_commission_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
+app.include_router(fintech_kyc_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
+app.include_router(fintech_lender_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
+app.include_router(fintech_loan_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
+app.include_router(fintech_credit_checks_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
 
 # Public webhook (no /api/v1 prefix)
 app.include_router(webhook_routes.router)                    
@@ -177,8 +203,19 @@ def startup_event():
     start_bharat_verify_monitor()
     start_schedule_reminder_worker() 
 
-    # 2. Seed default CMS rows
-    seed_defaults()
+    # 2. Start SLA Background Job (Har 5 minute mein chalega)
+    scheduler.add_job(
+        check_sla_breaches_background, 
+        'interval', 
+        minutes=5, 
+        id='sla_breach_checker',
+        replace_existing=True
+    )
+    scheduler.start()
+    logger.info(" Started SLA Breach Checker Background Job")
+
+    # 3. Seed default CMS rows
+    seed_industries()
 
 
 @app.on_event("shutdown")
@@ -188,30 +225,89 @@ def shutdown_event():
     stop_bharat_verify_monitor()
     stop_schedule_reminder_worker()
 
+    if scheduler.running:
+        scheduler.shutdown()
+        logger.info(" Stopped SLA Breach Checker")
 
 def seed_defaults():
-    """
-    Ensure default rows exist on startup.
-    Idempotent — safe to run multiple times.
-    """
     db = SessionLocal()
     try:
-        # ── SEO settings (single-row table) ──
+        # Existing CMS SEO seed
         existing = db.query(CmsSeoSettings).filter(CmsSeoSettings.id == "global").first()
         if not existing:
             db.add(CmsSeoSettings(
-                id="global",
-                site_name="DigiCRM AI",
+                id="global", site_name="DigiCRM AI",
                 default_title="DigiCRM AI — The AI-native CRM",
                 default_description="Multi-tenant AI-powered sales CRM.",
                 robots_default="index,follow",
             ))
+            logger.info("✅ Seeded CMS SEO settings")
+
+        # ⭐ Country Master
+        if not db.query(CountryMaster).first():
+            db.add_all([
+                CountryMaster(name="India", currency="INR", timezone="Asia/Kolkata", language="Hindi", phone_code="+91"),
+                CountryMaster(name="United States", currency="USD", timezone="America/New_York", language="English", phone_code="+1"),
+                CountryMaster(name="United Arab Emirates", currency="AED", timezone="Asia/Dubai", language="Arabic", phone_code="+971"),
+                CountryMaster(name="United Kingdom", currency="GBP", timezone="Europe/London", language="English", phone_code="+44"),
+            ])
+            logger.info("✅ Seeded Country Master")
+
+        # ⭐ Modules
+        if not db.query(ModuleMaster).first():
+            modules_data = [
+                {"key": "leads", "name": "Leads Management", "icon": "Users", "category": "core", "is_core": True, "default_enabled": True, "dependencies": [], "sort_order": 1},
+                {"key": "contacts", "name": "Contacts", "icon": "UserCheck", "category": "core", "is_core": True, "default_enabled": True, "dependencies": [], "sort_order": 2},
+                {"key": "companies", "name": "Companies", "icon": "Building2", "category": "core", "is_core": True, "default_enabled": True, "dependencies": [], "sort_order": 3},
+                {"key": "pipeline", "name": "Sales Pipeline", "icon": "KanbanSquare", "category": "core", "is_core": False, "default_enabled": True, "dependencies": ["leads"], "sort_order": 4},
+                {"key": "loans", "name": "Loan Applications", "icon": "FileText", "category": "fintech", "is_core": False, "default_enabled": True, "dependencies": ["leads"], "sort_order": 5},
+                {"key": "lenders", "name": "Lender Master", "icon": "Landmark", "category": "fintech", "is_core": False, "default_enabled": True, "dependencies": [], "sort_order": 6},
+                {"key": "kyc", "name": "KYC Documents", "icon": "ShieldCheck", "category": "fintech", "is_core": False, "default_enabled": True, "dependencies": ["loans"], "sort_order": 7},
+                {"key": "commissions", "name": "Commissions & Payouts", "icon": "IndianRupee", "category": "fintech", "is_core": False, "default_enabled": True, "dependencies": ["loans"], "sort_order": 8},
+                {"key": "credit_checks", "name": "Credit Bureau Checks", "icon": "CreditCard", "category": "fintech", "is_core": False, "default_enabled": False, "dependencies": ["loans"], "sort_order": 9},
+                {"key": "esign", "name": "e-Sign & Agreements", "icon": "FileSignature", "category": "fintech", "is_core": False, "default_enabled": False, "dependencies": ["loans"], "sort_order": 10},
+                {"key": "campaigns", "name": "Campaigns & Forms", "icon": "Megaphone", "category": "marketing", "is_core": False, "default_enabled": False, "dependencies": ["leads"], "sort_order": 11},
+                {"key": "whatsapp", "name": "WhatsApp & Communications", "icon": "MessageCircle", "category": "marketing", "is_core": False, "default_enabled": True, "dependencies": ["leads"], "sort_order": 12},
+                {"key": "tickets", "name": "Customer Support", "icon": "Headphones", "category": "support", "is_core": False, "default_enabled": False, "dependencies": [], "sort_order": 13},
+                {"key": "tasks", "name": "Tasks", "icon": "CheckSquare", "category": "ops", "is_core": False, "default_enabled": True, "dependencies": [], "sort_order": 14},
+                {"key": "calendar", "name": "Calendar & Meetings", "icon": "Calendar", "category": "ops", "is_core": False, "default_enabled": True, "dependencies": [], "sort_order": 15},
+                {"key": "automation", "name": "Workflow Automation", "icon": "Zap", "category": "ops", "is_core": False, "default_enabled": False, "dependencies": ["leads"], "sort_order": 16},
+                {"key": "reports", "name": "Reports & Analytics", "icon": "BarChart3", "category": "analytics", "is_core": False, "default_enabled": True, "dependencies": ["leads"], "sort_order": 17},
+                {"key": "partners", "name": "Partner Management", "icon": "Users2", "category": "analytics", "is_core": False, "default_enabled": False, "dependencies": ["leads"], "sort_order": 18},
+                {"key": "finance", "name": "Finance & Billing", "icon": "Receipt", "category": "analytics", "is_core": False, "default_enabled": False, "dependencies": ["leads"], "sort_order": 19},
+            ]
+            for m in modules_data:
+                db.add(ModuleMaster(**m))
             db.commit()
-            logger.info("✅ Seeded default CMS SEO settings")
-        else:
-            logger.info("ℹ️ CMS SEO settings already exist — skipping seed")
+            logger.info("✅ Seeded Modules")
+
+            # ⭐ Features
+            features_map = {
+                "leads": ["create", "import", "export", "assign", "bulk_edit", "delete"],
+                "loans": ["create", "submit_to_bank", "sanction", "disburse", "reject"],
+                "kyc": ["upload", "verify", "reject", "download"],
+                "commissions": ["view", "mark_received", "dispute"],
+                "lenders": ["create", "edit", "delete", "view_payout"],
+                "whatsapp": ["send_message", "send_template", "bulk_send"],
+                "reports": ["view_sales", "view_finance", "export_pdf", "export_excel"],
+                "tasks": ["create", "assign", "complete"],
+                "calendar": ["create_meeting", "reschedule"],
+                "tickets": ["create", "assign", "resolve"],
+            }
+            for m_key, feats in features_map.items():
+                module = db.query(ModuleMaster).filter(ModuleMaster.key == m_key).first()
+                if module:
+                    for f_key in feats:
+                        db.add(FeatureMaster(
+                            module_id=module.id, key=f_key,
+                            name=f_key.replace("_", " ").title(),
+                            description=f"{f_key} for {module.name}"
+                        ))
+            db.commit()
+            logger.info("✅ Seeded Module Features")
+
     except Exception as e:
-        logger.exception("❌ Seed failed: %s", e)
+        logger.exception(f"❌ Seed failed: {e}")
         db.rollback()
     finally:
         db.close()

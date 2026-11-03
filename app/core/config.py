@@ -66,19 +66,24 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
     # ⭐ Single comma-separated string (NOT tuple)
+    # CORS_ORIGINS: str = (
+    #     "http://localhost:8080,"
+    #     "http://localhost:8081,"
+    #     "http://localhost:5173,"
+    #     "http://127.0.0.1:8080,"
+    #     "http://127.0.0.1:8081,"
+    #     "http://127.0.0.1:5173,"
+    #     "http://192.168.0.106:5173"      # ⭐ LAN frontend
+    #     "http://192.168.1.79:8000,"         # ⭐ LAN backend
+    #     "http://192.168.0.106:8000"
+    #     "http://192.168.0.102:5173"
+    #     "http://192.168.0.108:5174"
+    #     "https://tucking-reborn-dislodge.ngrok-free.dev"  # ⭐ ngrok (if used)
+    # )
     CORS_ORIGINS: str = (
-        "http://localhost:8080,"
-        "http://localhost:8081,"
-        "http://localhost:5173,"
-        "http://127.0.0.1:8080,"
-        "http://127.0.0.1:8081,"
-        "http://127.0.0.1:5173,"
-        "http://192.168.1.79:5173,"         # ⭐ LAN frontend
-        "http://192.168.1.79:8000,"         # ⭐ LAN backend
-        "https://tucking-reborn-dislodge.ngrok-free.dev"  # ⭐ ngrok (if used)
-    )
-
-    FRONTEND_URL: str = "http://localhost:8080,http://localhost:5173"
+           "*"
+        )
+    FRONTEND_URL: str = "http://localhost:8080,http://localhost:5173","http://192.168.0.106:5173","http://192.168.0.108:5173", "http://192.168.0.117:5173"
     WEBHOOK_BASE_URL: str = "http://localhost:8000/webhook,http://localhost:5173/webhook"
 
     # SMTP

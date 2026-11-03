@@ -23,6 +23,8 @@ class LeadCreate(BaseModel):
     estimated_value: Optional[Decimal] = Decimal("0")
     expected_close_date: Optional[date] = None
     assigned_to: Optional[int] = None
+    assigned_to_name: Optional[str] = None
+    assigned_to_phone: Optional[str] = None
     company_id: Optional[int] = None
     contact_id: Optional[int] = None
     industry_group: Optional[str] = None
@@ -48,6 +50,8 @@ class LeadUpdate(BaseModel):
     estimated_value: Optional[Decimal] = None
     expected_close_date: Optional[date] = None
     assigned_to: Optional[int] = None
+    assigned_to_name: Optional[str] = None
+    assigned_to_phone: Optional[str] = None
     company_id: Optional[int] = None
     contact_id: Optional[int] = None
     industry_group: Optional[str] = None
@@ -82,6 +86,8 @@ class LeadResponse(BaseModel):
     estimated_value: Decimal = Decimal("0")
     expected_close_date: Optional[date] = None
     assigned_to: Optional[int] = None
+    assigned_to_name: Optional[str] = None
+    assigned_to_phone: Optional[str] = None
     company_id: Optional[int] = None
     contact_id: Optional[int] = None
     industry_group: Optional[str] = None

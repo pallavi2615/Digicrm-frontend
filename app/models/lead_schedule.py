@@ -58,6 +58,7 @@ class LeadSchedule(Base):
 
     title = Column(String(255), nullable=False)
     notes = Column(Text, nullable=True)
+    
 
     attachment_url = Column(String(500), nullable=True)
     attachment_name = Column(String(255), nullable=True)

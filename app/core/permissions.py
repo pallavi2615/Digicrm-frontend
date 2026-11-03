@@ -180,3 +180,50 @@ def require_feature_permission(module: str, action: str):
             )
         return user
     return checker
+
+# ════════════════════════════════════════════════════════════════════
+# MODULE 15 — Reports / Dashboards permissions
+# ════════════════════════════════════════════════════════════════════
+
+FEATURE_MATRIX.update({
+    "reports": {
+        SUPER_ADMIN_ROLE:     ["view", "create", "edit", "delete", "export", "share"],
+        ADMIN_ROLE:           ["view", "create", "edit", "delete", "export", "share"],
+        MANAGER_ROLE:         ["view", "create", "edit", "export"],
+        EXECUTIVE_ROLE:       ["view", "create", "edit", "export"],
+        # SALES_MANAGER_ROLE:   ["view", "export"],
+        # SALES_EXECUTIVE_ROLE: ["view"],
+    },
+    "dashboards": {
+        SUPER_ADMIN_ROLE:     ["view", "create", "edit", "delete", "share"],
+        ADMIN_ROLE:           ["view", "create", "edit", "delete", "share"],
+        MANAGER_ROLE:         ["view", "create", "edit"],
+        EXECUTIVE_ROLE:       ["view", "create", "edit"],
+        # SALES_MANAGER_ROLE:   ["view"],
+        # SALES_EXECUTIVE_ROLE: ["view"],
+    },
+    # Per-format export gates
+    "report_exports": {
+        SUPER_ADMIN_ROLE:     ["csv", "xlsx", "pdf"],
+        ADMIN_ROLE:           ["csv", "xlsx", "pdf"],
+        MANAGER_ROLE:         ["csv", "xlsx"],
+        EXECUTIVE_ROLE:       ["csv"],
+        # SALES_MANAGER_ROLE:   ["csv"],
+        # SALES_EXECUTIVE_ROLE: [],
+    },
+})
+
+
+def require_report_view():
+    """Any role with `view` on reports module."""
+    return require_feature_permission("reports", "view")
+
+
+def require_report_admin():
+    """Only super_admin / admin can manage saved reports globally."""
+    return require_role(SUPER_ADMIN_ROLE, ADMIN_ROLE)
+
+
+def require_export_permission(fmt: str):
+    """Checks per-format export permission (csv/xlsx/pdf)."""
+    return require_feature_permission("report_exports", fmt)
