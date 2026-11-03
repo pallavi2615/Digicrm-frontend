@@ -1,0 +1,48 @@
+id,uuid,user_id,tenant_id,type,title,message,is_read,read_at,entity_type,entity_id,action_url,extra_data,created_at
+1,bcb7b5d5-d34f-4ab1-a2e7-6afd389bde02,4,1,lead_assigned,New lead assigned: Yuki Tanaka,You've been assigned a new lead.,True,2026-10-16 10:01:00.200758,lead,8,/leads/8,{},2026-10-14 17:29:20.094726
+2,291256ea-f825-4f03-88b8-73c06a95cbce,4,1,lead_assigned,New lead assigned: Missing Optional Fields,You've been assigned a new lead.,True,2026-10-16 10:01:00.200758,lead,15,/leads/15,{},2026-10-14 17:29:20.185417
+3,eed91d08-8f12-4ddc-abbe-93bd637919f1,4,1,lead_assigned,New lead assigned: Future Close Date,You've been assigned a new lead.,True,2026-10-16 10:01:00.200758,lead,14,/leads/14,{},2026-10-14 17:29:20.200611
+4,07b826b4-875f-481b-a342-26373dcf869f,4,1,lead_assigned,New lead assigned: Liam O'Brien,You've been assigned a new lead.,True,2026-10-16 10:01:00.200758,lead,11,/leads/11,{},2026-10-14 17:29:20.202025
+5,e39fc0f2-ed48-44a2-8d53-2856bfa5eb19,4,1,lead_assigned,New lead assigned: Special Chars ñ,You've been assigned a new lead.,True,2026-10-16 10:01:00.200758,lead,12,/leads/12,{},2026-10-14 17:29:20.209538
+6,b5e371e6-a4c1-4983-8333-3e7a5ecf97d1,4,1,lead_assigned,New lead assigned: Zero Value Lead,You've been assigned a new lead.,True,2026-10-16 10:01:00.200758,lead,13,/leads/13,{},2026-10-14 17:29:20.230403
+7,d37dadbe-d187-434c-bcdb-7b7152ab5c6d,4,1,lead_assigned,New lead assigned: Jimmy,You've been assigned a new lead.,True,2026-10-16 10:01:00.200758,lead,18,/leads/18,{},2026-10-14 17:57:00.556197
+8,9628cefd-65b6-4123-b6c6-b5e753778077,4,1,lead_assigned,New lead assigned: Manish Agarwal,You've been assigned a new lead.,True,2026-10-16 10:14:55.729182,lead,82,/leads/82,{},2026-10-16 15:41:11.995856
+9,12739715-cfd5-4cf1-a8db-3ff77b71eb64,4,1,lead_assigned,New lead assigned: Sanjay Rao,You've been assigned a new lead.,True,2026-10-16 10:14:55.729182,lead,75,/leads/75,{},2026-10-16 15:41:20.550821
+11,33fd692b-3d32-411e-88f5-6f3e14c14538,2,1,sla_breach,SLA breached: TKT-0002,This ticket has breached its SLA.,True,2026-10-23 06:45:29.077703,ticket,2,/tickets/2,{},2026-10-23 12:03:35.571573
+12,687610a6-d10e-44dc-bad9-c3b352f4b194,2,1,sla_breach,SLA breached: TKT-0003,This ticket has breached its SLA.,True,2026-10-24 12:25:46.684429,ticket,3,/tickets/3,{},2026-10-24 15:05:24.154530
+13,95e56166-34ef-4fe8-aa5f-1c8898dbc659,2,1,sla_breach,SLA breached: TKT-0004,This ticket has breached its SLA.,True,2026-10-24 12:25:46.684429,ticket,4,/tickets/4,{},2026-10-24 15:25:24.158561
+14,5b01e8a0-df0e-48a8-a5e5-a161830f2dc2,8,1,lead_assigned,New lead assigned: Jane doe,You've been assigned a new lead.,False,,lead,84,/leads/84,{},2026-10-26 11:47:33.001487
+21,ce08d53e-37d8-47c3-8be1-2fc6c9f6b383,4,1,ticket_created,New ticket: TKT-0011,Yash Gaur created ticket: check,True,2026-10-27 07:39:38.682524,ticket,31,/tickets/31,{},2026-10-27 13:09:18.359462
+22,ef3a62e8-f495-403b-b8f9-e75161d819ad,8,1,ticket_assigned,Ticket assigned: TKT-0010,Yash Gaur assigned you: notification check,False,,ticket,30,/tickets/30,{},2026-10-27 13:20:30.438307
+23,c486f9d0-a97d-422f-8d64-8f41dd9c5462,2,1,ticket_status_changed,Ticket pending: TKT-0011,Sizzle changed 'check' from open to pending,True,2026-10-27 09:57:13.123921,ticket,31,/tickets/31,{},2026-10-27 15:26:04.598412
+24,c24b2406-cea6-4b67-ad49-37ede2c3cbc0,2,1,ticket_status_changed,Ticket resolved: TKT-0011,Sizzle changed 'check' from pending to resolved,True,2026-10-27 09:57:13.123921,ticket,31,/tickets/31,{},2026-10-27 15:26:48.792534
+25,7e93f01a-15d6-4034-8346-9110f3d6784d,8,1,ticket_assigned,Ticket assigned: TKT-0011,Yash Gaur assigned you: check,False,,ticket,31,/tickets/31,{},2026-10-27 15:27:31.443537
+26,0483dece-abb9-4dc1-9981-2e4c2ccc4f77,4,1,ticket_assigned,Ticket assigned: TKT-0011,Yash Gaur assigned you: check,True,2026-10-27 10:36:49.085504,ticket,31,/tickets/31,{},2026-10-27 16:06:39.211353
+27,00c972ca-ddbf-48cd-97a5-4400619b7631,4,1,ticket_status_changed,Ticket reopened: TKT-0011,Yash Gaur changed 'check' from resolved to reopened,True,2026-10-27 10:36:49.085504,ticket,31,/tickets/31,{},2026-10-27 16:06:39.231703
+28,99086b6f-a233-4981-bbea-2d9514e883e8,4,1,ticket_assigned,Ticket assigned: TKT-0003,Yash Gaur assigned you: tickets new format,True,2026-10-27 10:38:54.360018,ticket,3,/tickets/3,{},2026-10-27 16:08:47.992779
+29,398a68d9-6ed2-43ac-80b1-164c533f120a,4,1,ticket_status_changed,Ticket reassigned: TKT-0003,Yash Gaur changed 'tickets new format' from pending to reassigned,True,2026-10-27 10:38:54.360018,ticket,3,/tickets/3,{},2026-10-27 16:08:48.007989
+30,f7549998-ea38-458a-aba7-b184c1230588,8,1,ticket_status_changed,Ticket pending: TKT-0010,Yash Gaur changed 'notification check' from resolved to pending,False,,ticket,30,/tickets/30,{},2026-10-27 16:09:26.371641
+31,159337b1-3d7d-401e-81ba-7481d55e8c18,4,1,ticket_assigned,Ticket assigned: TKT-0010,Yash Gaur assigned you: notification check,True,2026-10-27 10:39:47.683535,ticket,30,/tickets/30,{},2026-10-27 16:09:34.373600
+32,cd83ccfe-b0f7-4dff-8fc0-36dca5bfa289,4,1,ticket_status_changed,Ticket reassigned: TKT-0010,Yash Gaur changed 'notification check' from pending to reassigned,True,2026-10-27 10:39:47.683535,ticket,30,/tickets/30,{},2026-10-27 16:09:34.386632
+33,89c819a3-3786-4f30-a078-8f4a7e76aad7,4,1,ticket_assigned,Ticket assigned: TKT-0006,Yash Gaur assigned you: test,True,2026-10-27 10:52:56.531726,ticket,26,/tickets/26,{},2026-10-27 16:22:31.739588
+34,15bc65ea-b205-4c2e-855a-a89f390fffd9,4,1,ticket_status_changed,Ticket reassigned: TKT-0006,Yash Gaur changed 'test' from open to reassigned,True,2026-10-27 10:52:56.531726,ticket,26,/tickets/26,{},2026-10-27 16:22:31.786614
+35,95bb54cc-d8a1-4d2a-9aa6-d46f7b346737,4,1,ticket_assigned,Ticket assigned: TKT-0004,Yash Gaur assigned you: testting,True,2026-10-27 10:53:26.794838,ticket,4,/tickets/4,{},2026-10-27 16:23:18.259419
+36,f3151f76-6279-45c3-8562-9f06abf0ebc5,4,1,ticket_status_changed,Ticket reassigned: TKT-0004,Yash Gaur changed 'testting' from open to reassigned,True,2026-10-27 10:53:26.794838,ticket,4,/tickets/4,{},2026-10-27 16:23:18.277058
+37,eb06cbf6-b452-4138-96fb-3ec71e0a6deb,4,1,sla_breach,SLA breached: TKT-0007,This ticket has breached its SLA.,False,,ticket,27,/tickets/27,{},2026-10-27 16:45:46.004485
+38,86e3422e-5570-479b-acb5-58b603f34737,4,1,ticket_status_changed,Ticket closed: TKT-0011,Yash Gaur changed 'check' from reopened to closed,False,,ticket,31,/tickets/31,{},2026-10-28 12:18:15.479961
+39,05b17904-70f2-49af-8f62-0a633c564184,4,1,ticket_status_changed,Ticket reopened: TKT-0011,Yash Gaur changed 'check' from closed to reopened,False,,ticket,31,/tickets/31,{},2026-10-28 12:18:41.107261
+40,d2e81966-604b-423c-87e8-0e5495511656,7,1,ticket_status_changed,Ticket reopened: TKT-0005,Yash Gaur changed 'testing' from closed to reopened,False,,ticket,5,/tickets/5,{},2026-10-28 12:19:18.318358
+41,38135ea9-9eda-447d-8917-e2d8ff858f91,4,1,sla_breach,SLA breached: TKT-0006,This ticket has breached its SLA.,False,,ticket,26,/tickets/26,{},2026-10-28 12:30:04.098498
+42,85146b1c-3a80-4fb8-b278-b0a17d40f111,7,1,ticket_created,New ticket: TKT-0012,Yash Gaur created ticket: test of diversion,False,,ticket,32,/tickets/32,{},2026-10-28 12:38:08.292279
+43,2ff70751-d7c9-47bb-9429-36756d7e2d58,2,1,sla_breach,SLA breached: TKT-0008,This ticket has breached its SLA.,True,2026-10-28 07:34:52.956249,ticket,28,/tickets/28,{},2026-10-28 12:52:20.780848
+44,3c431d85-2faa-4426-bae8-9abeaf0f98e8,2,1,sla_breach,SLA breached: TKT-0009,This ticket has breached its SLA.,True,2026-10-28 07:34:52.956249,ticket,29,/tickets/29,{},2026-10-28 12:59:19.189064
+45,7d7c2a95-8128-48be-bab5-9320ee2595ef,4,1,sla_breach,SLA breached: TKT-0010,This ticket has breached its SLA.,False,,ticket,30,/tickets/30,{},2026-10-28 13:05:42.353304
+46,4f35f6af-e6b1-44bc-8923-1378eb095295,4,1,sla_breach,SLA breached: TKT-0011,This ticket has breached its SLA.,False,,ticket,31,/tickets/31,{},2026-10-28 13:09:32.234693
+47,f620547f-9684-4864-9bee-0bdfd132e4ef,7,1,sla_breach,SLA breached: TKT-0005,This ticket has breached its SLA.,False,,ticket,5,/tickets/5,{},2026-10-29 10:41:16.589111
+48,a5cac358-a874-45e2-a00c-fef29b9458e8,4,1,ticket_status_changed,Ticket closed: TKT-0011,Yash Gaur changed 'check' from reopened to closed,False,,ticket,31,/tickets/31,{},2026-10-29 10:57:06.528240
+49,63418222-7e18-4911-8d53-21fa09c543d2,7,1,sla_breach,SLA breached: TKT-0012,This ticket has breached its SLA.,False,,ticket,32,/tickets/32,{},2026-10-29 12:38:17.507347
+50,8596429c-8445-4828-9606-c23399e13664,2,1,schedule_created,Call scheduled,"""product demo"" on 02 Nov 2026, 11:40 AM",True,2026-11-02 06:07:38.528431,lead_schedule,14,,{},2026-11-02 11:36:40.970864
+51,f0da4c26-2363-4951-82f8-2a9041d80a7f,2,1,schedule_reminder,⏰ Upcoming Call,"""product demo"" due at 11:40 AM",True,2026-11-02 06:07:38.528431,lead_schedule,14,/leads?lead_id=84&schedule=14,{},2026-11-02 11:36:42.782958
+52,a870b758-ec4a-41d0-91d8-696cb10fdedc,7,1,schedule_reminder,⏰ Upcoming Call,"""Call Again: Suresh Babu"" due at 11:35 AM",False,,lead_schedule,12,/leads?lead_id=80&schedule=12,{},2026-11-03 11:25:13.106305
+53,67297772-5817-42f5-817e-b7d5038e119b,4,1,schedule_reminder,⏰ Upcoming Call,"""Call Again: Kavita Sharma"" due at 11:35 AM",False,,lead_schedule,13,/leads?lead_id=81&schedule=13,{},2026-11-03 11:26:13.523441
+54,9c339a6d-7894-4b55-9873-0bb92cfab6ab,10,4,lead_assigned,New lead assigned: Loan LA261103C6A45C created for Eastern Foods Wholesale,You've been assigned a new lead.,True,2026-11-03 10:57:30.505051,lead,97,/leads/97,{},2026-11-03 12:50:02.272790

@@ -1,0 +1,41 @@
+id,tenant_id,from_user_id,to_user_id,amount,transaction_type,balance_after,reference_type,reference_id,notes,created_at
+31,,1,1,8.00,spend,80000.00,gstin,22,Platform tracking — pallavi.digizene@gmail.com used gstin,2026-10-12 16:38:11.677530+05:30
+33,,1,1,8.00,refund,80000.00,gstin,22,Platform refund — pallavi.digizene@gmail.com,2026-10-12 16:38:11.677530+05:30
+35,,1,1,8.00,spend,80000.00,gstin,23,Platform tracking — pallavi.digizene@gmail.com used gstin,2026-10-12 16:38:26.080299+05:30
+37,,1,1,8.00,refund,80000.00,gstin,23,Platform refund — pallavi.digizene@gmail.com,2026-10-12 16:38:26.080299+05:30
+39,,1,1,8.00,spend,80000.00,gstin,24,Platform tracking — pallavi.digizene@gmail.com used gstin,2026-10-12 16:38:37.415491+05:30
+41,,1,1,8.00,refund,80000.00,gstin,24,Platform refund — pallavi.digizene@gmail.com,2026-10-12 16:38:37.415491+05:30
+43,,1,1,8.00,spend,80000.00,gstin,25,Platform tracking — pallavi.digizene@gmail.com used gstin,2026-10-12 16:42:58.734064+05:30
+45,,1,1,8.00,refund,80000.00,gstin,25,Platform refund — pallavi.digizene@gmail.com,2026-10-12 16:42:58.734064+05:30
+47,,1,1,8.00,spend,80000.00,gstin,26,Platform tracking — pallavi.digizene@gmail.com used gstin,2026-10-12 17:08:12.353505+05:30
+49,,1,1,8.00,refund,80000.00,gstin,26,Platform refund — pallavi.digizene@gmail.com,2026-10-12 17:08:12.353505+05:30
+51,,1,1,8.00,spend,80000.00,gstin,27,Platform tracking — pallavi.digizene@gmail.com used gstin,2026-10-12 17:09:53.568186+05:30
+53,,1,1,8.00,refund,80000.00,gstin,27,Platform refund — pallavi.digizene@gmail.com,2026-10-12 17:09:53.568186+05:30
+55,,1,1,8.00,spend,80000.00,gstin,28,Platform tracking — pallavi.digizene@gmail.com used gstin,2026-10-12 17:16:37.404344+05:30
+57,,1,1,8.00,refund,80000.00,gstin,28,Platform refund — pallavi.digizene@gmail.com,2026-10-12 17:16:37.404344+05:30
+59,,1,1,8.00,spend,80000.00,gstin,29,Platform tracking — pallavi.digizene@gmail.com used gstin,2026-10-12 17:17:04.594438+05:30
+61,,1,1,8.00,refund,80000.00,gstin,29,Platform refund — pallavi.digizene@gmail.com,2026-10-12 17:17:04.594438+05:30
+63,,1,1,8.00,spend,80000.00,gstin,30,Platform tracking — pallavi.digizene@gmail.com used gstin,2026-10-12 17:18:27.090907+05:30
+65,,1,1,8.00,refund,80000.00,gstin,30,Platform refund — pallavi.digizene@gmail.com,2026-10-12 17:18:27.090907+05:30
+67,,1,1,8.00,spend,80000.00,gstin,31,Platform tracking — pallavi.digizene@gmail.com used gstin,2026-10-12 17:21:45.678274+05:30
+69,,1,1,8.00,refund,80000.00,gstin,31,Platform refund — pallavi.digizene@gmail.com,2026-10-12 17:21:45.678274+05:30
+71,,1,1,8.00,spend,80000.00,gstin,32,Platform tracking — pallavi.digizene@gmail.com used gstin,2026-10-12 17:22:55.539368+05:30
+73,,1,1,8.00,refund,80000.00,gstin,32,Platform refund — pallavi.digizene@gmail.com,2026-10-12 17:22:55.539368+05:30
+75,,1,1,8.00,spend,80000.00,gstin,33,Platform tracking — pallavi.digizene@gmail.com used gstin,2026-10-12 17:26:38.296787+05:30
+77,,1,1,5.00,spend,80000.00,bank,34,Platform tracking — pallavi.digizene@gmail.com used bank,2026-10-12 17:41:51.023863+05:30
+79,,1,1,5.00,refund,80000.00,bank,34,Platform refund — pallavi.digizene@gmail.com,2026-10-12 17:41:51.023863+05:30
+81,,1,1,5.00,spend,80000.00,bank,35,Platform tracking — pallavi.digizene@gmail.com used bank,2026-10-12 17:46:15.053676+05:30
+83,,1,1,5.00,refund,80000.00,bank,35,Platform refund — pallavi.digizene@gmail.com,2026-10-12 17:46:15.053676+05:30
+85,,1,1,5.00,spend,80000.00,bank,36,Platform tracking — pallavi.digizene@gmail.com used bank,2026-10-12 17:48:17.037122+05:30
+87,,1,1,5.00,refund,80000.00,bank,36,Platform refund — pallavi.digizene@gmail.com,2026-10-12 17:48:17.037122+05:30
+89,,1,1,5.00,spend,80000.00,bank,37,Platform tracking — pallavi.digizene@gmail.com used bank,2026-10-12 17:50:50.073375+05:30
+91,,1,1,5.00,refund,80000.00,bank,37,Platform refund — pallavi.digizene@gmail.com,2026-10-12 17:50:50.073375+05:30
+93,,1,1,5.00,spend,80000.00,bank,38,Platform tracking — pallavi.digizene@gmail.com used bank,2026-10-12 17:55:18.785756+05:30
+95,,1,1,25.00,spend,80000.00,credit_bureau,39,Platform tracking — pallavi.digizene@gmail.com used credit_bureau,2026-10-12 17:58:43.032866+05:30
+97,,1,1,25.00,refund,80000.00,credit_bureau,39,Platform refund — pallavi.digizene@gmail.com,2026-10-12 17:58:43.032866+05:30
+99,,1,1,25.00,spend,80000.00,credit_bureau,40,Platform tracking — pallavi.digizene@gmail.com used credit_bureau,2026-10-12 18:12:03.643843+05:30
+101,,1,1,25.00,refund,80000.00,credit_bureau,40,Platform refund — pallavi.digizene@gmail.com,2026-10-12 18:12:03.643843+05:30
+103,,1,1,25.00,spend,80000.00,credit_bureau,41,Platform tracking — pallavi.digizene@gmail.com used credit_bureau,2026-10-12 18:13:06.909432+05:30
+105,,1,1,25.00,refund,80000.00,credit_bureau,41,Platform refund — pallavi.digizene@gmail.com,2026-10-12 18:13:06.909432+05:30
+107,,1,1,25.00,spend,80000.00,credit_bureau,42,Platform tracking — pallavi.digizene@gmail.com used credit_bureau,2026-10-12 18:16:54.540927+05:30
+108,1,1,2,25000.00,allocate,25000.00,,,,2026-10-15 17:44:11.855169+05:30

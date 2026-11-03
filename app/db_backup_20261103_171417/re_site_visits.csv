@@ -1,0 +1,1 @@
+id,tenant_id,uuid,client_id,property_id,project_id,deal_id,scheduled_at,checkin_at,checkout_at,checkin_method,lat,lng,agent_name,meeting_point,status,interest,feedback,notes,next_action,ai_summary,owner_id,created_at,updated_at

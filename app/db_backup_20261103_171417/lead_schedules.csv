@@ -1,0 +1,11 @@
+id,tenant_id,lead_id,user_id,activity_type,activity_label,status,priority,title,notes,attachment_url,attachment_name,scheduled_at,duration_minutes,reminder_minutes_before,reminder_sent,completed_at,created_at,updated_at
+4,1,83,2,call,Call,PENDING,MEDIUM,product demo,,,,2026-10-15 17:17:00+05:30,30,15,False,,2026-10-15 17:11:34.929646+05:30,
+5,1,68,2,call,Call,PENDING,MEDIUM,product demo,,,,2026-10-16 10:29:00+05:30,30,0,False,,2026-10-16 10:29:19.946549+05:30,
+6,1,80,2,call,Call,PENDING,MEDIUM,product demo,,,,2026-10-16 10:57:00+05:30,30,15,False,,2026-10-16 10:55:13.025383+05:30,
+7,1,77,2,email,Email,PENDING,MEDIUM,product demo,,,,2026-10-16 11:41:00+05:30,30,15,False,,2026-10-16 11:40:21.512416+05:30,
+9,1,75,2,meeting,Meeting,PENDING,MEDIUM,product demo,,https://meet.google.com/home,,2026-10-19 18:10:00+05:30,30,15,False,,2026-10-19 18:09:12.813461+05:30,
+10,1,83,7,call,Follow-up Call,PENDING,MEDIUM,Call Again: Tanya Kapoor,Auto-created from pipeline move to 'attempt_to_call',,,2026-10-22 16:50:35.082261+05:30,15,10,False,,2026-10-21 16:50:35.036595+05:30,
+11,1,72,7,call,Follow-up Call,PENDING,HIGH,Call Again: Nisha Gupta,Auto-created from pipeline move to 'call_again',,,2026-10-22 16:51:48.232157+05:30,15,10,False,,2026-10-21 16:51:48.182830+05:30,
+14,1,84,2,call,Call,PENDING,MEDIUM,product demo,,,,2026-11-02 11:40:00+05:30,30,15,True,,2026-11-02 11:36:40.879012+05:30,2026-11-02 11:36:42.822103+05:30
+12,1,80,7,call,Follow-up Call,PENDING,MEDIUM,Call Again: Suresh Babu,Auto-created from pipeline move to 'attempt_to_call',,,2026-11-03 11:35:01.850147+05:30,15,10,True,,2026-11-02 11:35:01.731796+05:30,2026-11-03 11:25:13.327238+05:30
+13,1,81,4,call,Follow-up Call,PENDING,HIGH,Call Again: Kavita Sharma,Auto-created from pipeline move to 'call_again',,,2026-11-03 11:35:22.884181+05:30,15,10,True,,2026-11-02 11:35:22.826769+05:30,2026-11-03 11:26:13.572650+05:30

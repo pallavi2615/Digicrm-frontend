@@ -1,0 +1,1 @@
+id,tenant_id,max_attempts,base_delay_minutes,backoff_factor,enabled,created_at,updated_at

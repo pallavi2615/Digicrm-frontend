@@ -1,0 +1,38 @@
+id,module_id,key,name,description,is_active
+62,92,create,Create,create for Leads Management,True
+63,92,import,Import,import for Leads Management,True
+64,92,export,Export,export for Leads Management,True
+65,92,assign,Assign,assign for Leads Management,True
+66,92,bulk_edit,Bulk Edit,bulk_edit for Leads Management,True
+67,92,delete,Delete,delete for Leads Management,True
+68,96,create,Create,create for Loan Applications,True
+69,96,submit_to_bank,Submit To Bank,submit_to_bank for Loan Applications,True
+70,96,sanction,Sanction,sanction for Loan Applications,True
+71,96,disburse,Disburse,disburse for Loan Applications,True
+72,96,reject,Reject,reject for Loan Applications,True
+73,98,upload,Upload,upload for KYC Documents,True
+74,98,verify,Verify,verify for KYC Documents,True
+75,98,reject,Reject,reject for KYC Documents,True
+76,98,download,Download,download for KYC Documents,True
+77,99,view,View,view for Commissions & Payouts,True
+78,99,mark_received,Mark Received,mark_received for Commissions & Payouts,True
+79,99,dispute,Dispute,dispute for Commissions & Payouts,True
+80,97,create,Create,create for Lender Master,True
+81,97,edit,Edit,edit for Lender Master,True
+82,97,delete,Delete,delete for Lender Master,True
+83,97,view_payout,View Payout,view_payout for Lender Master,True
+84,103,send_message,Send Message,send_message for WhatsApp & Communications,True
+85,103,send_template,Send Template,send_template for WhatsApp & Communications,True
+86,103,bulk_send,Bulk Send,bulk_send for WhatsApp & Communications,True
+87,108,view_sales,View Sales,view_sales for Reports & Analytics,True
+88,108,view_finance,View Finance,view_finance for Reports & Analytics,True
+89,108,export_pdf,Export Pdf,export_pdf for Reports & Analytics,True
+90,108,export_excel,Export Excel,export_excel for Reports & Analytics,True
+91,105,create,Create,create for Tasks,True
+92,105,assign,Assign,assign for Tasks,True
+93,105,complete,Complete,complete for Tasks,True
+94,106,create_meeting,Create Meeting,create_meeting for Calendar & Meetings,True
+95,106,reschedule,Reschedule,reschedule for Calendar & Meetings,True
+96,104,create,Create,create for Customer Support,True
+97,104,assign,Assign,assign for Customer Support,True
+98,104,resolve,Resolve,resolve for Customer Support,True

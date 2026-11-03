@@ -1,0 +1,4 @@
+id,key,label,is_active
+1,financial_services,Finance & NBFC CRM,True
+2,real_estate,Real Estate CRM,True
+3,healthcare,Healthcare / Clinic,True

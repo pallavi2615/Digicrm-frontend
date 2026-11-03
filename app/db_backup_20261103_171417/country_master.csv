@@ -1,0 +1,6 @@
+id,name,currency,timezone,language,phone_code,is_active,timezones,languages,date_format
+1,India,INR,Asia/Kolkata,Hindi,+91,True,[],[],DD/MM/YYYY
+3,United Kingdom,GBP,Europe/London,English,+44,True,[],[],DD/MM/YYYY
+4,United Arab Emirates,AED,Asia/Dubai,Arabic,+971,True,[],[],DD/MM/YYYY
+5,Singapore,SGD,Asia/Singapore,English,+65,True,[],[],DD/MM/YYYY
+2,United States,USD,America/New_York,English,+1,True,"['America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles']","['English', 'Spanish']",DD/MM/YYYY

@@ -1,0 +1,7 @@
+id,tenant_id,loan_id,from_stage,to_stage,changed_by,remarks,created_at
+1,3,1,,docs_pending,9,Application created,2026-11-02 23:33:35.949529
+2,3,2,,docs_pending,9,Created from won lead,2026-11-03 00:23:29.256766
+3,3,1,docs_pending,submitted_to_bank,9,,2026-11-03 01:13:02.258338
+4,3,1,submitted_to_bank,sanctioned,9,,2026-11-03 01:13:37.876730
+5,3,1,sanctioned,disbursed,9,,2026-11-03 01:13:51.993155
+6,4,3,,docs_pending,10,Created from won lead,2026-11-03 12:50:02.272790

@@ -1,0 +1,1 @@
+id,tenant_id,name,description,rule_type,trigger_event,trigger_schedule,trigger_condition,entity_type,action_type,action_config,is_active,priority,last_run_at,run_count,created_by,created_at,updated_at

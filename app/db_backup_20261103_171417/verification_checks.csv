@@ -1,0 +1,1 @@
+id,tenant_id,user_id,check_type,reference_type,reference_id,input_masked,status,result,error_message,cost,wallet_txn_id,provider,provider_ref,created_at,completed_at

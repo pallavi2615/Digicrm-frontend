@@ -1,0 +1,6 @@
+id,tenant_id,name,slug,kind,default_group_slug,default_pack_slug,monthly_cost,is_active,created_at,updated_at
+1c8d601e-1627-4a40-bfda-9403ef4b6fe9,,Google Ads,google-ads,google_sheets,professional-services,it-services,30000.00,True,2026-10-06 12:16:14.197213,2026-10-06 12:16:14.197213
+df4b954b-d351-4418-bff8-7377aea799b2,1,Facebook lead ads,facebook-lead-ads,meta,professional-services,it-services,10000.00,True,2026-10-16 13:13:37.244910,2026-10-16 13:13:37.244910
+8d10bc39-9957-48ff-9364-223d75cd2e5b,1,Instagram Lead Ads,instagram-lead-ads,meta,professional-services,it-services,15000.00,True,2026-10-16 13:14:03.015883,2026-10-16 13:14:03.015883
+df95c541-57d8-406f-b0bc-0c8ebd7538f1,1,Google Sheet,google-sheet,google_sheets,professional-services,it-services,9000.00,True,2026-10-16 13:14:24.715701,2026-10-16 13:14:24.715701
+f379c03c-2946-491e-9522-35a18bbed751,1,Referal,referal,referral,professional-services,it-services,5000.00,True,2026-10-16 13:17:15.393646,2026-10-16 13:17:15.393646

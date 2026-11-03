@@ -1,0 +1,1 @@
+id,uuid,tenant_id,project_id,proposal_number,title,client_name,client_email,client_phone,client_address,line_items,subtotal,discount,tax_pct,tax_amount,total,currency,valid_until,notes,terms,status,sent_at,viewed_at,accepted_at,rejected_at,rejection_reason,pdf_url,owner_id,created_by,tags,created_at,updated_at

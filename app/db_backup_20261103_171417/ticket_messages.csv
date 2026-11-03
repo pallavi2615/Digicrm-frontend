@@ -1,0 +1,3 @@
+id,ticket_id,sender_id,sender_type,sender_name,sender_email,message,is_internal,created_at
+1,5,2,agent,Yash Gaur,gauryashmpi@gmail.com,testing under progress ,False,2026-10-26 10:52:21.314883
+2,4,8,agent,Rajeev,Rajeev.digizene@gmail.com,testing the bugs,False,2026-10-26 11:17:18.272106

@@ -1,0 +1,5 @@
+id,ticket_id,message_id,file_name,file_url,file_size,file_type,uploaded_by,created_at
+3,4,,Screenshot 2026-09-02 122541.png,/uploads/tickets/45fd0ec3800f4f12b4bc9f7e21eb890b.png,10080,image/png,2,2026-10-23 15:54:10.186804
+4,5,,neet-pg-2026-counselling-scams.png,/uploads/tickets/7f9204e08b6c42588e5b17975bd3c7ed.png,1845485,image/png,2,2026-10-26 10:41:14.939043
+5,32,,Screenshot 2026-09-02 122541.png,/uploads/tickets/821b11ab8a88479bbc2e9320e72fb2b3.png,10080,image/png,2,2026-10-28 12:41:45.747114
+6,1,,Screenshot 2026-09-02 122541.png,/uploads/tickets/ba5210fb74204f3f81dbaff5919d610b.png,10080,image/png,2,2026-10-28 12:51:39.251767

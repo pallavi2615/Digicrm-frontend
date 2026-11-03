@@ -321,36 +321,94 @@ def final_launch(db: Session = Depends(get_db), current_user: User = Depends(get
 
 #     return final_result
 
+# @router.get("/my-modules")
+# def get_my_modules(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+#     raise Exception("RESTART_SUCCESSFUL_12345") 
+#     tenant = db.query(Tenant).filter(Tenant.id == current_user.tenant_id).first()
+#     if not tenant: return []
+
+#     enabled_keys = set(tenant.enabled_modules or [])
+    
+#     # ⭐ 100% DYNAMIC: is_always_on = True wale saare modules force include karo
+#     always_on_modules = db.query(ModuleMaster).filter(
+#         ModuleMaster.is_always_on == True,
+#         ModuleMaster.is_active == True
+#     ).all()
+    
+#     print(f"DEBUG: always_on_modules = {[m.key for m in always_on_modules]}")
+    
+#     for sm in always_on_modules:
+#         enabled_keys.add(sm.key)
+    
+#     all_modules = db.query(ModuleMaster).filter(
+#         ModuleMaster.key.in_(enabled_keys),
+#         ModuleMaster.is_active == True
+#     ).order_by(ModuleMaster.sort_order).all()
+
+#     module_map = {}
+#     for m in all_modules:
+#         module_map[m.key] = {
+#             "key": m.key, "name": m.name, "icon": m.icon,
+#             "category": m.category, "url_path": m.url_path or f"/{m.key}",
+#             "parent_key": m.parent_key,
+#             "children": [],
+#         }
+
+#     top_level = []
+#     for m in all_modules:
+#         node = module_map[m.key]
+#         if m.parent_key and m.parent_key in module_map:
+#             module_map[m.parent_key]["children"].append(node)
+#         else:
+#             top_level.append(node)
+
+#     return top_level
+
+# @router.get("/master/industries")
+# def get_industries(db: Session = Depends(get_db)):
+#     """Frontend dropdown ke liye saari active industries fetch karega"""
+#     industries = db.query(IndustryTemplate).filter(IndustryTemplate.is_active == True).all()
+#     return [{"key": ind.key, "label": ind.label} for ind in industries]
+
 @router.get("/my-modules")
 def get_my_modules(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    raise Exception("RESTART_SUCCESSFUL_12345") 
     tenant = db.query(Tenant).filter(Tenant.id == current_user.tenant_id).first()
-    if not tenant: return []
+    if not tenant:
+        return {"modules": []}
 
-    enabled_keys = set(tenant.enabled_modules or [])
-    
-    # ⭐ 100% DYNAMIC: is_always_on = True wale saare modules force include karo
-    always_on_modules = db.query(ModuleMaster).filter(
-        ModuleMaster.is_always_on == True,
-        ModuleMaster.is_active == True
-    ).all()
-    
-    print(f"DEBUG: always_on_modules = {[m.key for m in always_on_modules]}")
-    
-    for sm in always_on_modules:
-        enabled_keys.add(sm.key)
-    
-    all_modules = db.query(ModuleMaster).filter(
-        ModuleMaster.key.in_(enabled_keys),
-        ModuleMaster.is_active == True
-    ).order_by(ModuleMaster.sort_order).all()
+    # ⭐ SUPERADMIN CHECK: Agar super_admin hai, toh SAARE active modules do
+    if current_user.role == "super_admin":
+        all_modules = db.query(ModuleMaster).filter(
+            ModuleMaster.is_active == True
+        ).order_by(ModuleMaster.sort_order).all()
+    else:
+        # Baaki users ke liye tenant ke enabled modules
+        enabled_keys = set(tenant.enabled_modules or [])
+        
+        # Always-on modules force include karo
+        always_on = db.query(ModuleMaster).filter(
+            ModuleMaster.is_always_on == True,
+            ModuleMaster.is_active == True
+        ).all()
+        for sm in always_on:
+            enabled_keys.add(sm.key)
 
+        all_modules = db.query(ModuleMaster).filter(
+            ModuleMaster.key.in_(enabled_keys),
+            ModuleMaster.is_active == True
+        ).order_by(ModuleMaster.sort_order).all()
+
+    # Build tree structure
     module_map = {}
     for m in all_modules:
         module_map[m.key] = {
-            "key": m.key, "name": m.name, "icon": m.icon,
-            "category": m.category, "url_path": m.url_path or f"/{m.key}",
+            "key": m.key,
+            "title": m.name,
+            "icon": m.icon or "Circle",
+            "url": m.url_path or f"/{m.key}",
             "parent_key": m.parent_key,
+            "category": m.category or "other",
+            "sort_order": m.sort_order,
             "children": [],
         }
 
@@ -362,14 +420,34 @@ def get_my_modules(db: Session = Depends(get_db), current_user: User = Depends(g
         else:
             top_level.append(node)
 
-    return top_level
+    top_level.sort(key=lambda x: x.get("sort_order", 999))
 
-@router.get("/master/industries")
-def get_industries(db: Session = Depends(get_db)):
-    """Frontend dropdown ke liye saari active industries fetch karega"""
-    industries = db.query(IndustryTemplate).filter(IndustryTemplate.is_active == True).all()
-    return [{"key": ind.key, "label": ind.label} for ind in industries]
+    # Group by category
+    CATEGORY_ICONS = {
+        "core": "Layers", "sales": "KanbanSquare", "fintech": "Landmark",
+        "marketing": "Megaphone", "support": "Headphones", "ops": "Zap",
+        "analytics": "BarChart3", "system": "Settings", "admin": "Crown",
+    }
+    CATEGORY_ORDER = ["core", "sales", "fintech", "marketing", "support", "ops", "analytics", "system", "admin"]
 
+    groups = {}
+    for node in top_level:
+        cat = (node["category"] or "other").lower()
+        if cat not in groups:
+            groups[cat] = {
+                "key": cat,
+                "label": cat.upper(),
+                "icon": CATEGORY_ICONS.get(cat, "Layers"),
+                "items": [],
+            }
+        groups[cat]["items"].append(node)
+
+    sorted_groups = sorted(
+        groups.values(),
+        key=lambda g: CATEGORY_ORDER.index(g["key"]) if g["key"] in CATEGORY_ORDER else 999
+    )
+
+    return {"modules": sorted_groups}
 @router.get("/master/industry-templates/{industry_key}")
 def get_industry_template(industry_key: str, db: Session = Depends(get_db)):
     template = db.query(IndustryTemplate).filter(IndustryTemplate.key == industry_key).first()

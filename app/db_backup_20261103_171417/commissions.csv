@@ -1,0 +1,2 @@
+id,tenant_id,loan_id,agent_id,disbursed_amount,payout_percentage,expected_amount,tds_deducted,net_expected,received_amount,received_date,bank_reference,invoice_number,invoice_url,status,dispute_reason,dispute_date,resolution_notes,notes,created_at,updated_at
+1,3,1,9,500000.0,1.5,7500.0,150.0,7350.0,7350.0,2026-11-02 19:45:41.651620,,,,RECEIVED,,,,,2026-11-03 01:13:51.993155,2026-11-03 01:15:41.621374

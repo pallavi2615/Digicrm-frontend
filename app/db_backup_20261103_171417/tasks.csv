@@ -1,0 +1,3 @@
+id,tenant_id,uuid,title,description,status,priority,due_date,completed_at,assigned_to,created_by,lead_id,contact_id,company_id,deal_id,tags,attachments,created_at,updated_at,industry_group
+3,1,85f827de-4986-4013-826c-99d8179761c1,new task,,pending,medium,2026-10-22,,,4,,,,,[],[],2026-10-16 15:43:31.824360,2026-10-16 16:54:17.213234,
+2,1,5e824e47-7c2f-41ec-bb2f-a94540d77bce,new task,,in_progress,medium,2026-10-23,,,2,,,,,[],[],2026-10-16 15:39:55.234521,2026-10-26 11:12:26.137430,

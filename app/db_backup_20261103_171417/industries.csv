@@ -1,0 +1,41 @@
+id,key,name,description,icon,price,currency,is_active,is_public,order_index,created_at,updated_at,status,category
+2,lending_nbfc,Lending / NBFC,Loan management,,0.00,INR,True,True,2,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,financial_services
+5,wealth_investment,Wealth & Investment,Portfolio management,,0.00,INR,True,True,5,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,financial_services
+6,broking,Broking,Trading & brokerage,,0.00,INR,True,True,6,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,financial_services
+7,payments,Payments,Payment gateway CRM,,0.00,INR,True,True,7,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,financial_services
+8,real_estate,Real Estate,Property sales CRM,,0.00,INR,True,True,10,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,available,property
+9,construction,Construction,Project & site management,,0.00,INR,True,True,11,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,property
+10,property_management,Property Management,Tenants & maintenance,,0.00,INR,True,True,12,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,property
+13,consumer_goods,Consumer Goods,FMCG & consumer CRM,,0.00,INR,True,True,22,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,commerce
+14,distribution,Distribution,Distributor management,,0.00,INR,True,True,23,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,commerce
+16,transportation,Transportation,Fleet & rides,,0.00,INR,True,True,31,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,mobility
+17,automotive,Automotive,Dealers & service,,0.00,INR,True,True,32,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,mobility
+18,travel_hospitality,Travel & Hospitality,Bookings & guests,,0.00,INR,True,True,33,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,mobility
+19,hospitals,Hospitals,Patient & staff CRM,,0.00,INR,True,True,40,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,healthcare
+20,clinics,Clinics,Appointments & records,,0.00,INR,True,True,41,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,healthcare
+21,diagnostics,Diagnostics,Lab & reports,,0.00,INR,True,True,42,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,healthcare
+22,healthtech,HealthTech,Digital health CRM,,0.00,INR,True,True,43,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,healthcare
+23,higher_education,Higher Education,University & college CRM,,0.00,INR,True,True,50,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,education
+24,edtech,EdTech,Online learning CRM,,0.00,INR,True,True,51,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,education
+25,coaching,Coaching,Coaching institute CRM,,0.00,INR,True,True,52,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,available,education
+26,career_training,Career & Training,Training programs,,0.00,INR,True,True,53,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,education
+27,manufacturing,Manufacturing,Production & QC,,0.00,INR,True,True,60,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,industrial
+28,energy,Energy,Power & utilities,,0.00,INR,True,True,61,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,industrial
+29,engineering,Engineering,Projects & BOM,,0.00,INR,True,True,62,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,industrial
+30,b2b_services,B2B Services,Business services CRM,,0.00,INR,True,True,63,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,industrial
+31,consulting,Consulting,Client & engagement CRM,,0.00,INR,True,True,70,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,professional_services
+32,agencies,Agencies,Client & project CRM,,0.00,INR,True,True,71,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,professional_services
+33,legal,Legal,Cases & clients,,0.00,INR,True,True,72,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,professional_services
+34,it_company,IT Services,"Projects, Tickets, Pipeline",,0.00,INR,True,True,73,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,available,professional_services
+35,staffing,Staffing,Recruitment & placements,,0.00,INR,True,True,74,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,professional_services
+36,creator_brand_deals,Creator Brand Deals,Brand deal tracking,,0.00,INR,True,True,80,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,creators
+37,influencer_agencies,Influencer Agencies,Talent & campaigns,,0.00,INR,True,True,81,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,creators
+38,fmcg_distribution_os,FMCG Distribution OS,FMCG channel management,,0.00,INR,True,True,90,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,distribution
+39,pharma_distribution_os,Pharma Distribution OS,Pharma distribution CRM,,0.00,INR,True,True,91,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,distribution
+40,building_materials_os,Building Materials OS,Building materials distribution,,0.00,INR,True,True,92,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,coming_soon,distribution
+1,fintech,Fintech,Fintech CRM,,0.00,INR,True,True,1,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,available,financial_services
+3,banking,Banking,Banking workflows,,0.00,INR,True,True,3,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,available,financial_services
+4,insurance,Insurance,Policy & claims,,0.00,INR,True,True,4,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,available,financial_services
+11,retail,Retail,Retail POS & CRM,,0.00,INR,True,True,20,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,available,commerce
+12,ecommerce,E-commerce,Online store CRM,,0.00,INR,True,True,21,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,available,commerce
+15,logistics,Logistics,Freight & shipment CRM,,0.00,INR,True,True,30,2026-09-29 13:26:37.545773,2026-09-29 13:26:37.545773,available,mobility
