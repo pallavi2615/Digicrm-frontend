@@ -364,11 +364,6 @@ def final_launch(db: Session = Depends(get_db), current_user: User = Depends(get
 
 #     return top_level
 
-# @router.get("/master/industries")
-# def get_industries(db: Session = Depends(get_db)):
-#     """Frontend dropdown ke liye saari active industries fetch karega"""
-#     industries = db.query(IndustryTemplate).filter(IndustryTemplate.is_active == True).all()
-#     return [{"key": ind.key, "label": ind.label} for ind in industries]
 @router.get("/my-modules")
 def get_my_modules(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     print(f"\n{'='*60}")
@@ -459,6 +454,12 @@ def get_my_modules(db: Session = Depends(get_db), current_user: User = Depends(g
     print(f"{'='*60}\n")
 
     return {"modules": sorted_groups}
+
+@router.get("/master/industries")
+def get_industries(db: Session = Depends(get_db)):
+    """Frontend dropdown ke liye saari active industries fetch karega"""
+    industries = db.query(IndustryTemplate).filter(IndustryTemplate.is_active == True).all()
+    return [{"key": ind.key, "label": ind.label} for ind in industries]
 
 
 @router.get("/master/industry-templates/{industry_key}")
