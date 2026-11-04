@@ -1,0 +1,33 @@
+id,tenant_id,uuid,lead_id,title,description,amount,currency,status,valid_until,terms,public_token,probability,close_date,owner,version,approval_status,pipeline_stage,lead_name,template_id,sent_at,viewed_at,accepted_at,declined_at,created_by,created_at,updated_at,contact_id,contact_name,contact_email,company_name,notes,document_content,industry
+2,1,57cb5adb-202f-4a35-a1f9-4e3dafbc1b29,3,Web Development Proposal,Custom web application development with modern stack.,500000.00,INR,accepted,,50% advance. 50% on delivery. 30 days support included.,WReSW6uthGHHLQwy_537_G2e99Irt42sxgnv_gE5YcU,50,,Priya Sharma,v1,approved,in_pipeline,Priya Sharma,1,2026-10-01 07:46:23.269698,,2026-10-01 07:49:44.093587,,2,2026-10-01 13:11:18.391635,2026-10-01 13:20:35.889066,,,,,,,
+1,1,8da6bb61-9930-4cf3-8f48-b252281c85f1,3,Testing,Des testing,5000.00,INR,accepted,2026-10-10,,ujksABilC_U5J5X6vdJjYImaE-8wBNPRliROuRFiP7o,50,2026-10-06,Priya Sharma,v1,approved,in_pipeline,Priya Sharma,,2026-10-01 07:09:51.649383,,2026-10-01 07:54:55.366275,,2,2026-10-01 12:36:11.134416,2026-10-01 13:24:55.354530,,,,,,,
+3,1,c45eebcd-85d7-4b3b-9f95-8bc219db9749,2,Annual Support & Maintenance Contract,12-month AMC with SLA-based support.,200000.00,INR,accepted,,"# Annual Support & Maintenance Contract
+
+**Date:** 01 Oct 2026
+**Amount:** ₹200,000.00 INR
+
+---
+
+## 1. Service Overview
+
+Support & maintenance for existing applications.
+
+## 2. Coverage
+
+Bug fixes, minor enhancements, monitoring, backups.
+
+## 3. SLA
+
+Critical 4hr / High 8hr / Medium 24hr / Low 72hr.
+
+## 4. Commercial Terms
+
+₹2,00,000 annual, upfront.
+
+## Commercial Terms
+
+Annual upfront. SLA: 4/8/24/72 hours.
+
+---
+
+*Thank you for your consideration.*",EGTiEXL5DETgOVyIrgLb3Nc2QbbxotbSKIMZIS5q62Y,50,,John Smith,v1,approved,in_pipeline,John Smith,3,2026-10-01 07:56:09.864598,,2026-10-01 07:56:15.583137,,2,2026-10-01 13:26:00.604581,2026-10-01 13:26:15.570053,,,,,,,

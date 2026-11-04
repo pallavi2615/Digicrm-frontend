@@ -1,0 +1,7 @@
+id,name,label,description,level,permissions,created_at
+1,super_admin,Super Admin,,100,['*'],2026-09-16 12:31:45.886452
+2,admin,Admin,,80,"['users.*', 'deals.*']",2026-09-16 12:31:45.886452
+3,manager,Manager,,60,"['users.read', 'deals.*', 'tasks.*']",2026-09-16 12:31:45.886452
+4,executive,Executive,,40,"['deals.*', 'tasks.*']",2026-09-16 12:31:45.886452
+5,agent,Agent,,20,"['deals.read', 'tasks.read']",2026-09-16 12:31:45.886452
+6,client,Client,,10,['deals.read'],2026-09-16 12:31:45.886452

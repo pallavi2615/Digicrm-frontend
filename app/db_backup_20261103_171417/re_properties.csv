@@ -1,0 +1,1 @@
+id,tenant_id,uuid,project_id,title,tower,floor_no,unit_no,property_type,bhk,bedrooms,bathrooms,balconies,carpet_area,super_area,area_sqft,facing,furnishing,parking,construction_status,price,city,location,rera_number,possession_date,inventory_status,status,listing_type,images,owner_id,is_active,custom_fields,created_at,updated_at

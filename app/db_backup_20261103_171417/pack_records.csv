@@ -1,0 +1,2 @@
+id,tenant_id,group_slug,pack_slug,title,stage,value,contact_name,contact_email,city,owner_id,won,deleted_at,created_at,updated_at,contact_phone,notes
+ed642ec4-ff3c-4197-81f2-3174eb673a03,,professional-services,it-services,delivery deal,Discovery,250000.00,Pallavi Mishra,superadmin.digi@gmail.com,noida,1,False,,2026-10-06 15:41:44.850437,2026-10-06 15:41:44.850437,,

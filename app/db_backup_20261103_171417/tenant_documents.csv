@@ -1,0 +1,3 @@
+id,tenant_id,draft_id,document_type,document_number,file_name,file_url,file_size,file_type,status,verified_by,verified_at,rejection_reason,issued_date,expiry_date,uploaded_by,created_at,updated_at
+1,,draft_32985c37881c48fc,GST,9527894651235,WhatsApp Image 2026-10-19 at 12.12.45 PM.jpeg,/uploads/tenant_documents/draft_32985c37881c48fc_gst_aeb81585.jpeg,290607,image/jpeg,VERIFIED,1,2026-10-21 14:51:03.172476+05:30,,,,1,2026-10-21 14:50:05.442991+05:30,2026-10-21 14:51:03.114271+05:30
+2,,draft_32985c37881c48fc,CIN,12345678908,RenderCV_sb2nov_Theme.pdf,/uploads/tenant_documents/draft_32985c37881c48fc_cin_0ee5ce2e.pdf,69029,application/pdf,VERIFIED,1,2026-10-21 14:51:05.553081+05:30,,,,1,2026-10-21 14:50:58.370545+05:30,2026-10-21 14:51:05.541506+05:30

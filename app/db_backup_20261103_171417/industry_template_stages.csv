@@ -1,0 +1,43 @@
+id,template_id,name,sort_order
+1,1,Lead,1
+2,1,Application,2
+3,1,KYC,3
+4,1,Documents,4
+5,1,Verification,5
+6,1,Underwriting,6
+7,1,Sanction,7
+8,1,Disbursement,8
+9,1,Collection,9
+10,2,Lead,1
+11,2,Site Visit,2
+12,2,Negotiation,3
+13,2,Booking,4
+14,2,Loan Approval,5
+15,2,Registration,6
+16,3,Inquiry,1
+17,3,Appointment,2
+18,3,Consultation,3
+19,3,Treatment,4
+20,3,Billing,5
+21,3,Follow-up,6
+22,1,Lead,1
+23,1,Application,2
+24,1,KYC,3
+25,1,Documents,4
+26,1,Verification,5
+27,1,Underwriting,6
+28,1,Sanction,7
+29,1,Disbursement,8
+30,1,Collection,9
+31,2,Lead,1
+32,2,Site Visit,2
+33,2,Negotiation,3
+34,2,Booking,4
+35,2,Loan Approval,5
+36,2,Registration,6
+37,3,Inquiry,1
+38,3,Appointment,2
+39,3,Consultation,3
+40,3,Treatment,4
+41,3,Billing,5
+42,3,Follow-up,6
