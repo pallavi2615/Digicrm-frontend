@@ -369,20 +369,27 @@ def final_launch(db: Session = Depends(get_db), current_user: User = Depends(get
 #     """Frontend dropdown ke liye saari active industries fetch karega"""
 #     industries = db.query(IndustryTemplate).filter(IndustryTemplate.is_active == True).all()
 #     return [{"key": ind.key, "label": ind.label} for ind in industries]
-
 @router.get("/my-modules")
 def get_my_modules(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    tenant = db.query(Tenant).filter(Tenant.id == current_user.tenant_id).first()
-    if not tenant:
-        return {"modules": []}
+    print(f"\n{'='*60}")
+    print(f"🔍 DEBUG: /my-modules called")
+    print(f"🔍 User: {current_user.email}, Role: {current_user.role}")
+    print(f"🔍 Tenant ID: {current_user.tenant_id}")
 
-    # ⭐ SUPERADMIN CHECK: Agar super_admin hai, toh SAARE active modules do
+    # ⭐⭐ SUPERADMIN CHECK PEHLE — kyunki superadmin ka tenant_id None hota hai
     if current_user.role == "super_admin":
+        print(f"⭐ SUPER ADMIN: Fetching ALL modules (no tenant required)")
         all_modules = db.query(ModuleMaster).filter(
             ModuleMaster.is_active == True
         ).order_by(ModuleMaster.sort_order).all()
+        print(f"⭐ Found {len(all_modules)} modules")
     else:
-        # Baaki users ke liye tenant ke enabled modules
+        # Baaki users ke liye tenant check karo
+        tenant = db.query(Tenant).filter(Tenant.id == current_user.tenant_id).first()
+        if not tenant:
+            print(f"❌ No tenant for normal user, returning empty")
+            return {"modules": []}
+        
         enabled_keys = set(tenant.enabled_modules or [])
         
         # Always-on modules force include karo
@@ -397,6 +404,7 @@ def get_my_modules(db: Session = Depends(get_db), current_user: User = Depends(g
             ModuleMaster.key.in_(enabled_keys),
             ModuleMaster.is_active == True
         ).order_by(ModuleMaster.sort_order).all()
+        print(f"👤 Normal user ({tenant.name}): Found {len(all_modules)} modules")
 
     # Build tree structure
     module_map = {}
@@ -447,7 +455,12 @@ def get_my_modules(db: Session = Depends(get_db), current_user: User = Depends(g
         key=lambda g: CATEGORY_ORDER.index(g["key"]) if g["key"] in CATEGORY_ORDER else 999
     )
 
+    print(f"✅ Returning {len(sorted_groups)} groups with {sum(len(g['items']) for g in sorted_groups)} modules")
+    print(f"{'='*60}\n")
+
     return {"modules": sorted_groups}
+
+
 @router.get("/master/industry-templates/{industry_key}")
 def get_industry_template(industry_key: str, db: Session = Depends(get_db)):
     template = db.query(IndustryTemplate).filter(IndustryTemplate.key == industry_key).first()
