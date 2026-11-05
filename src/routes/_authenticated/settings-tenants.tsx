@@ -25,7 +25,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 
 // ============================================================
-// TYPES (match app/schemas/tenant.py + tenant_document.py)
+// TYPES
 // ============================================================
 
 type TenantListItem = {
@@ -48,7 +48,8 @@ type CreatePayload = {
   admin_full_name: string;
   plan: string;
   industry_template: string;
-  draft_id?: string; // required by backend — set from the documents step
+  // ⭐ OPTIONAL — only set if documents were uploaded
+  draft_id?: string;
   tagline?: string;
   primary_color?: string;
   accent_color?: string;
@@ -98,14 +99,13 @@ type TenantDoc = {
 
 type DraftDocsResponse = { draft_id: string; documents: TenantDoc[] };
 
-// Document types. `value` must match your DocumentType enum values.
-// GST + CIN are mandatory on the backend; add optional ones (PAN etc.) here.
+// Document types.
+// GST + CIN are used for optional verification; all are optional for tenant creation.
 const DOC_TYPES: { value: string; label: string; required: boolean }[] = [
   { value: "gst", label: "GST Certificate", required: true },
   { value: "cin", label: "CIN (Certificate of Incorporation)", required: true },
 ];
 
-// Backend serves /uploads/... — prefix with API origin if frontend is on a different host
 const fileHref = (url: string) => (url.startsWith("http") ? url : `${API_URL}${url}`);
 
 // ============================================================
@@ -135,8 +135,7 @@ const api = {
       method: "POST",
     }),
 
-  // ---- tenant-documents ----
-    uploadDoc: (args: {
+  uploadDoc: (args: {
     document_type: string;
     document_number?: string;
     draft_id?: string | null;
@@ -269,7 +268,6 @@ function SettingsTenants() {
         </Button>
       </div>
 
-      {/* Filters */}
       <div className="flex gap-3">
         <div className="relative flex-1 max-w-sm">
           <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -363,8 +361,7 @@ function SettingsTenants() {
 }
 
 // ============================================================
-// DOCUMENTS STEP (used inside CreateTenantDialog)
-// upload → verify/reject → delete   (/tenant-documents/*)
+// DOCUMENTS STEP (OPTIONAL)
 // ============================================================
 
 function DocumentsStep({
@@ -411,15 +408,21 @@ function DocumentsStep({
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // Upload one at a time so two parallel first-uploads can't create two draft_ids
   const busy = upload.isPending || verify.isPending || remove.isPending;
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted-foreground">
-        Upload and verify the required documents (JPG, PNG, WebP, PDF or Word, max 10 MB).
-        The tenant can only be created once every uploaded document is verified.
-      </p>
+      {/* ⭐ Info banner — clarify optional */}
+      <div className="rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 p-3 text-xs flex gap-2">
+        <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-500" />
+        <div className="text-amber-900 dark:text-amber-200">
+          <strong className="font-semibold">Optional step:</strong> You can upload
+          business documents if you want to verify them. If you upload any documents,
+          all must be verified before creating the tenant. Otherwise, click{" "}
+          <strong>Skip & Create Tenant</strong> to proceed without documents.
+        </div>
+      </div>
+
       {DOC_TYPES.map((def) => {
         const doc = [...docs]
           .filter((d) => d.document_type === def.value)
@@ -592,7 +595,7 @@ function DocumentRow({
 
 // ============================================================
 // CREATE TENANT DIALOG
-// Step 1: details  →  Step 2: documents  →  POST /tenant/with-admin
+// Step 1: details  →  Step 2: documents (optional) → POST /tenant/with-admin
 // ============================================================
 
 function CreateTenantDialog({
@@ -640,7 +643,10 @@ function CreateTenantDialog({
       Object.entries(form).forEach(([k, v]) => {
         if (v !== "") payload[k] = v;
       });
-      payload.draft_id = draftId;
+      // ⭐ Only include draft_id if documents were actually uploaded
+      if (draftId && docs.length > 0) {
+        payload.draft_id = draftId;
+      }
       return api.create(payload as CreatePayload);
     },
     onSuccess: (res) => {
@@ -654,12 +660,14 @@ function CreateTenantDialog({
   const detailsValid =
     form.name && form.slug && form.admin_email && form.admin_full_name && form.industry_template;
 
-  // Mirrors backend: every doc verified + all required types present
-  const allVerified = docs.length > 0 && docs.every((d) => d.status === "verified");
-  const requiredPresent = DOC_TYPES.filter((t) => t.required).every((t) =>
+  // ⭐ Documents are OPTIONAL. Only validate if some were uploaded.
+  const hasDocuments = docs.length > 0;
+  const allVerified = hasDocuments && docs.every((d) => d.status === "verified");
+  const requiredPresent = !hasDocuments || DOC_TYPES.filter((t) => t.required).every((t) =>
     docs.some((d) => d.document_type === t.value && d.status === "verified"),
   );
-  const docsReady = !!draftId && allVerified && requiredPresent;
+  // Ready if no docs (skip) OR all uploaded docs verified
+  const docsReady = !hasDocuments || (allVerified && requiredPresent);
 
   // ---- Success screen ----
   if (result) {
@@ -705,7 +713,7 @@ function CreateTenantDialog({
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
-            New Tenant — {step === 1 ? "Step 1 of 2: Details" : "Step 2 of 2: Documents"}
+            New Tenant — {step === 1 ? "Step 1 of 2: Details" : "Step 2 of 2: Documents (Optional)"}
           </DialogTitle>
         </DialogHeader>
 
@@ -817,7 +825,7 @@ function CreateTenantDialog({
           </div>
         )}
 
-        {/* ---- Step 2: Documents ---- */}
+        {/* ---- Step 2: Documents (Optional) ---- */}
         {step === 2 && (
           <DocumentsStep draftId={draftId} setDraftId={setDraftId} docs={docs} />
         )}
@@ -837,10 +845,31 @@ function CreateTenantDialog({
               <Button variant="outline" onClick={() => setStep(1)} disabled={create.isPending}>
                 Back
               </Button>
-              <Button onClick={() => create.mutate()} disabled={create.isPending || !docsReady}>
-                {create.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                Create Tenant
-              </Button>
+
+              {/* ⭐ Skip button — only if no documents uploaded */}
+              {!hasDocuments && (
+                <Button
+                  onClick={() => create.mutate()}
+                  disabled={create.isPending}
+                  className="gap-2"
+                >
+                  {create.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+                  Skip & Create Tenant
+                </Button>
+              )}
+
+              {/* ⭐ Create button — only shown when docs uploaded */}
+              {hasDocuments && (
+                <Button
+                  onClick={() => create.mutate()}
+                  disabled={create.isPending || !docsReady}
+                >
+                  {create.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                  Create Tenant
+                  {hasDocuments &&
+                    ` (${docs.filter((d) => d.status === "verified").length}/${docs.length} verified)`}
+                </Button>
+              )}
             </>
           )}
         </DialogFooter>
@@ -851,7 +880,6 @@ function CreateTenantDialog({
 
 // ============================================================
 // MANAGE TENANT DIALOG
-// POST /tenant/{id}/resend-welcome  +  GET /tenant-documents/tenant/{id}
 // ============================================================
 
 function ManageTenantDialog({
@@ -903,7 +931,6 @@ function ManageTenantDialog({
             </div>
           </div>
 
-          {/* Documents */}
           <div className="border rounded-lg p-4 space-y-2 bg-muted/30">
             <div className="text-xs font-semibold uppercase text-muted-foreground flex items-center gap-1">
               <FileText className="h-3 w-3" /> Documents
@@ -937,7 +964,6 @@ function ManageTenantDialog({
             )}
           </div>
 
-          {/* Admin credentials */}
           <div className="border rounded-lg p-4 space-y-2 bg-muted/30">
             <div className="text-xs font-semibold uppercase text-muted-foreground flex items-center gap-1">
               <Mail className="h-3 w-3" /> Admin credentials

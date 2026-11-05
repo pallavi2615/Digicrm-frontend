@@ -61,7 +61,7 @@ function TenantPortalDesk() {
   const verify = runVerification;
 
   const [key, setKey] = useState("");
-  const tenantPackKey = useTenantPackKey(active?.id ?? null);
+  const tenantPackKey = useTenantPackKey(active?.id != null ? String(active.id) : null);
   const packKey = key || tenantPackKey || (packs[0] ? `${packs[0].group}::${packs[0].slug}` : "");
   const [group, slug] = packKey.split("::");
   const pack = packs.find((p) => p.group === group && p.slug === slug);
@@ -84,7 +84,7 @@ function TenantPortalDesk() {
       const { data, error } = await supabase
         .from("pack_records")
         .select("id, title, stage, value, won, contact_name, contact_email, contact_phone, city, created_at")
-        .eq("tenant_id", tenantId!)
+        .eq("tenant_id", String(tenantId!))
         .eq("group_slug", group!)
         .eq("pack_slug", slug!)
         .is("deleted_at", null)
@@ -182,7 +182,7 @@ function TenantPortalDesk() {
           status: "paid",
           paid_at: new Date().toISOString(),
           confirmed_at: new Date().toISOString(),
-          confirmed_by: user?.id ?? null,
+          confirmed_by: user?.id != null ? String(user.id) : null,
         })
         .eq("id", id);
       if (error) throw error;
@@ -203,7 +203,7 @@ function TenantPortalDesk() {
           status: "rejected",
           decision_note: reason,
           confirmed_at: new Date().toISOString(),
-          confirmed_by: user?.id ?? null,
+          confirmed_by: user?.id != null ? String(user.id) : null,
         })
         .eq("id", id);
       if (error) throw error;

@@ -1,161 +1,189 @@
-import { defineRoute } from "@/lib/router-compat";
-import { useMutation, useQuery, useQueryClient } from "@/lib/react-data-client";
-import { supabase } from "@/integrations/supabase/client";
+// src/routes/_authenticated/fintech.commissions.tsx
 import { useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { Download, DollarSign, Wallet, TrendingUp } from "lucide-react";
-import { downloadCsv, objectsToCsv } from "@/lib/csv";
-import { toast } from "sonner";
-import { useAuth } from "@/hooks/use-auth";
+import { defineRoute } from "@/lib/router-compat";
+import { Wallet, IndianRupee, Clock, AlertTriangle } from "lucide-react";
+import { api, useApi, Commission, CommissionSummary, inr, fmtDate } from "@/lib/fintech-api";
+import {
+  PageHeader, StatCard, Card, StatusBadge, Modal, Field, Loading, Empty, ErrorBox, PromptModal, Notice,
+  inputCls, btnPrimary, btnGhost, th, td,
+} from "@/components/fintech/ui";
 
 export const Route = defineRoute("/_authenticated/fintech/commissions")({
+  head: () => ({ meta: [{ title: "Commissions — Fintech DSA" }] }),
   component: CommissionsPage,
 });
 
+interface AgentSummary {
+  agent_id: number | null; total_commissions: number; total_expected: number;
+  total_net_expected: number; total_received: number; total_pending: number;
+}
+
 function CommissionsPage() {
-  const qc = useQueryClient();
-  const { isManager } = useAuth();
-  const canEdit = isManager;
-  const [editing, setEditing] = useState<any>(null);
-  const [received, setReceived] = useState("");
-  const [invoice, setInvoice] = useState("");
+  const [status, setStatus] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [agentId, setAgentId] = useState("");
+  const [recv, setRecv] = useState<Commission | null>(null);
+  const [disp, setDisp] = useState<Commission | null>(null);
+  const [resolve, setResolve] = useState<Commission | null>(null);
 
-  const { data: rows = [] } = useQuery({
-    queryKey: ["commissions"],
-    queryFn: async () => {
-      const { data, error } = await (supabase as any).from("loan_commissions")
-        .select("*, loan_applications(applicant_name, loan_type), lenders(name)")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      const list = (data ?? []) as any[];
-      const ids = [...new Set(list.map((r) => r.agent_id).filter(Boolean))];
-      let byId: Record<string, any> = {};
-      if (ids.length) {
-        const { data: profs } = await (supabase as any).from("profiles").select("id, full_name, email").in("id", ids);
-        byId = Object.fromEntries((profs ?? []).map((p: any) => [p.id, p]));
-      }
-      return list.map((r) => ({ ...r, profiles: r.agent_id ? byId[r.agent_id] ?? null : null }));
-    },
+  const list = useApi<Commission[]>("/commissions", {
+    status, agent_id: agentId, date_from: dateFrom ? `${dateFrom}T00:00:00` : "", date_to: dateTo ? `${dateTo}T23:59:59` : "", limit: 500,
   });
+  const summary = useApi<CommissionSummary>("/commissions/summary");
+  const agents = useApi<AgentSummary[]>("/commissions/summary/agent");
 
-
-  const updateComm = useMutation({
-    mutationFn: async () => {
-      const payload: any = { received_amount: Number(received || 0), invoice_no: invoice || null };
-      if (Number(received) >= Number(editing.expected_amount)) { payload.status = "received"; payload.received_at = new Date().toISOString(); }
-      else if (invoice) payload.status = "invoiced";
-      const { error } = await (supabase as any).from("loan_commissions").update(payload).eq("id", editing.id);
-      if (error) throw error;
-    },
-    onSuccess: () => { toast.success("Updated"); qc.invalidateQueries({ queryKey: ["commissions"] }); setEditing(null); },
-    onError: (e: any) => toast.error(e.message),
-  });
-
-  const totals = rows.reduce((acc: any, r: any) => {
-    acc.expected += Number(r.expected_amount || 0);
-    acc.received += Number(r.received_amount || 0);
-    acc.disbursed += Number(r.disbursed_amount || 0);
-    return acc;
-  }, { expected: 0, received: 0, disbursed: 0 });
-
-  const exportCsv = () => {
-    const headers = ["applicant", "loan_type", "lender", "agent", "disbursed_amount", "payout_pct", "expected_amount", "received_amount", "status", "invoice_no", "received_at", "created_at"];
-    const out = rows.map((r: any) => ({
-      applicant: r.loan_applications?.applicant_name, loan_type: r.loan_applications?.loan_type,
-      lender: r.lenders?.name, agent: r.profiles?.full_name || r.profiles?.email,
-      disbursed_amount: r.disbursed_amount, payout_pct: r.payout_pct,
-      expected_amount: r.expected_amount, received_amount: r.received_amount,
-      status: r.status, invoice_no: r.invoice_no, received_at: r.received_at, created_at: r.created_at,
-    }));
-    downloadCsv(`commissions-${Date.now()}.csv`, objectsToCsv(out as never, headers));
-  };
-
-  const inr = (n: any) => "₹" + Number(n || 0).toLocaleString("en-IN");
-  const statusColor: Record<string, string> = {
-    pending: "bg-muted text-muted-foreground",
-    invoiced: "bg-info/15 text-info",
-    received: "bg-success/15 text-success",
-    cancelled: "bg-destructive/15 text-destructive",
-  };
-
-  // Agent-wise summary
-  const agents = Object.entries(rows.reduce((acc: any, r: any) => {
-    const key = r.profiles?.full_name || r.profiles?.email || "Unassigned";
-    if (!acc[key]) acc[key] = { expected: 0, received: 0, count: 0 };
-    acc[key].expected += Number(r.expected_amount || 0);
-    acc[key].received += Number(r.received_amount || 0);
-    acc[key].count += 1;
-    return acc;
-  }, {})).map(([name, v]: [string, any]) => ({ name, ...v }));
+  const rows = list.data ?? [];
+  const disputed = rows.filter((c) => c.status === "disputed").length;
+  const sm = summary.data;
+  const refresh = () => { list.reload(); summary.reload(); agents.reload(); };
 
   return (
-    <div className="p-6 space-y-4">
-      <div className="grid gap-4 grid-cols-3">
-        <Card><CardHeader className="pb-2"><CardTitle className="text-xs text-muted-foreground flex items-center gap-2"><DollarSign className="h-3 w-3" />Total Disbursed</CardTitle></CardHeader><CardContent><div className="text-xl font-bold">{inr(totals.disbursed)}</div></CardContent></Card>
-        <Card><CardHeader className="pb-2"><CardTitle className="text-xs text-muted-foreground flex items-center gap-2"><TrendingUp className="h-3 w-3" />Expected Payout</CardTitle></CardHeader><CardContent><div className="text-xl font-bold">{inr(totals.expected)}</div></CardContent></Card>
-        <Card><CardHeader className="pb-2"><CardTitle className="text-xs text-muted-foreground flex items-center gap-2"><Wallet className="h-3 w-3" />Received Payout</CardTitle></CardHeader><CardContent><div className="text-xl font-bold text-success">{inr(totals.received)}</div></CardContent></Card>
+    <div className="p-6 space-y-5">
+      <PageHeader title="Commissions" subtitle="Track payouts from lenders for every disbursed loan" />
+
+      <div className="grid gap-4 grid-cols-2 xl:grid-cols-4">
+        <StatCard icon={<Wallet className="h-5 w-5" />} label="Net expected (after TDS)" value={sm ? inr(sm.total_net_expected) : "—"} tone="blue" />
+        <StatCard icon={<IndianRupee className="h-5 w-5" />} label="Received" value={sm ? inr(sm.total_received) : "—"} tone="green" />
+        <StatCard icon={<Clock className="h-5 w-5" />} label="Pending" value={sm ? inr(sm.total_pending) : "—"} tone="amber" />
+        <StatCard icon={<AlertTriangle className="h-5 w-5" />} label="Disputed (in view)" value={disputed} tone="red" />
       </div>
 
-      {agents.length > 0 && (
+      {agents.data && agents.data.length > 1 && (
         <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-sm">Agent-wise Earnings</CardTitle></CardHeader>
-          <CardContent className="p-0">
-            <Table>
-              <TableHeader><TableRow><TableHead>Agent</TableHead><TableHead>Files</TableHead><TableHead>Expected</TableHead><TableHead>Received</TableHead><TableHead>Pending</TableHead></TableRow></TableHeader>
-              <TableBody>{agents.map((a) => (
-                <TableRow key={a.name}><TableCell className="font-medium">{a.name}</TableCell><TableCell>{a.count}</TableCell><TableCell>{inr(a.expected)}</TableCell><TableCell className="text-success">{inr(a.received)}</TableCell><TableCell className="text-warning">{inr(a.expected - a.received)}</TableCell></TableRow>
-              ))}</TableBody>
-            </Table>
-          </CardContent>
+          <div className="px-4 py-3 border-b font-semibold text-sm">By agent</div>
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead className="bg-muted/40"><tr>
+                <th className={th}>Agent</th><th className={th}>Commissions</th><th className={th}>Expected</th>
+                <th className={th}>Net expected</th><th className={th}>Received</th><th className={th}>Pending</th>
+              </tr></thead>
+              <tbody>
+                {agents.data.map((a, i) => (
+                  <tr key={i} className="border-t">
+                    <td className={td + " font-medium"}>{a.agent_id ? `Agent #${a.agent_id}` : "Unassigned"}</td>
+                    <td className={td}>{a.total_commissions}</td>
+                    <td className={td}>{inr(a.total_expected)}</td>
+                    <td className={td}>{inr(a.total_net_expected)}</td>
+                    <td className={td + " text-emerald-600"}>{inr(a.total_received)}</td>
+                    <td className={td + " text-red-600"}>{inr(a.total_pending)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </Card>
       )}
 
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold">All Payouts</h3>
-        <Button variant="outline" size="sm" onClick={exportCsv}><Download className="h-4 w-4 mr-2" />Export</Button>
-      </div>
       <Card>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader><TableRow><TableHead>Applicant</TableHead><TableHead>Lender</TableHead><TableHead>Agent</TableHead><TableHead>Disbursed</TableHead><TableHead>Payout %</TableHead><TableHead>Expected</TableHead><TableHead>Received</TableHead><TableHead>Status</TableHead>{canEdit && <TableHead></TableHead>}</TableRow></TableHeader>
-            <TableBody>
-              {rows.length === 0 ? (
-                <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">No commission rows yet. They appear automatically when applications reach "Disbursed".</TableCell></TableRow>
-              ) : rows.map((r: any) => (
-                <TableRow key={r.id}>
-                  <TableCell className="font-medium">{r.loan_applications?.applicant_name}<div className="text-[10px] text-muted-foreground capitalize">{r.loan_applications?.loan_type}</div></TableCell>
-                  <TableCell className="text-sm">{r.lenders?.name || "—"}</TableCell>
-                  <TableCell className="text-sm">{r.profiles?.full_name || r.profiles?.email || "—"}</TableCell>
-                  <TableCell className="text-sm">{inr(r.disbursed_amount)}</TableCell>
-                  <TableCell className="text-sm">{r.payout_pct}%</TableCell>
-                  <TableCell className="text-sm">{inr(r.expected_amount)}</TableCell>
-                  <TableCell className="text-sm text-success">{inr(r.received_amount)}</TableCell>
-                  <TableCell><Badge className={statusColor[r.status]}>{r.status}</Badge></TableCell>
-                  {canEdit && <TableCell><Button size="sm" variant="ghost" onClick={() => { setEditing(r); setReceived(String(r.received_amount || "")); setInvoice(r.invoice_no || ""); }}>Update</Button></TableCell>}
-                </TableRow>
+        <div className="p-4 border-b flex flex-wrap gap-2 items-center">
+          <select className={inputCls + " !w-auto"} value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">All statuses</option>
+            {["pending", "partial", "received", "disputed"].map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
+          </select>
+          <input type="number" className={inputCls + " !w-28"} placeholder="Agent ID" value={agentId} onChange={(e) => setAgentId(e.target.value)} />
+          <input type="date" className={inputCls + " !w-auto"} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+          <span className="text-muted-foreground text-sm">to</span>
+          <input type="date" className={inputCls + " !w-auto"} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+          {(status || agentId || dateFrom || dateTo) && <button className="text-sm text-primary hover:underline" onClick={() => { setStatus(""); setAgentId(""); setDateFrom(""); setDateTo(""); }}>Clear</button>}
+        </div>
+        {list.error && <div className="p-4"><ErrorBox message={list.error} /></div>}
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead className="bg-muted/40"><tr>
+              <th className={th}>Loan</th><th className={th}>Disbursed</th><th className={th}>Payout</th><th className={th}>Expected</th>
+              <th className={th}>TDS</th><th className={th}>Net</th><th className={th}>Received</th><th className={th}>Status</th><th className={th}>Created</th><th className={th} />
+            </tr></thead>
+            <tbody>
+              {rows.map((c) => (
+                <tr key={c.id} className="border-t hover:bg-muted/40 align-top">
+                  <td className={td + " font-mono text-xs"}>#{c.loan_id}</td>
+                  <td className={td}>{inr(c.disbursed_amount)}</td>
+                  <td className={td}>{c.payout_percentage}%</td>
+                  <td className={td}>{inr(c.expected_amount)}</td>
+                  <td className={td + " text-muted-foreground"}>{inr(c.tds_deducted)}</td>
+                  <td className={td + " font-medium"}>{inr(c.net_expected)}</td>
+                  <td className={td + " text-emerald-600 font-medium"}>{inr(c.received_amount)}</td>
+                  <td className={td}>
+                    <StatusBadge status={c.status} />
+                    {c.status === "disputed" && c.dispute_reason && <p className="text-[11px] text-red-600 mt-0.5 whitespace-normal max-w-[200px]">{c.dispute_reason}</p>}
+                    {c.resolution_notes && c.status !== "disputed" && <p className="text-[11px] text-muted-foreground mt-0.5 whitespace-normal max-w-[200px]">Resolved: {c.resolution_notes}</p>}
+                  </td>
+                  <td className={td + " text-muted-foreground"}>{fmtDate(c.created_at)}</td>
+                  <td className={td}>
+                    <div className="flex gap-1.5">
+                      {c.status === "disputed"
+                        ? <button className={btnGhost + " !h-8 !px-2.5 text-xs"} onClick={() => setResolve(c)}>Resolve</button>
+                        : <button className={btnGhost + " !h-8 !px-2.5 text-xs"} onClick={() => setRecv(c)}>{c.status === "received" ? "Edit payment" : "Mark received"}</button>}
+                      {c.status !== "disputed" && c.status !== "received" && (
+                        <button className={btnGhost + " !h-8 !px-2.5 text-xs text-red-600"} onClick={() => setDisp(c)}>Dispute</button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
               ))}
-            </TableBody>
-          </Table>
-        </CardContent>
+            </tbody>
+          </table>
+          {list.loading && <Loading />}
+          {!list.loading && rows.length === 0 && <Empty text="No commissions yet — they appear when a loan is disbursed" />}
+        </div>
       </Card>
 
-      <Dialog open={!!editing} onOpenChange={(v) => !v && setEditing(null)}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>Update Payout</DialogTitle></DialogHeader>
-          <div className="space-y-3">
-            <div><Label className="text-xs">Received Amount (₹)</Label><Input type="number" value={received} onChange={(e) => setReceived(e.target.value)} /></div>
-            <div><Label className="text-xs">Invoice No.</Label><Input value={invoice} onChange={(e) => setInvoice(e.target.value)} /></div>
-            <p className="text-xs text-muted-foreground">Expected: {inr(editing?.expected_amount)}</p>
-          </div>
-          <DialogFooter><Button onClick={() => updateComm.mutate()} disabled={updateComm.isPending}>Save</Button></DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ReceivedModal c={recv} onClose={() => setRecv(null)} onSaved={() => { setRecv(null); refresh(); }} />
+      <PromptModal
+        open={!!disp} title="Raise dispute" label="Reason" minLength={5} submitLabel="Raise dispute"
+        hint={disp ? `Loan #${disp.loan_id} — net expected ${inr(disp.net_expected)}, received ${inr(disp.received_amount)}` : undefined}
+        onClose={() => setDisp(null)}
+        onSubmit={async (reason) => { await api(`/commissions/${disp!.id}/dispute`, { method: "PATCH", body: { reason } }); setDisp(null); refresh(); }}
+      />
+      <PromptModal
+        open={!!resolve} title="Resolve dispute" label="Resolution notes" minLength={3} submitLabel="Mark resolved"
+        hint={resolve?.dispute_reason ? `Dispute: ${resolve.dispute_reason}` : undefined}
+        onClose={() => setResolve(null)}
+        onSubmit={async (resolution_notes) => { await api(`/commissions/${resolve!.id}/resolve`, { method: "PATCH", body: { resolution_notes } }); setResolve(null); refresh(); }}
+      />
     </div>
+  );
+}
+
+function ReceivedModal({ c, onClose, onSaved }: { c: Commission | null; onClose: () => void; onSaved: () => void }) {
+  const [amount, setAmount] = useState("");
+  const [date, setDate] = useState("");
+  const [ref, setRef] = useState("");
+  const [inv, setInv] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [lastId, setLastId] = useState<number | null>(null);
+  if (c && c.id !== lastId) {
+    setLastId(c.id); setAmount(String(c.received_amount || c.net_expected || "")); setDate(""); setRef(c.bank_reference ?? ""); setInv(c.invoice_number ?? ""); setErr("");
+  }
+  if (!c) return null;
+
+  async function save() {
+    if (amount === "" || Number(amount) < 0) return setErr("Enter a valid amount");
+    setBusy(true); setErr("");
+    try {
+      await api(`/commissions/${c!.id}/received`, {
+        method: "PATCH",
+        body: {
+          received_amount: Number(amount), received_date: date ? new Date(date).toISOString() : undefined,
+          bank_reference: ref || undefined, invoice_number: inv || undefined,
+        },
+      });
+      onSaved();
+    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+  }
+  return (
+    <Modal open onClose={onClose} title="Record commission received"
+      footer={<><button className={btnGhost} onClick={onClose}>Cancel</button><button className={btnPrimary} onClick={save} disabled={busy}>{busy ? "Saving…" : "Save"}</button></>}>
+      {err && <ErrorBox message={err} />}
+      <Notice tone="info">
+        Enter the <b>total received so far</b> (not just this payment). Net expected: <b>{inr(c.net_expected)}</b>. Less than that = Partial; equal or more = Received.
+      </Notice>
+      <Field label="Total received so far (₹)"><input type="number" className={inputCls} value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+      <Field label="Received date"><input type="date" className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+      <Field label="Bank reference / UTR"><input className={inputCls} value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
+      <Field label="Invoice number"><input className={inputCls} value={inv} onChange={(e) => setInv(e.target.value)} /></Field>
+    </Modal>
   );
 }

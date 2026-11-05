@@ -1,13 +1,12 @@
 import { defineRoute } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@/lib/react-data-client";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { apiFetch, apiUpload } from "@/lib/api";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter,
   DialogHeader, DialogTitle,
@@ -157,6 +156,7 @@ const empty: TaskCreatePayload = {
 };
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
+const FETCH_MAX_BATCHES = 50;
 
 const GRID_MY = "md:grid-cols-[28px_minmax(0,3fr)_140px_120px_130px_84px]";
 const GRID_TEAM = "md:grid-cols-[28px_minmax(0,3fr)_140px_120px_130px_190px_84px]";
@@ -357,9 +357,19 @@ function TasksPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
 
+  // "Select entries on this page" / "Select all entries" state
+  const [selectMenuOpen, setSelectMenuOpen] = useState(false);
+  const [loadAllMode, setLoadAllMode] = useState(false);
+  const pendingSelectAll = useRef(false);
+
   useEffect(() => {
     if (filterParam) setFilter(filterParam);
   }, [filterParam]);
+
+  // filters / scope / page size badle to all-mode band
+  useEffect(() => {
+    setLoadAllMode(false);
+  }, [effectiveScope, search, filter, memberFilter, pageSize]);
 
   // -------- Fetch tasks (scoped & paginated) --------
   const { data: tasksData, isLoading, refetch, isFetching } = useQuery({
@@ -369,7 +379,7 @@ function TasksPage() {
       params.append("scope", effectiveScope);
       params.append("page", String(page));
       params.append("size", String(pageSize));
-      
+
       if (search) params.append("search", search);
       if (filter === "today") params.append("due_today", "true");
       if (filter === "done") params.append("status", "completed");
@@ -383,8 +393,35 @@ function TasksPage() {
     },
   });
 
-  const tasks = tasksData?.items ?? [];
+  // -------- Fetch ALL tasks (only when "Select all entries" is chosen) --------
+  const { data: allTasksData, isFetching: loadingAll } = useQuery({
+    queryKey: ["tasks", "all", effectiveScope, search, filter, memberFilter],
+    enabled: loadAllMode,
+    queryFn: async () => {
+      const all: Task[] = [];
+      for (let p = 1; p <= FETCH_MAX_BATCHES; p++) {
+        const params = new URLSearchParams();
+        params.append("scope", effectiveScope);
+        params.append("page", String(p));
+        params.append("size", "100");
+        if (search) params.append("search", search);
+        if (filter === "today") params.append("due_today", "true");
+        if (filter === "done") params.append("status", "completed");
+        if (memberFilter !== "all") params.append("assigned_to", memberFilter);
+
+        const res = await apiFetch<TasksPaginatedResponse | Task[]>(`/api/v1/tasks?${params.toString()}`);
+        if (Array.isArray(res)) return res;
+        all.push(...res.items);
+        if (!res.meta?.has_next) break;
+      }
+      return all;
+    },
+  });
+
+  const pageTasks = tasksData?.items ?? [];
+  const tasks = loadAllMode ? (allTasksData ?? []) : pageTasks;
   const meta = tasksData?.meta;
+  const showLoading = isLoading || (loadAllMode && loadingAll);
 
   // -------- Fetch stats (scoped) --------
   const { data: stats } = useQuery({
@@ -428,9 +465,36 @@ function TasksPage() {
   const someSelected = selectedTasks.length > 0 && !allSelected;
 
   const toggleOne = (id: number) => setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  const toggleAll = (checked: boolean) => {
-    const visibleIds = visibleTasks.map((t) => t.id);
-    setSelected((prev) => checked ? Array.from(new Set([...prev, ...visibleIds])) : prev.filter((id) => !visibleIds.includes(id)));
+
+  // all tasks load hone ke baad sabko select karo
+  useEffect(() => {
+    if (loadAllMode && !loadingAll && allTasksData && pendingSelectAll.current) {
+      setSelected(visibleTasks.map((t) => t.id));
+      pendingSelectAll.current = false;
+      toast.success(`${visibleTasks.length} tasks selected`);
+    }
+  }, [allTasksData, loadingAll, loadAllMode, visibleTasks]);
+
+  // kuch selected hai to checkbox click = selection clear, warna popover open
+  const handleSelectMenuOpenChange = (o: boolean) => {
+    if (o && selected.length > 0) {
+      setSelected([]);
+      setLoadAllMode(false);
+      return;
+    }
+    setSelectMenuOpen(o);
+  };
+
+  const selectThisPage = () => {
+    setLoadAllMode(false);
+    setSelected(pageTasks.map((t) => t.id));
+    setSelectMenuOpen(false);
+  };
+
+  const selectAllEntries = () => {
+    pendingSelectAll.current = true;
+    setLoadAllMode(true);
+    setSelectMenuOpen(false);
   };
 
   const refreshAll = () => {
@@ -584,7 +648,7 @@ function TasksPage() {
   const todayStr = localToday();
 
   const totalPages = meta?.total_pages ?? 1;
-  const totalItems = meta?.total_items ?? tasks.length;
+  const totalItems = loadAllMode ? tasks.length : meta?.total_items ?? tasks.length;
   const rangeStart = totalItems === 0 ? 0 : (page - 1) * pageSize + 1;
   const rangeEnd = Math.min(totalItems, page * pageSize);
 
@@ -679,7 +743,7 @@ function TasksPage() {
               </DropdownMenuSub>
               {canViewTeam && <DropdownMenuItem onClick={() => setBulkAssignOpen(true)}><UserPlus className="mr-2 h-4 w-4" /> Assign To…</DropdownMenuItem>}
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => setSelected([])}><X className="mr-2 h-4 w-4" /> Clear selection</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => { setSelected([]); setLoadAllMode(false); }}><X className="mr-2 h-4 w-4" /> Clear selection</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
 
@@ -703,10 +767,64 @@ function TasksPage() {
           </Select>
         </div>
 
-        <div className="mt-4 overflow-hidden rounded-xl border">
+        {/* All-entries banner */}
+        {loadAllMode && !loadingAll && (
+          <div className="mt-4 flex items-center justify-between rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-200">
+            <span>All <b>{tasks.length}</b> tasks loaded in one table.</span>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7"
+              onClick={() => { setLoadAllMode(false); setSelected([]); }}
+            >
+              Back to pages
+            </Button>
+          </div>
+        )}
+
+        <div className={`mt-4 rounded-xl border ${loadAllMode ? "max-h-[65vh] overflow-y-auto" : "overflow-hidden"}`}>
           {/* column header */}
-          <div className={`hidden items-center gap-3 border-b bg-muted/30 px-4 py-3 text-sm font-medium text-muted-foreground md:grid ${gridCols}`}>
-            <Checkbox checked={allSelected ? true : someSelected ? "indeterminate" : false} onCheckedChange={(c) => toggleAll(c === true)} aria-label="Select all" />
+          <div className={`hidden items-center gap-3 border-b px-4 py-3 text-sm font-medium text-muted-foreground md:grid ${gridCols} ${loadAllMode ? "sticky top-0 z-10 bg-muted" : "bg-muted/30"}`}>
+            <Popover open={selectMenuOpen} onOpenChange={handleSelectMenuOpenChange}>
+              <PopoverTrigger asChild>
+                <span className="inline-flex">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 cursor-pointer accent-primary"
+                    checked={allSelected}
+                    ref={(el) => { if (el) el.indeterminate = someSelected; }}
+                    onChange={() => {}}
+                    aria-label="Select tasks"
+                  />
+                </span>
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                className="w-72 rounded-xl border bg-popover p-0 shadow-xl"
+              >
+                <button
+                  type="button"
+                  onClick={selectThisPage}
+                  className="block w-full rounded-t-xl px-4 pt-4 pb-3 text-left transition-colors hover:bg-muted"
+                >
+                  <div className="text-sm font-semibold text-foreground">Select entries on this page</div>
+                  <div className="mt-0.5 text-xs text-muted-foreground">Select only the currently displayed tasks</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={selectAllEntries}
+                  className="block w-full px-4 py-3 text-left transition-colors hover:bg-muted"
+                >
+                  <div className="text-sm font-semibold text-foreground">Select all entries</div>
+                  <div className="mt-0.5 text-xs text-muted-foreground">Load all tasks into one scrollable table</div>
+                </button>
+                <div className="flex justify-end border-t px-4 py-3">
+                  <Button variant="outline" size="sm" className="rounded-full" onClick={() => setSelectMenuOpen(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              </PopoverContent>
+            </Popover>
             <span>Task</span>
             <span>Status</span>
             <span>Priority</span>
@@ -715,16 +833,16 @@ function TasksPage() {
             <span className="text-right">Actions</span>
           </div>
 
-          {isLoading && <div className="py-14 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin" /></div>}
+          {showLoading && <div className="py-14 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin" /></div>}
 
-          {!isLoading && visibleTasks.length === 0 && (
+          {!showLoading && visibleTasks.length === 0 && (
             <div className="py-16 text-center">
               <CheckSquare className="mx-auto mb-2 h-10 w-10 text-muted-foreground" />
               <p className="text-sm text-muted-foreground">{filter === "today" ? "No tasks due today." : isTeamView ? "No tasks assigned to your team members yet." : "No tasks. Create your first one."}</p>
             </div>
           )}
 
-          {visibleTasks.map((t) => {
+          {!showLoading && visibleTasks.map((t) => {
             const done = t.status === "completed";
             const dueStr = t.due_date ? toDateInput(t.due_date) : "";
             const overdue = !!dueStr && dueStr < todayStr && !done && t.status !== "cancelled";
@@ -733,7 +851,13 @@ function TasksPage() {
 
             return (
               <div key={t.id} className={`grid grid-cols-[28px_1fr_auto] items-center gap-3 border-b px-4 py-3.5 transition-colors last:border-b-0 hover:bg-muted/30 ${gridCols} ${done ? "opacity-60" : ""} ${selected.includes(t.id) ? "bg-blue-50/70 dark:bg-blue-950/30" : ""}`}>
-                <Checkbox checked={selected.includes(t.id)} onCheckedChange={() => toggleOne(t.id)} aria-label="Select task" />
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 cursor-pointer accent-primary"
+                  checked={selected.includes(t.id)}
+                  onChange={() => toggleOne(t.id)}
+                  aria-label="Select task"
+                />
                 <button type="button" className="min-w-0 text-left" onClick={() => setDetailId(t.id)}>
                   <p className={`truncate text-sm font-semibold ${done ? "line-through" : ""}`}>{t.title}</p>
                   {t.description && <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{t.description}</p>}
@@ -754,8 +878,8 @@ function TasksPage() {
           })}
         </div>
 
-        {/* PAGINATION CONTROLS */}
-        {!isLoading && tasks.length > 0 && (
+        {/* PAGINATION CONTROLS (hidden in "all entries" mode) */}
+        {!isLoading && tasks.length > 0 && !loadAllMode && (
           <div className="flex items-center justify-between mt-4 flex-wrap gap-3">
             <div className="flex items-center gap-3 text-sm text-muted-foreground flex-wrap">
               <span>Showing <span className="font-semibold text-foreground">{rangeStart}–{rangeEnd}</span> of <span className="font-semibold text-foreground">{totalItems}</span> tasks</span>

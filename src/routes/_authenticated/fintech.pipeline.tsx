@@ -1,98 +1,127 @@
+// src/routes/_authenticated/fintech.pipeline.tsx — Kanban board (drag a card to change stage)
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { defineRoute } from "@/lib/router-compat";
-import { useQuery, useQueryClient } from "@/lib/react-data-client";
-import { supabase } from "@/integrations/supabase/client";
-import { useState } from "react";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Loader2, IndianRupee } from "lucide-react";
-import { toast } from "sonner";
-import { useRealtimeTable } from "@/lib/use-realtime-table";
+import { Search, GripVertical } from "lucide-react";
+import { api, useApi, STAGES, ALLOWED_NEXT, Loan, Lender, LoanStage, inrCompact, fmtDate, label } from "@/lib/fintech-api";
+import { PageHeader, Loading, ErrorBox, inputCls, Card } from "@/components/fintech/ui";
+import { StageModal } from "@/components/fintech/stage-modal";
+import { cn } from "@/lib/utils";
 
 export const Route = defineRoute("/_authenticated/fintech/pipeline")({
-  component: FintechPipelinePage,
+  head: () => ({ meta: [{ title: "Pipeline — Fintech DSA" }] }),
+  component: PipelinePage,
 });
 
-type Stage = "new" | "docs_pending" | "docs_collected" | "login" | "under_review" | "sanctioned" | "disbursed" | "rejected" | "on_hold";
+function PipelinePage() {
+  const [loans, setLoans] = useState<Loan[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const [lenderId, setLenderId] = useState("");
+  const [dragId, setDragId] = useState<number | null>(null);
+  const [over, setOver] = useState<LoanStage | null>(null);
+  const [pending, setPending] = useState<{ loan: Loan; stage: LoanStage } | null>(null);
+  const lenders = useApi<Lender[]>("/lenders", { limit: 500 });
+  const lenderName = useMemo(() => Object.fromEntries((lenders.data ?? []).map((l) => [l.id, l.name])), [lenders.data]);
+  const dragLoan = loans.find((l) => l.id === dragId) ?? null;
 
-const stages: { key: Stage; label: string; color: string }[] = [
-  { key: "new", label: "New", color: "border-t-muted-foreground" },
-  { key: "docs_pending", label: "Docs Pending", color: "border-t-warning" },
-  { key: "docs_collected", label: "Docs Collected", color: "border-t-info" },
-  { key: "login", label: "Login", color: "border-t-primary" },
-  { key: "under_review", label: "Under Review", color: "border-t-accent-foreground" },
-  { key: "sanctioned", label: "Sanctioned", color: "border-t-info" },
-  { key: "disbursed", label: "Disbursed", color: "border-t-success" },
-  { key: "rejected", label: "Rejected", color: "border-t-destructive" },
-  { key: "on_hold", label: "On Hold", color: "border-t-muted-foreground" },
-];
+  const load = useCallback(async () => {
+    setLoading(true); setError("");
+    try { setLoans(await api<Loan[]>("/loans", { query: { limit: 500, lender_id: lenderId, search } })); }
+    catch (e: any) { setError(e.message); } finally { setLoading(false); }
+  }, [lenderId, search]);
+  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
 
-function FintechPipelinePage() {
-  const qc = useQueryClient();
-  const [dragId, setDragId] = useState<string | null>(null);
+  const canDrop = (to: LoanStage) => !!dragLoan && ALLOWED_NEXT[dragLoan.stage].includes(to);
 
-  const { data: apps = [], isLoading } = useQuery({
-    queryKey: ["fintech-pipeline"],
-    queryFn: async () => {
-      const { data, error } = await (supabase as any).from("loan_applications")
-        .select("id, applicant_name, phone, loan_type, requested_amount, disbursed_amount, stage, updated_at")
-        .is("deleted_at", null).order("updated_at", { ascending: false });
-      if (error) throw error;
-      return data as any[];
-    },
-  });
-
-  const move = async (id: string, stage: Stage) => {
-    const { error } = await (supabase as any).from("loan_applications").update({ stage }).eq("id", id);
-    if (error) { toast.error(error.message); return; }
-    toast.success(`Moved to ${stage.replace(/_/g, " ")}`);
-    qc.invalidateQueries({ queryKey: ["fintech-pipeline"] });
-  };
-
-  const inr = (n: any) => n ? "₹" + (Number(n) / 100000).toFixed(1) + "L" : "—";
-  const ageDays = (d?: string | null) => d ? Math.floor((Date.now() - new Date(d).getTime()) / 86400000) : 0;
-  const ageTone = (days: number) => days > 14 ? "bg-destructive/15 text-destructive" : days > 7 ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground";
-
-  useRealtimeTable("loan_applications", [["fintech-pipeline"], ["loan-apps"], ["fintech-apps"]]);
-
-  if (isLoading) return <div className="p-12 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></div>;
+  function drop(to: LoanStage) {
+    const loan = dragLoan;
+    setDragId(null); setOver(null);
+    if (!loan || loan.stage === to) return;
+    if (!ALLOWED_NEXT[loan.stage].includes(to)) {
+      const allowed = ALLOWED_NEXT[loan.stage].map(label).join(", ") || "none";
+      setError(`Cannot move ${loan.application_number} from ${label(loan.stage)} to ${label(to)}. Allowed: ${allowed}`);
+      return;
+    }
+    setError("");
+    setPending({ loan, stage: to }); // dialog collects the details each stage needs
+  }
 
   return (
-    <div className="p-6 h-full overflow-x-auto">
-      <div className="flex gap-3 min-w-max pb-4">
-        {stages.map((s) => {
-          const items = apps.filter((a: any) => a.stage === s.key);
-          const value = items.reduce((sum: number, a: any) => sum + Number(a.requested_amount || 0), 0);
-          return (
-            <div key={s.key} className="w-72 flex-shrink-0" onDragOver={(e) => e.preventDefault()} onDrop={() => dragId && move(dragId, s.key)}>
-              <Card className={`border-t-4 ${s.color} p-3 mb-2`}>
-                <div className="flex items-center justify-between">
-                  <div className="font-semibold text-sm">{s.label}</div>
-                  <Badge variant="secondary" className="text-[10px]">{items.length}</Badge>
-                </div>
-                <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1"><IndianRupee className="h-3 w-3" />{inr(value)}</div>
-              </Card>
-              <div className="space-y-2">
-                {items.map((a: any) => (
-                  <Card key={a.id} draggable onDragStart={() => setDragId(a.id)} onDragEnd={() => setDragId(null)}
-                    className="p-3 cursor-move hover:shadow-elegant transition-shadow">
-                    <div className="font-medium text-sm">{a.applicant_name}</div>
-                    <div className="text-xs text-muted-foreground mt-0.5">{a.phone || "—"}</div>
-                    <div className="flex items-center justify-between mt-2">
-                      <Badge variant="outline" className="text-[10px] capitalize">{a.loan_type}</Badge>
-                      <span className="text-xs font-semibold">{inr(a.requested_amount)}</span>
-                    </div>
-                    <div className="mt-2">
-                      <Badge className={`text-[10px] ${ageTone(ageDays(a.updated_at))}`}>
-                        {ageDays(a.updated_at)}d in stage
-                      </Badge>
-                    </div>
-                  </Card>
-                ))}
-              </div>
-            </div>
-          );
-        })}
+    <div className="p-6 space-y-5 h-full flex flex-col">
+      <PageHeader title="Pipeline" subtitle="Drag a card to the next stage — only valid moves are allowed" />
+      <div className="flex gap-2 flex-wrap">
+        <div className="relative w-72">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <input className={inputCls + " pl-9"} placeholder="Search applicant / application #" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+        <select className={inputCls + " !w-auto"} value={lenderId} onChange={(e) => setLenderId(e.target.value)}>
+          <option value="">All lenders</option>
+          {(lenders.data ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+        </select>
       </div>
+      {error && <ErrorBox message={error} />}
+      {loading && loans.length === 0 ? <Loading /> : (
+        <div className="flex-1 min-h-0 overflow-x-auto">
+          <div className="flex gap-4 h-full min-w-max pb-2">
+            {STAGES.map((s) => {
+              const items = loans.filter((l) => l.stage === s.value);
+              const sum = items.reduce((a, l) => a + (l.loan_amount ?? 0), 0);
+              const ok = canDrop(s.value);
+              return (
+                <div
+                  key={s.value}
+                  onDragOver={(e) => { if (ok) { e.preventDefault(); setOver(s.value); } }}
+                  onDragLeave={() => setOver((o) => (o === s.value ? null : o))}
+                  onDrop={() => drop(s.value)}
+                  className={cn(
+                    "w-72 flex flex-col rounded-xl border bg-muted/30 transition-colors",
+                    dragLoan && !ok && dragLoan.stage !== s.value && "opacity-50",
+                    over === s.value && "bg-primary/5 border-primary",
+                  )}
+                >
+                  <div className="p-3 border-b">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2"><span className={cn("h-2.5 w-2.5 rounded-full", s.dot)} /><h3 className="font-semibold text-sm">{s.label}</h3></div>
+                      <span className="text-xs bg-card border rounded-full px-2 py-0.5">{items.length}</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">{inrCompact(sum)}</p>
+                  </div>
+                  <div className="flex-1 overflow-y-auto p-2 space-y-2">
+                    {items.map((l) => {
+                      const movable = ALLOWED_NEXT[l.stage].length > 0;
+                      return (
+                        <Card key={l.id} className={cn("p-3 hover:shadow-md transition-shadow", movable && "cursor-grab active:cursor-grabbing", dragId === l.id && "opacity-40")}>
+                          <div draggable={movable} onDragStart={() => setDragId(l.id)} onDragEnd={() => { setDragId(null); setOver(null); }}>
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="font-medium text-sm leading-tight">{l.applicant_name ?? "—"}</p>
+                              {movable && <GripVertical className="h-4 w-4 text-muted-foreground shrink-0" />}
+                            </div>
+                            <p className="text-[11px] font-mono text-muted-foreground mt-0.5">{l.application_number}</p>
+                            <div className="flex items-center justify-between mt-2">
+                              <span className="text-sm font-semibold">{inrCompact(l.loan_amount)}</span>
+                              <span className="text-[11px] text-muted-foreground">{fmtDate(l.created_at)}</span>
+                            </div>
+                            <div className="flex items-center justify-between mt-1.5 text-[11px] text-muted-foreground">
+                              <span>{l.loan_type ?? "—"}</span>
+                              <span>{l.lender_id ? lenderName[l.lender_id] : ""}</span>
+                            </div>
+                          </div>
+                        </Card>
+                      );
+                    })}
+                    {items.length === 0 && <p className="text-xs text-muted-foreground text-center py-6">{ok ? "Drop here" : "—"}</p>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      <StageModal
+        loan={pending?.loan ?? null} initialStage={pending?.stage} onClose={() => setPending(null)}
+        onDone={(l) => { setLoans((p) => p.map((x) => (x.id === l.id ? { ...x, ...l } : x))); setPending(null); }}
+      />
     </div>
   );
 }

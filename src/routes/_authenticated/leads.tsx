@@ -29,6 +29,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader,
@@ -552,7 +553,12 @@ async function setLeadPriority(lead: Lead, on: boolean): Promise<void> {
 function LeadsPage() {
   const qc = useQueryClient();
   const { hasRole, loading: authLoading, user } = useAuth();
-  const { role } = usePermissions();
+  const { role: permissionsRole } = usePermissions();
+
+  // PermissionsContext login ke baad late load hota hai, isliye useAuth ke user.role ko fallback rakho
+  const normalizeRole = (r: unknown) =>
+    String(r ?? "").toLowerCase().trim().replace(/[\s-]+/g, "_");
+  const role = normalizeRole(permissionsRole) || normalizeRole((user as any)?.role);
   const isSuperadmin = hasRole("super_admin");
   const canWrite = true;
   const isExecutive = role === "sales_executive" || role === "executive";
@@ -593,6 +599,9 @@ function LeadsPage() {
   const [importResultOpen, setImportResultOpen] = useState(false);
   const [importResult, setImportResult] = useState<ImportLeadsResult | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [selectMenuOpen, setSelectMenuOpen] = useState(false);
+  const [loadAllMode, setLoadAllMode] = useState(false);
+  const pendingSelectAll = useRef(false);
 
   const { data: leadsData, isLoading, isFetching, error } = useQuery({
     queryKey: ["leads", isSuperadmin, page, pageSize, search, statusFilter, priorityFilter, tenantFilter, dateFrom, dateTo],
@@ -622,6 +631,29 @@ function LeadsPage() {
       return res;
     },
   });
+  const { data: allLeadsItems, isFetching: loadingAll } = useQuery({
+    queryKey: ["leads", "all", isSuperadmin, search, statusFilter, priorityFilter, tenantFilter, dateFrom, dateTo],
+    enabled: !authLoading && loadAllMode,
+    queryFn: async () => {
+      const base = isSuperadmin ? "/api/v1/superadmin/leads" : "/api/v1/leads";
+      const all: Lead[] = [];
+      for (let p = 1; p <= FETCH_MAX_BATCHES; p++) {
+        const params = new URLSearchParams({ page: String(p), size: "100" });
+        if (search) params.append("search", search);
+        if (statusFilter !== "all") params.append("status", statusFilter);
+        if (priorityFilter !== "all") params.append("priority", priorityFilter);
+        if (dateFrom) params.append("from_date", dateFrom);
+        if (dateTo) params.append("to_date", dateTo);
+        if (isSuperadmin && tenantFilter !== "all") params.append("tenant_id", tenantFilter);
+        const res = await apiFetch<LeadsPaginatedResponse | Lead[]>(`${base}?${params.toString()}`);
+        if (Array.isArray(res)) return res;
+        all.push(...res.items);
+        if (!res.meta?.has_next) break;
+      }
+      return all;
+    },
+  });
+
   const { data: stats } = useQuery({
     queryKey: ["leads", "stats"],
     queryFn: () => apiFetch<LeadStats>("/api/v1/leads/stats"),
@@ -1093,7 +1125,8 @@ function LeadsPage() {
   };
 
   // ✅ Backend se aaya hua data
-  const items = leadsData?.items ?? [];
+  const pageItems = leadsData?.items ?? [];
+  const items = loadAllMode ? (allLeadsItems ?? []) : pageItems;
   const meta = leadsData?.meta;
 
   const activeFilterCount =
@@ -1111,7 +1144,7 @@ function LeadsPage() {
   };
 
   // ✅ Backend Meta se Pagination Details
-  const totalFiltered = meta?.total_items ?? items.length;
+  const totalFiltered = loadAllMode ? items.length : meta?.total_items ?? items.length;
   const totalPages = meta?.total_pages ?? 1;
   const safePage = meta?.current_page ? meta.current_page - 1 : 0;
   const rangeStart = totalFiltered === 0 ? 0 : safePage * pageSize + 1;
@@ -1133,9 +1166,43 @@ function LeadsPage() {
 
   useEffect(() => {
     setSelectedIds(new Set());
+    setLoadAllMode(false);
   }, [search, statusFilter, priorityFilter, tenantFilter, dateFrom, dateTo, page, pageSize]);
 
+  // all rows load hone ke baad sabko select kar do
+  useEffect(() => {
+    if (loadAllMode && allLeadsItems && pendingSelectAll.current) {
+      setSelectedIds(new Set(allLeadsItems.map((l) => l.id)));
+      pendingSelectAll.current = false;
+      toast.success(`${allLeadsItems.length} leads selected`);
+    }
+  }, [allLeadsItems, loadAllMode]);
+
   const selectedLeads = items.filter((l) => selectedIds.has(l.id));
+
+  const handleSelectMenuOpenChange = (o: boolean) => {
+    // kuch selected hai to checkbox click = clear selection
+    if (o && selectedLeads.length > 0) {
+      setSelectedIds(new Set());
+      setLoadAllMode(false);
+      return;
+    }
+    setSelectMenuOpen(o);
+  };
+
+  const selectThisPage = () => {
+    setLoadAllMode(false);
+    setSelectedIds(new Set(pageItems.map((l) => l.id)));
+    setSelectMenuOpen(false);
+  };
+
+  const selectAllEntries = () => {
+    pendingSelectAll.current = true;
+    setLoadAllMode(true);
+    setSelectMenuOpen(false);
+  };
+
+
   const allSelected =
     items.length > 0 && selectedLeads.length === items.length;
   const someSelected = selectedLeads.length > 0 && !allSelected;
@@ -1155,7 +1222,7 @@ function LeadsPage() {
 
   const total = isSuperadmin ? items.length : stats?.total ?? items.length;
   const colCount = (isSuperadmin ? 9 : isExecutive ? 7 : 8) + (canBulk ? 1 : 0);
-  const showLoading = isLoading || authLoading;
+  const showLoading = isLoading || authLoading || (loadAllMode && loadingAll);
 
   const handleRefresh = () => {
     qc.invalidateQueries({ queryKey: ["leads"] });
@@ -1581,20 +1648,66 @@ function LeadsPage() {
             </div>
           )}
 
-          <div className="rounded-xl border border-slate-200/70 overflow-hidden dark:border-slate-800">
+          {loadAllMode && !loadingAll && (
+            <div className="mb-3 flex items-center justify-between rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-200">
+              <span>All <b>{items.length}</b> leads loaded in one table.</span>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7"
+                onClick={() => { setLoadAllMode(false); setSelectedIds(new Set()); }}
+              >
+                Back to pages
+              </Button>
+            </div>
+          )}
+
+          <div className={`rounded-xl border border-slate-200/70 overflow-hidden dark:border-slate-800 ${loadAllMode ? "max-h-[65vh] overflow-y-auto" : ""}`}>
             <Table className="min-w-225">
               <TableHeader>
                 <TableRow className="bg-slate-50 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60 dark:hover:bg-slate-900/60">
                   {canBulk && (
                     <TableHead className="w-10 text-left">
-                      <input
-                        type="checkbox"
-                        className="h-4 w-4 accent-primary cursor-pointer"
-                        checked={allSelected}
-                        ref={(el) => { if (el) el.indeterminate = someSelected; }}
-                        onChange={toggleAll}
-                        aria-label="Select all leads"
-                      />
+                      <Popover open={selectMenuOpen} onOpenChange={handleSelectMenuOpenChange}>
+                        <PopoverTrigger asChild>
+                          <span className="inline-flex">
+                            <input
+                              type="checkbox"
+                              className="h-4 w-4 accent-primary cursor-pointer"
+                              checked={allSelected}
+                              ref={(el) => { if (el) el.indeterminate = someSelected; }}
+                              onChange={() => { }}
+                              aria-label="Select leads"
+                            />
+                          </span>
+                        </PopoverTrigger>
+                        <PopoverContent
+                          align="start"
+                          className="w-72 rounded-xl border border-slate-200 bg-white p-0 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+                        >
+                          <button
+                            type="button"
+                            onClick={selectThisPage}
+                            className="block w-full rounded-t-xl px-4 pt-4 pb-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800"
+                          >
+                            <div className="text-sm font-semibold text-slate-900 dark:text-white">Select entries on this page</div>
+                            <div className="mt-0.5 text-xs text-muted-foreground">Select only the currently displayed leads</div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={selectAllEntries}
+                            className="block w-full px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800"
+                          >
+                            <div className="text-sm font-semibold text-slate-900 dark:text-white">Select all entries</div>
+                            <div className="mt-0.5 text-xs text-muted-foreground">Load all leads into one scrollable table</div>
+                          </button>
+                          <div className="flex justify-end border-t border-slate-200 px-4 py-3 dark:border-slate-700">
+                            <Button variant="outline" size="sm" className="rounded-full" onClick={() => setSelectMenuOpen(false)}>
+                              Cancel
+                            </Button>
+                          </div>
+                        </PopoverContent>
+                      </Popover>
                     </TableHead>
                   )}
                   <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">Name</TableHead>
@@ -1875,7 +1988,7 @@ function LeadsPage() {
             </Table>
           </div>
 
-          {totalFiltered > 0 && (
+          {totalFiltered > 0 && !loadAllMode && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
               {/* LEFT: showing + rows per page */}
               <div className="flex flex-wrap items-center gap-3 text-slate-500 dark:text-slate-400">
@@ -1929,8 +2042,8 @@ function LeadsPage() {
                     key={p}
                     variant="outline"
                     className={`h-9 w-9 rounded-xl p-0 font-medium shadow-none ${p === safePage
-                        ? "border-blue-600 bg-blue-600 text-white hover:bg-blue-700 hover:text-white"
-                        : "border-slate-200 bg-white text-slate-900 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                      ? "border-blue-600 bg-blue-600 text-white hover:bg-blue-700 hover:text-white"
+                      : "border-slate-200 bg-white text-slate-900 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                       }`}
                     onClick={() => setPage(p)}
                   >
