@@ -30,8 +30,10 @@ class DocStatus(str, enum.Enum):
     VERIFIED = "verified"
     REJECTED = "rejected"
 
-
 class DocType(str, enum.Enum):
+    # ═══════════════════════════════════════════════════════════
+    # ⭐ PURANE VALUES (Backward compatibility - keep these!)
+    # ═══════════════════════════════════════════════════════════
     PAN = "pan"
     AADHAAR = "aadhaar"
     VOTER_ID = "voter_id"
@@ -46,7 +48,108 @@ class DocType(str, enum.Enum):
     PHOTOGRAPH = "photograph"
     SIGNATURE = "signature"
     OTHER = "other"
-
+    
+    # ═══════════════════════════════════════════════════════════
+    # 1. IDENTITY VERIFICATION (UK)
+    # ═══════════════════════════════════════════════════════════
+    UK_DRIVING_LICENSE = "uk_driving_license"
+    NATIONAL_ID = "national_id"
+    
+    # ═══════════════════════════════════════════════════════════
+    # 2. PROOF OF ADDRESS
+    # ═══════════════════════════════════════════════════════════
+    UTILITY_BILL = "utility_bill"
+    COUNCIL_TAX_BILL = "council_tax_bill"
+    BANK_STATEMENT_ADDRESS = "bank_statement_address"
+    TENANCY_AGREEMENT = "tenancy_agreement"
+    
+    # ═══════════════════════════════════════════════════════════
+    # 3. PERSONAL INFORMATION
+    # ═══════════════════════════════════════════════════════════
+    DATE_OF_BIRTH_PROOF = "date_of_birth_proof"
+    NATIONAL_INSURANCE = "national_insurance"
+    ADDRESS_HISTORY = "address_history"
+    
+    # ═══════════════════════════════════════════════════════════
+    # 4. EMPLOYMENT DETAILS
+    # ═══════════════════════════════════════════════════════════
+    EMPLOYMENT_CONTRACT = "employment_contract"
+    EMPLOYER_DETAILS = "employer_details"
+    EMPLOYMENT_CONFIRMATION = "employment_confirmation"
+    
+    # ═══════════════════════════════════════════════════════════
+    # 5. INCOME PROOF
+    # ═══════════════════════════════════════════════════════════
+    P60 = "p60"
+    PENSION_STATEMENT = "pension_statement"
+    BONUS_STATEMENT = "bonus_statement"
+    
+    # ═══════════════════════════════════════════════════════════
+    # 6. BANK STATEMENTS
+    # ═══════════════════════════════════════════════════════════
+    PERSONAL_BANK_STATEMENT = "personal_bank_statement"
+    BUSINESS_BANK_STATEMENT = "business_bank_statement"
+    
+    # ═══════════════════════════════════════════════════════════
+    # 7. SELF-EMPLOYED DOCUMENTS
+    # ═══════════════════════════════════════════════════════════
+    SA302 = "sa302"
+    TAX_YEAR_OVERVIEW = "tax_year_overview"
+    BUSINESS_ACCOUNTS = "business_accounts"
+    UTR_DETAILS = "utr_details"
+    
+    # ═══════════════════════════════════════════════════════════
+    # 8. CREDIT REPORT
+    # ═══════════════════════════════════════════════════════════
+    EXPERIAN_REPORT = "experian_report"
+    EQUIFAX_REPORT = "equifax_report"
+    TRANSUNION_REPORT = "transunion_report"
+    
+    # ═══════════════════════════════════════════════════════════
+    # 9. EXISTING LIABILITIES
+    # ═══════════════════════════════════════════════════════════
+    EXISTING_LOAN_STATEMENT = "existing_loan_statement"
+    CREDIT_CARD_STATEMENT = "credit_card_statement"
+    MORTGAGE_STATEMENT = "mortgage_statement"
+    
+    # ═══════════════════════════════════════════════════════════
+    # 10. RESIDENTIAL & IMMIGRATION STATUS
+    # ═══════════════════════════════════════════════════════════
+    VISA = "visa"
+    E_VISA = "evisa"
+    SHARE_CODE = "share_code"
+    RESIDENCY_EVIDENCE = "residency_evidence"
+    
+    # ═══════════════════════════════════════════════════════════
+    # 11. PROPERTY DOCUMENTS
+    # ═══════════════════════════════════════════════════════════
+    PROPERTY_DETAILS = "property_details"
+    VALUATION_REPORT = "valuation_report"
+    TITLE_REGISTER = "title_register"
+    MORTGAGE_OFFER = "mortgage_offer"
+    
+    # ═══════════════════════════════════════════════════════════
+    # 12. VEHICLE DOCUMENTS
+    # ═══════════════════════════════════════════════════════════
+    VEHICLE_REGISTRATION = "vehicle_registration"
+    PURCHASE_INVOICE = "purchase_invoice"
+    VEHICLE_INSURANCE = "vehicle_insurance"
+    
+    # ═══════════════════════════════════════════════════════════
+    # 13. BUSINESS DOCUMENTS (KYB)
+    # ═══════════════════════════════════════════════════════════
+    CERTIFICATE_OF_INCORPORATION = "certificate_of_incorporation"
+    COMPANIES_HOUSE_DETAILS = "companies_house_details"
+    VAT_CERTIFICATE = "vat_certificate"
+    COMPANY_ACCOUNTS = "company_accounts"
+    
+    # ═══════════════════════════════════════════════════════════
+    # 14. LOAN APPLICATION DOCUMENTS
+    # ═══════════════════════════════════════════════════════════
+    LOAN_APPLICATION_FORM = "loan_application_form"
+    LOAN_PURPOSE = "loan_purpose"
+    LOAN_OFFER = "loan_offer"
+    REPAYMENT_DETAILS = "repayment_details"
 
 class CommissionStatus(str, enum.Enum):
     PENDING = "pending"

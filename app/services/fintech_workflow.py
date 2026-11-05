@@ -74,38 +74,280 @@ ID_PROOFS = [DocType.AADHAAR, DocType.VOTER_ID, DocType.PASSPORT, DocType.DRIVIN
 PROPERTY_KEYWORDS = ("home", "property", "lap", "mortgage", "plot", "construction")
 
 
+# def required_doc_groups(loan: LoanApplication) -> List[dict]:
+#     """Each group is satisfied if ANY of its accepted doc types is VERIFIED."""
+#     groups = [
+#         {"label": "PAN card", "types": [DocType.PAN]},
+#         {"label": "Identity / address proof", "types": ID_PROOFS},
+#         {"label": "Photograph", "types": [DocType.PHOTOGRAPH]},
+#     ]
+#     emp = loan.employment_type
+#     emp = getattr(emp, "value", emp)
+#     if emp == "salaried":
+#         groups += [{"label": "Salary slip", "types": [DocType.SALARY_SLIP]},
+#                    {"label": "Bank statement", "types": [DocType.BANK_STATEMENT]}]
+#     elif emp in ("self_employed", "business"):
+#         groups += [{"label": "Income tax return", "types": [DocType.ITR]},
+#                    {"label": "Bank statement", "types": [DocType.BANK_STATEMENT]}]
+#     else:
+#         groups.append({"label": "Bank statement", "types": [DocType.BANK_STATEMENT]})
+
+#     lt = (loan.loan_type or "").lower()
+#     if any(k in lt for k in PROPERTY_KEYWORDS):
+#         groups.append({"label": "Property documents", "types": [DocType.PROPERTY_DOC, DocType.SALE_DEED]})
+#     return groups
+
+
+# ═══════════════════════════════════════════════════════════
+# UK-SPECIFIC DOCUMENT CHECKLIST
+# ═══════════════════════════════════════════════════════════
+
 def required_doc_groups(loan: LoanApplication) -> List[dict]:
-    """Each group is satisfied if ANY of its accepted doc types is VERIFIED."""
-    groups = [
-        {"label": "PAN card", "types": [DocType.PAN]},
-        {"label": "Identity / address proof", "types": ID_PROOFS},
-        {"label": "Photograph", "types": [DocType.PHOTOGRAPH]},
+    """
+    UK-specific required documents, based on:
+    - Loan type (Personal, Home, Business, Buy-to-Let)
+    - Employment type (Salaried, Self-Employed, Business)
+    - Loan stage (initial, review, sanction)
+    """
+    groups = []
+    
+    # ═══════════════════════════════════════════════════════════
+    # ALWAYS REQUIRED (Identity + Address)
+    # ═══════════════════════════════════════════════════════════
+    groups += [
+        {
+            "label": "Identity Verification",
+            "category": "identity",
+            "types": [DocType.PASSPORT, DocType.UK_DRIVING_LICENSE, DocType.NATIONAL_ID],
+        },
+        {
+            "label": "Proof of Address",
+            "category": "address",
+            "types": [DocType.UTILITY_BILL, DocType.COUNCIL_TAX_BILL, 
+                      DocType.BANK_STATEMENT_ADDRESS, DocType.TENANCY_AGREEMENT],
+        },
     ]
+    
+    # ═══════════════════════════════════════════════════════════
+    # EMPLOYMENT + INCOME (based on employment type)
+    # ═══════════════════════════════════════════════════════════
     emp = loan.employment_type
     emp = getattr(emp, "value", emp)
+    
     if emp == "salaried":
-        groups += [{"label": "Salary slip", "types": [DocType.SALARY_SLIP]},
-                   {"label": "Bank statement", "types": [DocType.BANK_STATEMENT]}]
+        groups += [
+            {
+                "label": "Employment Confirmation",
+                "category": "employment",
+                "types": [DocType.EMPLOYMENT_CONTRACT, DocType.EMPLOYMENT_CONFIRMATION, 
+                          DocType.EMPLOYER_DETAILS],
+            },
+            {
+                "label": "Salary Slips (Last 3 months)",
+                "category": "income",
+                "types": [DocType.SALARY_SLIP],
+            },
+            {
+                "label": "P60 (Last 2 years)",
+                "category": "income",
+                "types": [DocType.P60],
+            },
+            {
+                "label": "Personal Bank Statements (Last 3-6 months)",
+                "category": "bank",
+                "types": [DocType.PERSONAL_BANK_STATEMENT],
+            },
+        ]
     elif emp in ("self_employed", "business"):
-        groups += [{"label": "Income tax return", "types": [DocType.ITR]},
-                   {"label": "Bank statement", "types": [DocType.BANK_STATEMENT]}]
-    else:
-        groups.append({"label": "Bank statement", "types": [DocType.BANK_STATEMENT]})
-
+        groups += [
+            {
+                "label": "SA302 / Tax Year Overview (Last 2 years)",
+                "category": "self_employed",
+                "types": [DocType.SA302, DocType.TAX_YEAR_OVERVIEW],
+            },
+            {
+                "label": "Business Accounts",
+                "category": "self_employed",
+                "types": [DocType.BUSINESS_ACCOUNTS],
+            },
+            {
+                "label": "UTR Details",
+                "category": "self_employed",
+                "types": [DocType.UTR_DETAILS],
+            },
+            {
+                "label": "Business Bank Statements (Last 6 months)",
+                "category": "bank",
+                "types": [DocType.BUSINESS_BANK_STATEMENT],
+            },
+        ]
+    
+    # ═══════════════════════════════════════════════════════════
+    # CREDIT REPORT (always for UK lending)
+    # ═══════════════════════════════════════════════════════════
+    groups.append({
+        "label": "Credit Report",
+        "category": "credit",
+        "types": [DocType.EXPERIAN_REPORT, DocType.EQUIFAX_REPORT, DocType.TRANSUNION_REPORT],
+    })
+    
+    # ═══════════════════════════════════════════════════════════
+    # EXISTING LIABILITIES (if any)
+    # ═══════════════════════════════════════════════════════════
+    if loan.existing_emis and loan.existing_emis > 0:
+        groups.append({
+            "label": "Existing Liabilities",
+            "category": "liabilities",
+            "types": [DocType.EXISTING_LOAN_STATEMENT, DocType.CREDIT_CARD_STATEMENT, 
+                      DocType.MORTGAGE_STATEMENT],
+        })
+    
+    # ═══════════════════════════════════════════════════════════
+    # RESIDENTIAL & IMMIGRATION STATUS (if non-UK national)
+    # ═══════════════════════════════════════════════════════════
+    # Check if applicant is on visa (custom_fields)
+    cf = loan.custom_fields or {}
+    if cf.get("is_non_uk_national") or cf.get("visa_required"):
+        groups.append({
+            "label": "Residential & Immigration Status",
+            "category": "immigration",
+            "types": [DocType.VISA, DocType.E_VISA, DocType.SHARE_CODE, 
+                      DocType.RESIDENCY_EVIDENCE],
+        })
+    
+    # ═══════════════════════════════════════════════════════════
+    # PROPERTY DOCUMENTS (for Home Loan, LAP, Buy-to-Let)
+    # ═══════════════════════════════════════════════════════════
     lt = (loan.loan_type or "").lower()
-    if any(k in lt for k in PROPERTY_KEYWORDS):
-        groups.append({"label": "Property documents", "types": [DocType.PROPERTY_DOC, DocType.SALE_DEED]})
+    if any(k in lt for k in ("home", "property", "lap", "mortgage", "buy-to-let", "btl")):
+        groups += [
+            {
+                "label": "Property Details",
+                "category": "property",
+                "types": [DocType.PROPERTY_DETAILS],
+            },
+            {
+                "label": "Valuation Report",
+                "category": "property",
+                "types": [DocType.VALUATION_REPORT],
+            },
+            {
+                "label": "Title Register",
+                "category": "property",
+                "types": [DocType.TITLE_REGISTER],
+            },
+            {
+                "label": "Mortgage Offer",
+                "category": "property",
+                "types": [DocType.MORTGAGE_OFFER],
+            },
+        ]
+    
+    # ═══════════════════════════════════════════════════════════
+    # VEHICLE DOCUMENTS (for Vehicle Loan, Hire Purchase)
+    # ═══════════════════════════════════════════════════════════
+    if any(k in lt for k in ("vehicle", "car", "auto", "hire")):
+        groups += [
+            {
+                "label": "Vehicle Registration",
+                "category": "vehicle",
+                "types": [DocType.VEHICLE_REGISTRATION],
+            },
+            {
+                "label": "Purchase Invoice",
+                "category": "vehicle",
+                "types": [DocType.PURCHASE_INVOICE],
+            },
+            {
+                "label": "Vehicle Insurance",
+                "category": "vehicle",
+                "types": [DocType.VEHICLE_INSURANCE],
+            },
+        ]
+    
+    # ═══════════════════════════════════════════════════════════
+    # BUSINESS DOCUMENTS (KYB - for Business Loan)
+    # ═══════════════════════════════════════════════════════════
+    if "business" in lt or emp == "business":
+        groups += [
+            {
+                "label": "Certificate of Incorporation",
+                "category": "kyb",
+                "types": [DocType.CERTIFICATE_OF_INCORPORATION],
+            },
+            {
+                "label": "Companies House Details",
+                "category": "kyb",
+                "types": [DocType.COMPANIES_HOUSE_DETAILS],
+            },
+            {
+                "label": "VAT Certificate",
+                "category": "kyb",
+                "types": [DocType.VAT_CERTIFICATE],
+            },
+            {
+                "label": "Company Accounts",
+                "category": "kyb",
+                "types": [DocType.COMPANY_ACCOUNTS],
+            },
+        ]
+    
+    # ═══════════════════════════════════════════════════════════
+    # LOAN APPLICATION DOCUMENTS (always)
+    # ═══════════════════════════════════════════════════════════
+    groups += [
+        {
+            "label": "Loan Application Form",
+            "category": "loan",
+            "types": [DocType.LOAN_APPLICATION_FORM],
+        },
+        {
+            "label": "Loan Purpose Statement",
+            "category": "loan",
+            "types": [DocType.LOAN_PURPOSE],
+        },
+    ]
+    
     return groups
 
+# def document_checklist(db: Session, loan: LoanApplication) -> List[dict]:
+#     docs = db.query(KYCDocument).filter(
+#         KYCDocument.loan_id == loan.id, KYCDocument.tenant_id == loan.tenant_id
+#     ).all()
+#     out = []
+#     for g in required_doc_groups(loan):
+#         matched = [d for d in docs if d.doc_type in g["types"]]
+#         statuses = {d.status for d in matched}
+#         if DocStatus.VERIFIED in statuses:
+#             st = "verified"
+#         elif DocStatus.PENDING in statuses:
+#             st = "pending"
+#         elif DocStatus.REJECTED in statuses:
+#             st = "rejected"
+#         else:
+#             st = "missing"
+#         out.append({
+#             "label": g["label"],
+#             "accepted_types": [t.value for t in g["types"]],
+#             "status": st,
+#             "doc_ids": [d.id for d in matched],
+#         })
+#     return out
 
 def document_checklist(db: Session, loan: LoanApplication) -> List[dict]:
+    """
+    Returns list of required documents with their status.
+    Each group has: label, category, types, status, stage_required
+    """
     docs = db.query(KYCDocument).filter(
         KYCDocument.loan_id == loan.id, KYCDocument.tenant_id == loan.tenant_id
     ).all()
+    
     out = []
     for g in required_doc_groups(loan):
         matched = [d for d in docs if d.doc_type in g["types"]]
         statuses = {d.status for d in matched}
+        
         if DocStatus.VERIFIED in statuses:
             st = "verified"
         elif DocStatus.PENDING in statuses:
@@ -114,14 +356,29 @@ def document_checklist(db: Session, loan: LoanApplication) -> List[dict]:
             st = "rejected"
         else:
             st = "missing"
+        
+        # ⭐ Stage-wise requirement
+        stage_required_at = "docs_pending"  # Default
+        if g["category"] in ("identity", "address", "employment", "income", "bank"):
+            stage_required_at = "docs_pending"
+        elif g["category"] in ("credit", "liabilities"):
+            stage_required_at = "under_review"
+        elif g["category"] in ("property", "vehicle", "kyb"):
+            stage_required_at = "submitted_to_bank"
+        elif g["category"] == "loan":
+            stage_required_at = "docs_pending"
+        
         out.append({
             "label": g["label"],
+            "category": g["category"],
             "accepted_types": [t.value for t in g["types"]],
             "status": st,
             "doc_ids": [d.id for d in matched],
+            "stage_required_at": stage_required_at,  # ⭐ NEW
+            "is_blocking": st != "verified",  # ⭐ NEW
         })
+    
     return out
-
 
 REQUIRED_FIELDS = [
     "loan_type", "loan_amount", "tenure_months", "interest_rate",
@@ -129,27 +386,76 @@ REQUIRED_FIELDS = [
 ]
 
 
-def submission_readiness(db: Session, loan: LoanApplication) -> dict:
-    blockers: List[dict] = []
+# def submission_readiness(db: Session, loan: LoanApplication) -> dict:
+#     blockers: List[dict] = []
 
+#     missing = [f for f in REQUIRED_FIELDS if getattr(loan, f) in (None, "")]
+#     if missing:
+#         blockers.append({"type": "missing_fields", "fields": missing,
+#                          "message": f"Complete applicant/loan details: {', '.join(missing)}"})
+
+#     checklist = document_checklist(db, loan)
+#     not_ok = [c["label"] for c in checklist if c["status"] != "verified"]
+#     if not_ok:
+#         blockers.append({"type": "documents", "items": not_ok,
+#                          "message": f"Documents not verified yet: {', '.join(not_ok)}"})
+
+#     has_score = loan.cibil_score or db.query(CreditCheck.id).filter(
+#         CreditCheck.loan_id == loan.id, CreditCheck.cibil_score.isnot(None)
+#     ).first()
+#     if not has_score:
+#         blockers.append({"type": "credit_check", "message": "Run a credit bureau check first"})
+
+#     return {"ready": not blockers, "blockers": blockers, "checklist": checklist}
+
+def submission_readiness(db: Session, loan: LoanApplication) -> dict:
+    """
+    Check if loan is ready to be submitted.
+    Only checks documents required for 'submitted_to_bank' stage.
+    """
+    blockers = []
+    
+    # 1. Check required fields
+    REQUIRED_FIELDS = [
+        "loan_type", "loan_amount", "tenure_months", "interest_rate",
+        "applicant_name", "applicant_phone", "employment_type", "lender_id",
+    ]
     missing = [f for f in REQUIRED_FIELDS if getattr(loan, f) in (None, "")]
     if missing:
-        blockers.append({"type": "missing_fields", "fields": missing,
-                         "message": f"Complete applicant/loan details: {', '.join(missing)}"})
-
+        blockers.append({
+            "type": "missing_fields",
+            "fields": missing,
+            "message": f"Complete applicant/loan details: {', '.join(missing)}"
+        })
+    
+    # 2. Check documents for submission stage
     checklist = document_checklist(db, loan)
-    not_ok = [c["label"] for c in checklist if c["status"] != "verified"]
+    # Only "docs_pending" and "submitted_to_bank" stage docs
+    stage_docs = [c for c in checklist if c["stage_required_at"] in ("docs_pending", "submitted_to_bank")]
+    not_ok = [c["label"] for c in stage_docs if c["status"] != "verified"]
     if not_ok:
-        blockers.append({"type": "documents", "items": not_ok,
-                         "message": f"Documents not verified yet: {', '.join(not_ok)}"})
-
+        blockers.append({
+            "type": "documents",
+            "items": not_ok,
+            "message": f"Documents not verified yet: {', '.join(not_ok)}"
+        })
+    
+    # 3. Check credit score
     has_score = loan.cibil_score or db.query(CreditCheck.id).filter(
         CreditCheck.loan_id == loan.id, CreditCheck.cibil_score.isnot(None)
     ).first()
     if not has_score:
-        blockers.append({"type": "credit_check", "message": "Run a credit bureau check first"})
-
-    return {"ready": not blockers, "blockers": blockers, "checklist": checklist}
+        blockers.append({
+            "type": "credit_check",
+            "message": "Run a credit bureau check first"
+        })
+    
+    return {
+        "ready": not blockers,
+        "blockers": blockers,
+        "checklist": checklist,
+        "required_for_submission": [c["label"] for c in stage_docs],
+    }
 
 
 # ═════════════════════════ PAYOUT / COMMISSION ═════════════════════════

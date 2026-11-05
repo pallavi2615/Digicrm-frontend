@@ -83,8 +83,10 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = (
            "*"
         )
-    FRONTEND_URL: str = "http://localhost:8080,http://localhost:5173","http://192.168.0.106:5173","http://192.168.0.108:5173", "http://192.168.0.117:5173"
+    # FRONTEND_URL: str = "http://localhost:8080,http://localhost:5173","http://192.168.0.106:5173","http://192.168.0.108:5173", "http://192.168.0.117:5173"
+    FRONTEND_URL: str ="https://app.digicrmai.com"
     WEBHOOK_BASE_URL: str = "http://localhost:8000/webhook,http://localhost:5173/webhook"
+    EMAIL_URL: str = "https://app.digicrmai.com"
 
     # SMTP
     SMTP_HOST: str = "smtp.gmail.com"

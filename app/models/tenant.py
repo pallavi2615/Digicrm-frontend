@@ -48,3 +48,4 @@ class Tenant(Base):
     
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+    base_currency = Column(String(3), default="GBP", nullable=False, server_default="GBP")
