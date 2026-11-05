@@ -763,9 +763,11 @@ def get_my_permissions(current_user: User = Depends(get_current_user), db: Sessi
 
     return {
         "role": user_role, 
+        "roles": [user_role],   
         "is_super_admin": is_super_admin,
         "permissions": permissions, 
         "industries": industries, 
         "nav": nav,
         "requires_onboarding": requires_onboarding,
+        "permissionsKeys": list(permissions.keys()),
     }
