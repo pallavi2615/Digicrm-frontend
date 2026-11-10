@@ -33,7 +33,7 @@ export const Route = defineRoute("/_authenticated/lead-sources")({
 });
 
 const KINDS = ["manual", "google_sheets", "meta", "zapier", "website", "referral", "affiliate"];
-const money = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+const money = (n: number) => `£${Math.round(n).toLocaleString("en-GB")}`;
 
 interface Channel {
   id: string; name: string; slug: string; kind: string;

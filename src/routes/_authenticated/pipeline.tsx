@@ -181,9 +181,12 @@ const AVATAR_TONES = [
 
 const PANEL = "rounded-2xl border border-slate-200/70 bg-card shadow-sm dark:border-slate-800";
 
-const inr = new Intl.NumberFormat("en-IN", {
-  style: "currency", currency: "INR", maximumFractionDigits: 0,
-});
+const inr = {
+  format: (n: number) => {
+    if (!Number.isFinite(n)) return "£0";
+    return `£${n.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`;
+  },
+};
 
 function initialsOf(...names: (string | null | undefined)[]): string {
   const src = (names.find((n) => n && n.trim()) || "?").trim();

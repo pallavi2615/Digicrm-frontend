@@ -422,12 +422,17 @@ const tooltipStyle = {
    FORMATTERS
 ========================================================= */
 
+// function formatCurrency(n: number) {
+//   return new Intl.NumberFormat("en-US", {
+//     style: "currency",
+//     currency: "USD",
+//     maximumFractionDigits: 0,
+//   }).format(n);
+// }
+
 function formatCurrency(n: number) {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 0,
-  }).format(n);
+  if (!Number.isFinite(n)) return "£0";
+  return `£${n.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`;
 }
 
 function formatStage(stage: string) {

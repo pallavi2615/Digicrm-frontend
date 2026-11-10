@@ -17,7 +17,7 @@ export const Route = defineRoute("/_authenticated/payments")({
   component: PaymentsPage,
 });
 
-const inr = (n: number) => "₹" + Number(n || 0).toLocaleString("en-IN");
+const inr = (n: number) => "£" + Number(n || 0).toLocaleString("en-GB");
 
 function PaymentsPage() {
   const queryClient = useQueryClient();

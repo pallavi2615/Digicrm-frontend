@@ -53,7 +53,7 @@ function WalletPage() {
   });
 
   const [allocateOpen, setAllocateOpen] = useState(false);
-  const fmt = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const fmt = (n: number) => `£${n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   if (isLoading) return <div className="p-12 text-center text-sm text-muted-foreground"><Loader2 className="inline h-4 w-4 animate-spin mr-2" />Loading wallet…</div>;
 

@@ -25,8 +25,10 @@ export const Route = defineRoute("/_authenticated/tenant-billing")({
   component: TenantBilling,
 });
 
-const money = (n: number) =>
-  new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n);
+const money = (n: number) => {
+  if (!Number.isFinite(n)) return "£0";
+  return `£${n.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`;
+};
 
 function Kpi({ title, value, hint, icon: Icon }: {
   title: string; value: string; hint?: string; icon: React.ComponentType<{ className?: string }>;

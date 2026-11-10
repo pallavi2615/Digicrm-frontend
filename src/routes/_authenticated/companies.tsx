@@ -172,10 +172,14 @@ function toPayload(form: typeof empty) {
 }
 
 // All money in the app is in rupees
-const inr = new Intl.NumberFormat("en-IN", {
-  style: "currency", currency: "INR", maximumFractionDigits: 0,
-});
+const inr = {
+  format: (n: number) => {
+    if (!Number.isFinite(n)) return "£0";
+    return `£${n.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`;
+  },
+};
 
+// Aur formatRevenue:
 const formatRevenue = (v: unknown) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? inr.format(n) : null;

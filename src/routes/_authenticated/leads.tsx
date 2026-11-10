@@ -431,9 +431,12 @@ const toNumber = (v: string) => {
 const tenantLabel = (t: Tenant) =>
   t.name ?? t.company_name ?? `Tenant #${t.id}`;
 
-const currencyFormatter = new Intl.NumberFormat("en-IN", {
-  style: "currency", currency: "INR", maximumFractionDigits: 0,
-});
+const currencyFormatter = {
+  format: (n: number) => {
+    if (!Number.isFinite(n)) return "£0";
+    return `£${n.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`;
+  },
+};
 
 function getUserDisplayName(
   userId: number | null | undefined,
