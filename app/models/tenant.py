@@ -19,7 +19,7 @@ class Tenant(Base):
     is_onboarded = Column(Boolean, default=False, nullable=False)
     industry = Column(String, nullable=True)
     business_type = Column(String, nullable=True)
-    currency = Column(String, default="USD")
+    # currency = Column(String, default="USD")
     timezone = Column(String, default="UTC")
     language = Column(String, default="English")
     enabled_modules = Column(JSON, default=list)
