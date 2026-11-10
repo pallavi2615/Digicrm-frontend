@@ -1,7 +1,7 @@
 import axios, { AxiosError, type AxiosRequestConfig, type Method } from "axios";
 
-// const API_URL = "https://api.digicrmai.com/".replace(/\/+$/, "");
-const API_URL = "https://tucking-reborn-dislodge.ngrok-free.dev/".replace(/\/+$/, "");
+const API_URL = "https://api.digicrmai.com/".replace(/\/+$/, "");
+// const API_URL = "https://tucking-reborn-dislodge.ngrok-free.dev/".replace(/\/+$/, "");
 let refreshPromise: Promise<string | null> | null = null;
 
 const AUTH_ENDPOINTS = [
