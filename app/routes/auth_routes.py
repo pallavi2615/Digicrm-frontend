@@ -557,7 +557,7 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
         "is_onboarded": tenant.is_onboarded,
         "enabled_modules": tenant.enabled_modules or [],
         "enabled_features": tenant.enabled_features or {},
-        "currency": tenant.currency,
+        "currency": tenant.base_currency ,
         "timezone": tenant.timezone,
         "language": tenant.language,
         "webhook_id": tenant.webhook_id,
