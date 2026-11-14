@@ -745,16 +745,22 @@ const statTones: Record<string, { card: string; icon: string }> = {
 };
 
 function StatCard({
-  label, value, icon: Icon, tone,
+  label, value, icon: Icon, tone, onClick,
 }: {
   label: string;
   value: string;
   icon: IconType;
   tone: keyof typeof statTones;
+  onClick?: () => void; // <-- Add this
 }) {
   const t = statTones[tone];
   return (
-    <div className={`flex items-center gap-3 sm:gap-4 rounded-2xl border bg-linear-to-br p-3 sm:p-4 shadow-sm ${t.card}`}>
+    <div 
+      onClick={onClick}
+      className={`flex items-center gap-3 sm:gap-4 rounded-2xl border bg-linear-to-br p-3 sm:p-4 shadow-sm transition-all ${
+        onClick ? "cursor-pointer hover:shadow-md" : ""
+      } ${t.card}`}
+    >
       <div className={`flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-full ${t.icon}`}>
         <Icon className="h-5 w-5" />
       </div>

@@ -1,6 +1,8 @@
 import axios, { AxiosError, type AxiosRequestConfig, type Method } from "axios";
-
-const API_URL = "https://api.digicrmai.com/".replace(/\/+$/, "");
+const API_URL = (
+  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"
+).replace(/\/+$/, "");
+// const API_URL = "https://api.digicrmai.com/".replace(/\/+$/, "");
 // const API_URL = "https://tucking-reborn-dislodge.ngrok-free.dev/".replace(/\/+$/, "");
 let refreshPromise: Promise<string | null> | null = null;
 

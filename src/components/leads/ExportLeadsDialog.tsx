@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/select";
 import { Calendar, Download, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { apiDownload } from "@/lib/api"; // ✅ Added import
 
 interface ExportLeadsDialogProps {
   open: boolean;
@@ -86,36 +87,10 @@ export function ExportLeadsDialog({ open, onOpenChange }: ExportLeadsDialogProps
       if (fromDate) params.set("from_date", fromDate);
       if (toDate) params.set("to_date", toDate);
 
-      const token = localStorage.getItem("access_token");
-      const url = `/api/v1/leads/export?${params.toString()}`;
-
-      const res = await fetch(url, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.detail || "Export failed");
-      }
-
-      // ⭐ Download file
-      const blob = await res.blob();
-      const contentDisposition = res.headers.get("Content-Disposition");
-      let filename = `leads_export.${format}`;
-
-      if (contentDisposition) {
-        const match = contentDisposition.match(/filename=([^;]+)/);
-        if (match) filename = match[1].trim();
-      }
-
-      const downloadUrl = window.URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = downloadUrl;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(downloadUrl);
+      // ✅ FIXED: Use apiDownload instead of fetch to ensure it hits the backend URL
+      const filename = `leads_export_${new Date().toISOString().slice(0, 10)}.${format}`;
+      
+      await apiDownload(`/api/v1/leads/export?${params.toString()}`, filename);
 
       toast.success(`Exported ${format.toUpperCase()} successfully`);
       onOpenChange(false);

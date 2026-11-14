@@ -65,8 +65,13 @@ const STATUS_OPTIONS = [
   { value: "lost", label: "Lost" },
 ];
 
-const statusLabel = (s: string) =>
-  STATUS_OPTIONS.find((o) => o.value === s)?.label ?? s.replace(/_/g, " ");
+const statusLabel = (
+  s: string,
+  customLabels: Record<string, string> = {}
+) =>
+  customLabels[s] ||
+  STATUS_OPTIONS.find((o) => o.value === s)?.label ||
+  s.replace(/_/g, " ");
 
 const PRIORITY_OPTIONS = [
   { value: "low", label: "Low" },
@@ -563,10 +568,55 @@ function LeadsPage() {
     String(r ?? "").toLowerCase().trim().replace(/[\s-]+/g, "_");
   const role = normalizeRole(permissionsRole) || normalizeRole((user as any)?.role);
   const isSuperadmin = hasRole("super_admin");
-  const canWrite = true;
+  
   const isExecutive = role === "sales_executive" || role === "executive";
   const isAdminOrManager = role === "admin" || role === "manager" || role === "sales_manager" || isSuperadmin;
+  const canWrite = true;
+  const canEditLead = true;
   const currentUserId = user?.id ? Number(user.id) : null;
+const [editingStatusKey, setEditingStatusKey] = useState<string | null>(null);
+const [statusDraft, setStatusDraft] = useState("");
+
+const { data: statusLabelsData } = useQuery({
+  queryKey: ["lead-status-labels"],
+  queryFn: () =>
+    apiFetch<{ labels: Record<string, string> }>(
+      "/api/v1/leads/status-labels"
+    ),
+  enabled: !authLoading && !isSuperadmin,
+});
+
+const statusLabels = statusLabelsData?.labels ?? {};
+
+const renameLeadStatus = useMutation({
+  mutationFn: ({
+    status,
+    label,
+  }: {
+    status: string;
+    label: string;
+  }) =>
+    apiFetch<{ labels: Record<string, string> }>(
+      "/api/v1/leads/status-labels",
+      {
+        method: "PUT",
+        body: JSON.stringify({ status, label }),
+      }
+    ),
+
+  onSuccess: (result) => {
+    qc.setQueryData(["lead-status-labels"], result);
+    setEditingStatusKey(null);
+    setStatusDraft("");
+    toast.success("Status name updated");
+  },
+
+  onError: (err) => {
+    toast.error(
+      err instanceof Error ? err.message : "Failed to rename status"
+    );
+  },
+});
 
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -1382,7 +1432,7 @@ function LeadsPage() {
                         </Select>
                       </div>
                       <div className="grid gap-2">
-                        <Label htmlFor="value">Value (₹)</Label>
+                        <Label htmlFor="value">Value</Label>
                         <Input id="value" type="text" inputMode="decimal" value={form.value} onChange={(e) => setForm((f) => ({ ...f, value: sanitizeNumericInput(e.target.value) }))} placeholder="0" />
                       </div>
                     </div>
@@ -1419,15 +1469,51 @@ function LeadsPage() {
         </div>
       </div>
 
-      {/* Stats Cards */}
+            {/* Stats Cards */}
       {stats && !isSuperadmin && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          <StatCard label="Total" value={stats.total} icon={Users} tone="blue" />
-          <StatCard label="New" value={stats.new} icon={Plus} tone="teal" />
-          <StatCard label="Contacted" value={stats.contacted} icon={MessageSquare} tone="orange" />
-          <StatCard label="Qualified" value={stats.qualified} icon={Star} tone="violet" />
-          <StatCard label="Won" value={stats.won} icon={Trophy} tone="green" />
-          <StatCard label="Lost" value={stats.lost} icon={X} tone="red" />
+          <StatCard 
+            label="Total" 
+            value={stats.total} 
+            icon={Users} 
+            tone="blue" 
+            onClick={() => { setStatusFilter("all"); setPage(0); }} 
+          />
+          <StatCard 
+            label="New" 
+            value={stats.new} 
+            icon={Plus} 
+            tone="teal" 
+            onClick={() => { setStatusFilter("new"); setPage(0); }} 
+          />
+          <StatCard 
+            label="Contacted" 
+            value={stats.contacted} 
+            icon={MessageSquare} 
+            tone="orange" 
+            onClick={() => { setStatusFilter("contacted"); setPage(0); }} 
+          />
+          <StatCard 
+            label="Qualified" 
+            value={stats.qualified} 
+            icon={Star} 
+            tone="violet" 
+            onClick={() => { setStatusFilter("qualified"); setPage(0); }} 
+          />
+          <StatCard 
+            label="Won" 
+            value={stats.won} 
+            icon={Trophy} 
+            tone="green" 
+            onClick={() => { setStatusFilter("won"); setPage(0); }} 
+          />
+          <StatCard 
+            label="Lost" 
+            value={stats.lost} 
+            icon={X} 
+            tone="red" 
+            onClick={() => { setStatusFilter("lost"); setPage(0); }} 
+          />
         </div>
       )}
 
@@ -1470,15 +1556,15 @@ function LeadsPage() {
                     </DropdownMenuSubTrigger>
                     <DropdownMenuSubContent>
                       {STATUS_OPTIONS.map((s) => (
-                        <DropdownMenuItem
-                          key={s.value}
-                          onClick={() =>
-                            bulkAction.mutate({ kind: "status", leads: selectedLeads, value: s.value })
-                          }
-                        >
-                          {s.label}
-                        </DropdownMenuItem>
-                      ))}
+  <DropdownMenuItem
+    key={s.value}
+    onClick={() =>
+      bulkAction.mutate({ kind: "status", leads: selectedLeads, value: s.value })
+    }
+  >
+    {statusLabel(s.value, statusLabels)}
+  </DropdownMenuItem>
+))}
                     </DropdownMenuSubContent>
                   </DropdownMenuSub>
 
@@ -1591,8 +1677,10 @@ function LeadsPage() {
                     <SelectContent>
                       <SelectItem value="all">All statuses</SelectItem>
                       {STATUS_OPTIONS.map((s) => (
-                        <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
-                      ))}
+  <SelectItem key={s.value} value={s.value}>
+    {statusLabel(s.value, statusLabels)}
+  </SelectItem>
+))}
                     </SelectContent>
                   </Select>
                 </FilterField>
@@ -1811,27 +1899,125 @@ function LeadsPage() {
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <button type="button" className={CELL_TRIGGER + " rounded-full p-0.5"} title="Change status">
-                                <StatusBadge status={lead.status} />
+                                <StatusBadge status={lead.status} labels={statusLabels} />
                               </button>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="start" className={PILL_MENU}>
-                              {STATUS_OPTIONS.map((s) => (
-                                <DropdownMenuItem
-                                  key={s.value}
-                                  onClick={() => {
-                                    if (lead.status !== s.value)
-                                      changeStatus.mutate({ id: lead.id, status: s.value });
-                                  }}
-                                  className={PILL_ITEM}
-                                >
-                                  <MenuPill kind="status" value={s.value} label={s.label} />
-                                  {lead.status === s.value && <Check className="h-4 w-4 text-slate-700 dark:text-slate-200" />}
-                                </DropdownMenuItem>
-                              ))}
-                            </DropdownMenuContent>
+                           <DropdownMenuContent align="start" className={PILL_MENU}>
+  {STATUS_OPTIONS.map((s) => (
+    <div
+      key={s.value}
+      className="flex items-center gap-1 rounded-lg px-1 py-1 hover:bg-slate-50 dark:hover:bg-slate-800"
+    >
+      {editingStatusKey === s.value ? (
+        <>
+          <Input
+            autoFocus
+            value={statusDraft}
+            maxLength={40}
+            onChange={(e) => setStatusDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+
+                const label = statusDraft.trim();
+
+                if (!label) {
+                  toast.error("Status name cannot be empty");
+                  return;
+                }
+
+                renameLeadStatus.mutate({
+                  status: s.value,
+                  label,
+                });
+              }
+
+              if (e.key === "Escape") {
+                setEditingStatusKey(null);
+                setStatusDraft("");
+              }
+            }}
+            className="h-8 min-w-0 flex-1"
+          />
+
+          <button
+            type="button"
+            disabled={renameLeadStatus.isPending}
+            onClick={() => {
+              const label = statusDraft.trim();
+
+              if (!label) {
+                toast.error("Status name cannot be empty");
+                return;
+              }
+
+              renameLeadStatus.mutate({
+                status: s.value,
+                label,
+              });
+            }}
+            className="rounded-md p-1 text-emerald-600 hover:bg-emerald-50 disabled:opacity-50 dark:hover:bg-emerald-500/10"
+            title="Save status name"
+          >
+            <Check className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEditingStatusKey(null);
+              setStatusDraft("");
+            }}
+            className="rounded-md p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700"
+            title="Cancel"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </>
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              if (lead.status !== s.value) {
+                changeStatus.mutate({
+                  id: lead.id,
+                  status: s.value,
+                });
+              }
+            }}
+            className={`${PILL_ITEM} min-w-0 flex-1`}
+          >
+            <MenuPill
+              kind="status"
+              value={s.value}
+              label={statusLabel(s.value, statusLabels)}
+            />
+
+            {lead.status === s.value && (
+              <Check className="h-4 w-4 text-slate-700 dark:text-slate-200" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEditingStatusKey(s.value);
+              setStatusDraft(statusLabel(s.value, statusLabels));
+            }}
+            className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-500/10 dark:hover:text-blue-400"
+            title={`Rename ${statusLabel(s.value, statusLabels)}`}
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </button>
+        </>
+      )}
+    </div>
+  ))}
+</DropdownMenuContent>
                           </DropdownMenu>
                         ) : (
-                          <StatusBadge status={lead.status} />
+                          <StatusBadge status={lead.status} labels={statusLabels} />
                         )}
                       </TableCell>
 
@@ -1930,16 +2116,15 @@ function LeadsPage() {
                             </Button>
 
                             {/* Edit — now a direct button */}
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7 rounded-lg bg-slate-50 text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                              title="Edit lead"
-                              aria-label="Edit lead"
-                              onClick={() => openEditFromRow(lead)}
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </Button>
+                           {canEditLead && (
+  <Button
+    variant="ghost"
+    size="icon"
+    onClick={() => openEditFromRow(lead)}
+  >
+    <Pencil />
+  </Button>
+)}
 
                             {canQuickAct && (
                               <>
@@ -2086,7 +2271,7 @@ function LeadsPage() {
 
               <div className="flex gap-2">
                 <Badge className={`${statusColors[viewingLead.status] || "bg-gray-100 text-gray-700"} border-0`}>
-                  {statusLabel(viewingLead.status)}
+                  {statusLabel(viewingLead.status, statusLabels)}
                 </Badge>
                 <Badge className={`${priorityColors[viewingLead.priority] || "bg-gray-100 text-gray-700"} border-0 capitalize`}>
                   {viewingLead.priority || "—"}
@@ -2200,8 +2385,10 @@ function LeadsPage() {
                       <SelectTrigger id="edit-status"><SelectValue placeholder="Status" /></SelectTrigger>
                       <SelectContent>
                         {STATUS_OPTIONS.map((s) => (
-                          <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
-                        ))}
+  <SelectItem key={s.value} value={s.value}>
+    {statusLabel(s.value, statusLabels)}
+  </SelectItem>
+))}
                       </SelectContent>
                     </Select>
                   </div>
@@ -2463,11 +2650,13 @@ function LeadsPage() {
         open={!!view360Id}
         onOpenChange={(v) => { if (!v) setView360Id(null); }}
         onEdit={async (profile) => {
-          const found = items.find((l) => l.id === profile.id);
-          if (found) {
-            await openEditFromRow(found);
-          }
-        }}
+  if (!canEditLead) return;
+
+  const found = items.find((l) => l.id === profile.id);
+  if (found) {
+    await openEditFromRow(found);
+  }
+}}
         onSchedule={(profile) => {
           const found = items.find((l) => l.id === profile.id);
           if (found) {
@@ -2508,16 +2697,22 @@ const statTones: Record<string, { card: string; icon: string }> = {
 };
 
 function StatCard({
-  label, value, icon: Icon, tone,
+  label, value, icon: Icon, tone, onClick,
 }: {
   label: string;
   value: number;
   icon: IconType;
   tone: keyof typeof statTones;
+  onClick?: () => void; // <-- Add this
 }) {
   const t = statTones[tone];
   return (
-    <div className={`flex items-center gap-3 sm:gap-4 rounded-2xl border bg-linear-to-br p-3 sm:p-4 shadow-sm ${t.card}`}>
+    <div 
+      onClick={onClick}
+      className={`flex items-center gap-3 sm:gap-4 rounded-2xl border bg-linear-to-br p-3 sm:p-4 shadow-sm transition-all ${
+        onClick ? "cursor-pointer hover:shadow-md" : ""
+      } ${t.card}`}
+    >
       <div className={`flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-full ${t.icon}`}>
         <Icon className="h-5 w-5" />
       </div>
@@ -2531,12 +2726,18 @@ function StatCard({
 
 const PILL_BASE = "inline-flex items-center rounded-full text-xs font-semibold";
 
-function StatusBadge({ status }: { status: string }) {
+function StatusBadge({
+  status,
+  labels = {},
+}: {
+  status: string;
+  labels?: Record<string, string>;
+}) {
   const Icon = statusIcons[status];
   return (
     <span className={`${PILL_BASE} ${statusColors[status] || "bg-gray-100 text-gray-700"} gap-1 px-2.5 py-0.5 capitalize`}>
       {Icon && <Icon className="h-3 w-3" />}
-      {statusLabel(status)}
+      {statusLabel(status, labels)}
     </span>
   );
 }
