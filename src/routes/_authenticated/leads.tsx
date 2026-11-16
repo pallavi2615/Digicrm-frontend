@@ -833,10 +833,13 @@ const renameLeadStatus = useMutation({
       toast.error(err instanceof Error ? err.message : "Failed to update priority"),
   });
 
+    
   const changeStatus = useMutation({
     mutationFn: ({ id, status }: { id: number; status: string }) =>
-      apiFetch(`/api/v1/leads/${id}`, {
-        method: "PUT", body: JSON.stringify({ status }),
+      // ⭐ PUT ki jagah PATCH endpoint use karein
+      apiFetch(`/api/v1/leads/${id}/status`, {
+        method: "PATCH", 
+        body: JSON.stringify({ status }),
       }),
     onSuccess: () => {
       toast.success("Status updated");
