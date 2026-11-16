@@ -1263,7 +1263,28 @@ def final_launch(db: Session = Depends(get_db), current_user: User = Depends(get
         redirect_url="/dashboard",
     )
 
+# ⭐ NEW: Frontend ko base currency + symbol bhejne ke liye
+@router.get("/tenant-currency")
+def get_tenant_currency(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Frontend isko call karke poore CRM mein correct currency symbol dikha sakta hai.
+    """
+    # SuperAdmin ke liye default
+    if current_user.role == "super_admin" or not current_user.tenant_id:
+        return {"base_currency": "GBP", "currency_symbol": "£"}
 
+    tenant = db.query(Tenant).filter(Tenant.id == current_user.tenant_id).first()
+    if not tenant:
+        return {"base_currency": "GBP", "currency_symbol": "£"}
+
+    base_currency = tenant.base_currency or "GBP"
+    return {
+        "base_currency": base_currency,
+        "currency_symbol": get_currency_symbol(base_currency),
+    }
 # @router.get("/my-modules")
 # def get_my_modules(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
 #     tenant = db.query(Tenant).filter(Tenant.id == current_user.tenant_id).first()
