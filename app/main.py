@@ -79,6 +79,7 @@ from app.worker.schedule_reminder import (
     stop_schedule_reminder_worker,
 )
 from app.routes import tenant_document_routes 
+from app.routes import status_label_routes
 from apscheduler.schedulers.background import BackgroundScheduler
 from app.tasks.sla_tasks import check_sla_breaches_background
 from app.routes import tenant_module_routes
@@ -115,7 +116,12 @@ app.add_middleware(
 
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
-Base.metadata.create_all(bind=engine)
+# Only create tables that are NOT marked with skip_create
+tables_to_create = [
+    t for t in Base.metadata.sorted_tables
+    if not t.info.get("skip_create", False)
+]
+Base.metadata.create_all(bind=engine, tables=tables_to_create)
 
 # Routes
 app.include_router(auth_routes.router, prefix=settings.API_V1_PREFIX)
@@ -177,6 +183,7 @@ app.include_router(fintech_kyc_routes.router, prefix=f"{settings.API_V1_PREFIX}/
 app.include_router(fintech_lender_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
 app.include_router(fintech_loan_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
 app.include_router(fintech_credit_checks_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
+app.include_router(status_label_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
 
 # Public webhook (no /api/v1 prefix)
 app.include_router(webhook_routes.router)                    
