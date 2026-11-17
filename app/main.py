@@ -191,7 +191,7 @@ app.include_router(webhook_routes.router)
 
 @app.get("/", tags=["Health"])
 def root():
-    return {"status": "ok", "app": settings.APP_NAME, "env": settings.APP_ENV}
+    return {"status": "ok sandeep", "app": settings.APP_NAME, "env": settings.APP_ENV}
 
 
 @app.get("/health", tags=["Health"])

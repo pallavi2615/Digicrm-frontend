@@ -1130,6 +1130,7 @@ try:
 except ImportError:
     Proposal = None
 
+# Agar FollowupTask aapke project mein hai, toh usko safely import karein
 try:
     from app.models.Followup import FollowupTask
 except ImportError:
@@ -1139,7 +1140,10 @@ try:
     from app.models.task import Task
 except ImportError:
     Task = None
-
+try:
+    from app.models.ticket import Ticket  
+except ImportError:
+    Ticket = None
 
 logger = logging.getLogger(__name__)
 
@@ -2464,14 +2468,42 @@ def delete_lead(
     lead = db.query(Lead).filter(Lead.id == lead_id).first()
     if not lead:
         raise HTTPException(404, "Lead not found")
+    
+    # Permission check
     ensure_can_view_lead(user, lead, db)
 
-    AuditService(db).log_deleted_obj(
-        entity_obj=lead, tenant_id=lead.tenant_id, user=user, request=request,
-    )
+    try:
+        # ⭐ 1. Delete Lead Schedules (Meetings/Calls)
+        db.query(LeadSchedule).filter(LeadSchedule.lead_id == lead_id).delete(synchronize_session=False)
 
-    db.delete(lead)
-    db.commit()
+        # ⭐ 2. Delete Followup Tasks (Agar exist karte hain)
+        if FollowupTask is not None:
+            db.query(FollowupTask).filter(FollowupTask.lead_id == lead_id).delete(synchronize_session=False)
+
+        # ⭐ 3. Delete Tickets (Agar linked hain)
+        if Ticket is not None:
+            # Agar Ticket model mein lead_id column hai
+            if hasattr(Ticket, 'lead_id'):
+                db.query(Ticket).filter(Ticket.lead_id == lead_id).delete(synchronize_session=False)
+
+        # ⭐ 4. Delete Loan Applications (Agar linked hain)
+        if LoanApplication is not None:
+            db.query(LoanApplication).filter(LoanApplication.lead_id == lead_id).delete(synchronize_session=False)
+
+        # ⭐ 5. Audit Log save karein
+        AuditService(db).log_deleted_obj(
+            entity_obj=lead, tenant_id=lead.tenant_id, user=user, request=request,
+        )
+
+        # ⭐ 6. Finally, Delete the Lead
+        db.delete(lead)
+        db.commit()
+
+    except Exception as e:
+        # Agar koi bhi step fail ho, toh saara data safe rahe (rollback)
+        db.rollback()
+        raise HTTPException(500, f"Failed to delete lead: {str(e)}")
+
     return None
 
 
