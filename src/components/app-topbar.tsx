@@ -99,8 +99,12 @@ export function AppTopbar() {
       </button>
       <GlobalSearch open={searchOpen} onOpenChange={setSearchOpen} />
       <div className="ml-auto flex items-center gap-2">
-        {isSuperAdmin && <CrmSwitcher />}
-        <TenantSwitcher />
+        {isSuperAdmin && (
+          <>
+            <CrmSwitcher />
+            <TenantSwitcher />
+          </>
+        )}
         <Button variant="ghost" size="icon" onClick={toggleTheme}>
           {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
         </Button>

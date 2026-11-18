@@ -1631,6 +1631,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defineRoute } from "@/lib/router-compat";
 import { useCurrency } from "@/hooks/use-currency";
 import { useAuth } from "@/hooks/use-auth";
+import { API_URL } from "@/lib/api"; 
 import { usePermissions } from "@/contexts/PermissionsContext"; // ⭐ Dynamic Permissions
 import {
   Search, Plus, X, FileStack, Clock, CheckCircle2, Banknote, Upload, Download, Trash2,
@@ -2254,7 +2255,7 @@ function DocumentsTab({ d, onChange, canDeleteKyc }: { d: Loan360; onChange: () 
           </div>
           {doc.rejection_reason && <p className="text-xs text-red-600 mt-1">Reason: {doc.rejection_reason}</p>}
           <div className="flex gap-1.5 mt-2">
-            <button className={btnGhost + " !h-7 !px-2 text-xs"} onClick={() => window.open(`/api/v1/fintech/kyc/${doc.id}/download?inline=true`, '_blank')}>
+            <button className={btnGhost + " !h-7 !px-2 text-xs"} onClick={() => window.open(`${API_URL}/api/v1/fintech/kyc/${doc.id}/download?inline=true`, '_blank')}>
               <Eye className="h-3.5 w-3.5" />Peek
             </button>
             <button className={btnGhost + " !h-7 !px-2 text-xs"} onClick={() => downloadKyc(doc.id, doc.file_name ?? "document").catch((e) => setErr(e.message))}>

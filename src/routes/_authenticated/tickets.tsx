@@ -1517,7 +1517,7 @@ function EditTicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () => 
     if (/^https?:\/\//i.test(url)) return url;
     
     // Fallback to localhost:8000 if VITE_API_BASE_URL is not defined
-    const base = (import.meta as any).env?.VITE_API_BASE_URL ||"http://192.168.0.105:8000" || "http://localhost:8000";
+    const base = (import.meta as any).env?.VITE_API_BASE_URL ||"https://api.digicrmai.com/" || "http://localhost:8000";
     
     return `${String(base).replace(/\/$/, "")}/${url.replace(/^\//, "")}`;
   };

@@ -567,8 +567,11 @@ function LeadsPage() {
   const role = normalizeRole(permissionsRole) || normalizeRole((user as any)?.role);
   const isSuperadmin = hasRole("super_admin");
   
-  const isExecutive = role === "sales_executive" || role === "executive";
+  // const isExecutive = role === "sales_executive" || role === "executive";
+  // const isAdminOrManager = role === "admin" || role === "manager" || role === "sales_manager" || isSuperadmin;
   const isAdminOrManager = role === "admin" || role === "manager" || role === "sales_manager" || isSuperadmin;
+  const isExecutive = !isAdminOrManager && role !== "";
+
   const canWrite = true;
   const canEditLead = true;
   const currentUserId = user?.id ? Number(user.id) : null;
@@ -737,6 +740,7 @@ const renameLeadStatus = useMutation({
   // /users/assignees may not include phone numbers — try the full users list and merge by id.
   const { data: usersFull = [] } = useQuery({
     queryKey: ["users-full-directory"],
+    enabled: !authLoading && isAdminOrManager,
     queryFn: async () => {
       try {
         const res = await apiFetch<any>("/api/v1/users");
@@ -763,13 +767,30 @@ const renameLeadStatus = useMutation({
   const canAssign = !isSuperadmin && (isAdminRole || isManagerRole);
   const canQuickAct = !isSuperadmin;
 
+  // const assignableUsers = useMemo(() => {
+  //   const allowed = isAdminRole
+  //     ? [...MANAGER_ROLES, ...EXECUTIVE_ROLES]
+  //     : isManagerRole
+  //       ? EXECUTIVE_ROLES
+  //       : [];
+  //   return (users as any[]).filter((u) => allowed.includes(String(u.role)));
+  // }, [users, isAdminRole, isManagerRole]);
+  const BUILTIN_ROLE_NAMES = [
+    "super_admin", "admin", "manager", "sales_manager", "executive", "sales_executive",
+  ];
+
   const assignableUsers = useMemo(() => {
+      const isCustom = (r: unknown) => !BUILTIN_ROLE_NAMES.includes(normalizeRole(r));
     const allowed = isAdminRole
       ? [...MANAGER_ROLES, ...EXECUTIVE_ROLES]
       : isManagerRole
         ? EXECUTIVE_ROLES
         : [];
-    return (users as any[]).filter((u) => allowed.includes(String(u.role)));
+    return (users as any[]).filter(
+      (u) =>
+        (isAdminRole || isManagerRole) &&
+        (allowed.includes(String(u.role)) || isCustom(u.role))
+    );
   }, [users, isAdminRole, isManagerRole]);
 
   const assigneeOptions = useMemo(() => {

@@ -673,8 +673,10 @@ const BAR_COLORS = [
   "from-rose-500 to-rose-400",
 ];
 
+// const TAB_LIST =
+//   "grid grid-cols-3 w-full sm:w-auto sm:inline-grid h-auto p-1.5 rounded-2xl bg-muted/60 border border-border/50";
 const TAB_LIST =
-  "grid grid-cols-3 w-full sm:w-auto sm:inline-grid h-auto p-1.5 rounded-2xl bg-muted/60 border border-border/50";
+  "inline-flex h-auto p-1.5 rounded-2xl bg-muted/60 border border-border/50";
 const TAB =
   "rounded-xl px-5 py-2.5 gap-2 text-sm font-medium " +
   "data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-500 " +
@@ -801,8 +803,8 @@ function LeadSourcesPage() {
       <Tabs defaultValue="channels">
         <TabsList className={TAB_LIST}>
           <TabsTrigger value="channels" className={TAB}><Radio className="h-4 w-4" /> Channels</TabsTrigger>
-          <TabsTrigger value="campaigns" className={TAB}><Megaphone className="h-4 w-4" /> Campaigns</TabsTrigger>
-          <TabsTrigger value="stages" className={TAB}><Filter className="h-4 w-4" /> Stage funnel</TabsTrigger>
+          {/* <TabsTrigger value="campaigns" className={TAB}><Megaphone className="h-4 w-4" /> Campaigns</TabsTrigger>
+          <TabsTrigger value="stages" className={TAB}><Filter className="h-4 w-4" /> Stage funnel</TabsTrigger> */}
         </TabsList>
 
         {/* ---------- Channels ---------- */}

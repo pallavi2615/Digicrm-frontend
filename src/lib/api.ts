@@ -1,7 +1,7 @@
 import axios, { AxiosError, type AxiosRequestConfig, type Method } from "axios";
 
-// const API_URL = "https://api.digicrmai.com/".replace(/\/+$/, "");
 const API_URL = "https://api.digicrmai.com/".replace(/\/+$/, "");
+// const API_URL = "http://192.168.0.105:8000/".replace(/\/+$/, "");
 let refreshPromise: Promise<string | null> | null = null;
 
 const AUTH_ENDPOINTS = [
@@ -138,6 +138,58 @@ export async function apiDownload(endpoint: string, filename: string, isRetry = 
       logoutAndRedirect();
       throw new Error("Session expired. Please log in again.");
     }
+
+    throw toApiError(err);
+    }
+  }
+  /** Downloads a file from a POST endpoint using a JSON payload. */
+  export async function apiDownloadPost(
+    endpoint: string,
+    payload: unknown,
+    filename: string,
+    isRetry = false
+  ): Promise<void> {
+    const token = localStorage.getItem("access_token");
+    try {
+      const response = await http.post<Blob>(endpoint, payload, {
+        responseType: "blob",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      // Prefer the filename returned by the backend.
+      const disposition = response.headers["content-disposition"];
+      const match = disposition?.match(
+        /filename\*?=(?:UTF-8''|")?([^";\n]+)/i
+      );
+      const downloadedFilename = match?.[1]
+        ? decodeURIComponent(match[1].replace(/"/g, "").trim())
+        : filename;
+      const url = window.URL.createObjectURL(response.data);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = downloadedFilename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      const error = err as AxiosError;
+      if (error.response?.status === 401 && !isRetry) {
+        if (!refreshPromise) {
+          refreshPromise = refreshAccessToken().finally(() => {
+            refreshPromise = null;
+          });
+        }
+        const newToken = await refreshPromise;
+        if (newToken) {
+          return apiDownloadPost(endpoint, payload, filename, true);
+        }
+        logoutAndRedirect();
+        throw new Error("Session expired. Please log in again.");
+      }
+
     throw toApiError(err);
   }
 }
