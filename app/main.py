@@ -39,6 +39,7 @@ from app.worker.automation_worker import (
 )
 from app.routes import audit_routes
 from app.routes import report_routes
+from app.routes import report_run_routes
 from app.routes import notification_routes
 from app.routes import landing_routes
 from app.routes import user_routes
@@ -83,6 +84,7 @@ from app.routes import status_label_routes
 from apscheduler.schedulers.background import BackgroundScheduler
 from app.tasks.sla_tasks import check_sla_breaches_background
 from app.routes import tenant_module_routes
+from app.routes import role_routes
 from app.routes import launch_routes
 from app.routes import (
     fintech_commission_routes,
@@ -146,6 +148,7 @@ app.include_router(ticket_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(automation_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(audit_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(report_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(report_run_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(notification_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(landing_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(user_routes.router, prefix=settings.API_V1_PREFIX)
@@ -178,6 +181,7 @@ app.include_router(lead_schedule_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(tenant_document_routes.router, prefix="/api/v1")
 app.include_router(tenant_module_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(launch_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(role_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(fintech_commission_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
 app.include_router(fintech_kyc_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
 app.include_router(fintech_lender_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
