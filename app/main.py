@@ -60,6 +60,7 @@ from app.routes import workspace_template_routes
 from app.models.workspace_template import WorkspaceTemplateLibrary
 from app.routes import payout_routes
 from app.routes import brand_routes
+from app.routes import verification_settings_routes
 from app.routes import education_routes
 from app.routes import realestate_routes
 from app.routes import re_buyer_routes
@@ -188,6 +189,7 @@ app.include_router(fintech_lender_routes.router, prefix=f"{settings.API_V1_PREFI
 app.include_router(fintech_loan_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
 app.include_router(fintech_credit_checks_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
 app.include_router(status_label_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
+app.include_router(verification_settings_routes.router, prefix=settings.API_V1_PREFIX)
 
 # Public webhook (no /api/v1 prefix)
 app.include_router(webhook_routes.router)                    
