@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
+import { ImportLeadsFormatDialog } from "@/components/leads/ImportLeadsFormatDialog";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -657,6 +658,7 @@ const renameLeadStatus = useMutation({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importResultOpen, setImportResultOpen] = useState(false);
+  const [importGuideOpen, setImportGuideOpen] = useState(false);
   const [importResult, setImportResult] = useState<ImportLeadsResult | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [selectMenuOpen, setSelectMenuOpen] = useState(false);
@@ -970,11 +972,12 @@ const renameLeadStatus = useMutation({
         method: "POST",
         body: JSON.stringify({
           ...payload,
+          company: payload.company.trim(),
+          company_name: payload.company.trim(),
           state: undefined,
           estimated_value: numericValue,
           assigned_to: payload.assigned_to ? Number(payload.assigned_to) : null,
           custom_fields: {
-            company: payload.company.trim(),
             designation: payload.designation.trim(),
             industry: payload.industry.trim(),
             city: payload.city.trim(),
@@ -1037,10 +1040,11 @@ const renameLeadStatus = useMutation({
         method: "PUT",
         body: JSON.stringify({
           ...payload,
+          company: payload.company.trim(),
+          company_name: payload.company.trim(),
           estimated_value: numericValue,
           custom_fields: {
             ...(customFields ?? {}),
-            company: payload.company.trim(),
             designation: payload.designation.trim(),
             industry: payload.industry.trim(),
             city: payload.city.trim(),
@@ -1358,7 +1362,7 @@ const renameLeadStatus = useMutation({
                 className="hidden"
                 onChange={handleFileSelected}
               />
-              <Button variant="outline" className="h-9 rounded-lg border-0 bg-violet-600 text-white shadow-sm hover:bg-violet-700 hover:text-white dark:border dark:border-violet-400/50 dark:bg-violet-600/30 dark:hover:bg-violet-600/50" onClick={handleImportClick} disabled={importLeads.isPending}>
+              <Button variant="outline" className="h-9 rounded-lg border-0 bg-violet-600 text-white shadow-sm hover:bg-violet-700 hover:text-white dark:border dark:border-violet-400/50 dark:bg-violet-600/30 dark:hover:bg-violet-600/50" onClick={() => setImportGuideOpen(true)} disabled={importLeads.isPending}>
                 {importLeads.isPending ? (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 ) : (
@@ -2703,6 +2707,12 @@ const renameLeadStatus = useMutation({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ImportLeadsFormatDialog
+        open={importGuideOpen}
+        onOpenChange={setImportGuideOpen}
+        onChooseFile={() => { setImportGuideOpen(false); handleImportClick(); }}
+      />
 
       {/* ⭐ 360° Lead View — right-side panel (see components/leads/Lead360Dialog.tsx) */}
       <Lead360Dialog

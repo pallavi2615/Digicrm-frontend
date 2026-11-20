@@ -12,15 +12,14 @@ import {
 } from "@/components/ui/dialog";
 import {
   ChevronLeft, ChevronRight, Video, CheckSquare, Plus, Loader2, CalendarDays,
-  Trash2, X, Clock, CalendarCheck,
+  Trash2, X, Clock, CalendarCheck, CalendarClock,
 } from "lucide-react";
 import { toast } from "sonner";
 import { usePermissions } from "@/hooks/use-permissions";
 import { notifyPermissionDenied } from "@/components/permission-denied";
 import { DETAIL_DIALOG, BTN_PILL, BTN_PRIMARY, DETAIL_INPUT } from "@/components/detail-ui";
 
-// Tasks & Meetings calendar.
-// (Lead schedules live on their own page: schedule-calendar.tsx)
+// Tasks, Meetings & Lead Schedules calendar.
 export const Route = defineRoute("/_authenticated/calendar")({
   head: () => ({ meta: [{ title: "Tasks & Meetings Calendar — DigiCRM AI" }] }),
   component: TaskMeetingCalendarPage,
@@ -65,13 +64,21 @@ interface Task {
   created_at: string;
 }
 
+interface LeadSchedule {
+  id: number;
+  title: string;
+  scheduled_at: string;
+  activity_type?: string;
+  status?: string;
+}
+
 // Unified shape the calendar grid renders, regardless of source endpoint.
 interface Ev {
   id: number;
   title: string;
   date: string;
-  type: "meeting" | "task";
-  origin: "calendar" | "meeting" | "task";
+  type: "meeting" | "task" | "schedule";
+  origin: "calendar" | "meeting" | "task" | "schedule";
 }
 
 type IconType = React.ComponentType<{ className?: string }>;
@@ -88,6 +95,12 @@ const TYPE_META: Record<Ev["type"], { label: string; icon: IconType; chip: strin
     chip: "bg-amber-100 text-amber-800 ring-1 ring-amber-200 dark:bg-amber-500/20 dark:text-amber-300 dark:ring-amber-500/30",
     soft: "bg-amber-100 text-amber-600 dark:bg-amber-500/25 dark:text-amber-300",
     solid: "bg-amber-500 text-white",
+  },
+  schedule: {
+    label: "Schedule", icon: CalendarClock,
+    chip: "bg-violet-100 text-violet-700 ring-1 ring-violet-200 dark:bg-violet-500/20 dark:text-violet-300 dark:ring-violet-500/30",
+    soft: "bg-violet-100 text-violet-600 dark:bg-violet-500/25 dark:text-violet-300",
+    solid: "bg-violet-500 text-white",
   },
 };
 
@@ -136,6 +149,28 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const sameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
+/* ---------- helpers ---------- */
+
+// Accepts a plain array or a paginated/wrapped response.
+const listOf = <T,>(res: any): T[] =>
+  Array.isArray(res) ? res : res?.items ?? res?.data ?? [];
+
+// Date-only strings ("2026-11-18") would otherwise parse as UTC and can shift a day.
+const parseDate = (s: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00`) : new Date(s);
+
+// /api/v1/tasks is paginated — walk all pages.
+async function fetchAllTasks(): Promise<Task[]> {
+  const all: Task[] = [];
+  for (let p = 1; p <= 50; p++) {
+    const res = await apiFetch<any>(`/api/v1/tasks?scope=my&page=${p}&size=100`);
+    if (Array.isArray(res)) return res;
+    all.push(...(res?.items ?? []));
+    if (!res?.meta?.has_next) break;
+  }
+  return all;
+}
+
 function TaskMeetingCalendarPage() {
   const [cursor, setCursor] = useState(() => { const d = new Date(); d.setDate(1); return d; });
   const qc = useQueryClient();
@@ -155,32 +190,46 @@ function TaskMeetingCalendarPage() {
     setTitle(""); setDetails(""); setTime("10:00");
   };
 
-  // -------- Fetch calendar events + meetings + tasks, merge into one list --------
+  // -------- Fetch calendar events + meetings + tasks + lead schedules, merge into one list --------
   const { data: events, isLoading } = useQuery({
-    queryKey: ["calendar", "meetings", "tasks"],
+    queryKey: ["calendar", "meetings", "tasks", "schedules"],
     refetchOnWindowFocus: true,
     queryFn: async (): Promise<Ev[]> => {
-      const [calendarEvents, meetings, tasks] = await Promise.all([
-        apiFetch<CalendarEvent[]>("/api/v1/calendar"),
-        apiFetch<Meeting[]>("/api/v1/meetings"),
-        apiFetch<Task[]>("/api/v1/tasks"),
+      // allSettled: one failing endpoint must not blank the whole calendar
+      const [cal, mtg, tsk, sch] = await Promise.allSettled([
+        apiFetch<any>("/api/v1/calendar"),
+        apiFetch<any>("/api/v1/meetings"),
+        fetchAllTasks(),
+        apiFetch<any>("/api/v1/lead-schedules"),
       ]);
 
-      const fromCalendar: Ev[] = calendarEvents.map((e) => ({
+      const ok = <T,>(r: PromiseSettledResult<any>, name: string): T[] => {
+        if (r.status === "fulfilled") return listOf<T>(r.value);
+        console.error(`[calendar] ${name} failed:`, r.reason);
+        return [];
+      };
+
+      const fromCalendar: Ev[] = ok<CalendarEvent>(cal, "calendar").map((e) => ({
         id: e.id, title: e.title, date: e.start_time, type: "meeting", origin: "calendar",
       }));
 
-      const fromMeetings: Ev[] = meetings.map((m) => ({
+      const fromMeetings: Ev[] = ok<Meeting>(mtg, "meetings").map((m) => ({
         id: m.id, title: m.title, date: m.scheduled_at, type: "meeting", origin: "meeting",
       }));
 
-      const fromTasks: Ev[] = tasks
+      const fromTasks: Ev[] = ok<Task>(tsk, "tasks")
         .filter((t) => !!t.due_date)
         .map((t) => ({
           id: t.id, title: t.title, date: t.due_date as string, type: "task", origin: "task",
         }));
 
-      return [...fromCalendar, ...fromMeetings, ...fromTasks];
+      const fromSchedules: Ev[] = ok<LeadSchedule>(sch, "lead-schedules")
+        .filter((s) => s.status !== "cancelled" && !!s.scheduled_at)
+        .map((s) => ({
+          id: s.id, title: s.title, date: s.scheduled_at, type: "schedule", origin: "schedule",
+        }));
+
+      return [...fromCalendar, ...fromMeetings, ...fromTasks, ...fromSchedules];
     },
   });
 
@@ -219,7 +268,8 @@ function TaskMeetingCalendarPage() {
           description: details || null,
           status: "pending",
           priority: "medium",
-          due_date: start.toISOString(),
+          // backend `due_date` is a date (no time) — send local YYYY-MM-DD, not an ISO datetime
+          due_date: `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}-${String(start.getDate()).padStart(2, "0")}`,
         }),
       });
     },
@@ -236,6 +286,7 @@ function TaskMeetingCalendarPage() {
     mutationFn: (ev: Ev) => {
       if (ev.origin === "calendar") return apiFetch<void>(`/api/v1/calendar/${ev.id}`, { method: "DELETE" });
       if (ev.origin === "meeting") return apiFetch<void>(`/api/v1/meetings/${ev.id}`, { method: "DELETE" });
+      if (ev.origin === "schedule") return apiFetch<void>(`/api/v1/lead-schedules/${ev.id}`, { method: "DELETE" });
       return apiFetch<void>(`/api/v1/tasks/${ev.id}`, { method: "DELETE" });
     },
     onSuccess: () => {
@@ -257,20 +308,21 @@ function TaskMeetingCalendarPage() {
   const evsFor = (day: number) =>
     (events ?? [])
       .filter((e) => {
-        const d = new Date(e.date);
+        const d = parseDate(e.date);
         return d.getFullYear() === cursor.getFullYear() && d.getMonth() === cursor.getMonth() && d.getDate() === day;
       })
-      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+      .sort((a, b) => parseDate(a.date).getTime() - parseDate(b.date).getTime());
 
   const stats = useMemo(() => {
     const inMonth = (events ?? []).filter((e) => {
-      const d = new Date(e.date);
+      const d = parseDate(e.date);
       return d.getFullYear() === cursor.getFullYear() && d.getMonth() === cursor.getMonth();
     });
     return {
       meetings: inMonth.filter((e) => e.type === "meeting").length,
       tasks: inMonth.filter((e) => e.type === "task").length,
-      today: (events ?? []).filter((e) => sameDay(new Date(e.date), new Date())).length,
+      schedules: inMonth.filter((e) => e.type === "schedule").length,
+      today: (events ?? []).filter((e) => sameDay(parseDate(e.date), new Date())).length,
       total: inMonth.length,
     };
   }, [events, cursor]);
@@ -291,10 +343,10 @@ function TaskMeetingCalendarPage() {
             <div className="flex items-center gap-2">
               <h1 className="text-3xl font-bold text-slate-900 dark:text-white">Calendar</h1>
               <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                Tasks &amp; Meetings
+                Tasks, Meetings &amp; Schedules
               </span>
             </div>
-            <p className="text-muted-foreground text-sm mt-0.5">Meetings and task deadlines at a glance.</p>
+            <p className="text-muted-foreground text-sm mt-0.5">Meetings, task deadlines and lead schedules at a glance.</p>
           </div>
         </div>
 
@@ -328,9 +380,10 @@ function TaskMeetingCalendarPage() {
       </div>
 
       {/* ================= STATS ================= */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <StatCard label="Meetings" value={stats.meetings} icon={Video} tone="blue" />
         <StatCard label="Tasks due" value={stats.tasks} icon={CheckSquare} tone="amber" />
+        <StatCard label="Schedules" value={stats.schedules} icon={CalendarClock} tone="violet" />
         <StatCard label="Today" value={stats.today} icon={Clock} tone="green" />
         <StatCard label="This month" value={stats.total} icon={CalendarCheck} tone="violet" />
       </div>
@@ -455,18 +508,21 @@ function TaskMeetingCalendarPage() {
                       <div className="text-xs text-muted-foreground">{meta.label}</div>
                     </div>
                     <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
-                      {new Date(e.date).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      {parseDate(e.date).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                     </span>
-                    <Button
-                      variant="ghost" size="icon"
-                      className="h-8 w-8 rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500/20 hover:text-red-500"
-                      title="Remove"
-                      aria-label="Remove"
-                      onClick={() => removeEntry.mutate(e)}
-                      disabled={removeEntry.isPending}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                    {/* Lead schedules are managed from the lead page */}
+                    {e.origin !== "schedule" && (
+                      <Button
+                        variant="ghost" size="icon"
+                        className="h-8 w-8 rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500/20 hover:text-red-500"
+                        title="Remove"
+                        aria-label="Remove"
+                        onClick={() => removeEntry.mutate(e)}
+                        disabled={removeEntry.isPending}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    )}
                   </div>
                 );
               })}
