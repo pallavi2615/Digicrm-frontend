@@ -923,6 +923,24 @@ class LoanApplication(Base):
     stage_history = relationship("LoanStageHistory", cascade="all, delete-orphan", order_by="LoanStageHistory.id")
 
 
+    # ⭐ NEW FIELDS (B2C Integration ke liye)
+    source_app = Column(String(50), default="crm") 
+    # Isme "crm" ya "b2c_app" save hoga taaki pata chale loan kahan se aaya
+
+    b2c_customer_id = Column(String(100), nullable=True, index=True) 
+    # B2C app me customer ki ID (jaise "CUST_101")
+
+    b2c_application_id = Column(String(100), nullable=True, unique=True, index=True) 
+    # B2C app me application ki ID (jaise "B2C_APP_501"). 
+    # unique=True lagaya hai taaki ek hi B2C application do baar CRM me na aaye.
+
+    bank_status_code = Column(String(50), nullable=True)
+    # Bank ka last status code (Optional, future use ke liye)
+
+    last_bank_sync_at = Column(DateTime, nullable=True)
+    # Jab last baar bank se status update aaya tha
+
+
 # ───────────────────────── 2b. STAGE HISTORY ─────────────────────────
 class LoanStageHistory(Base):
     __tablename__ = "loan_stage_history"
