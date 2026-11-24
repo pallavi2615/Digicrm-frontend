@@ -1070,6 +1070,7 @@ class LoanSubmit(BaseModel):
     bank_reference_number: Optional[str] = Field(None, max_length=100)
     bank_contact_person: Optional[str] = Field(None, max_length=100)
     remarks: Optional[str] = None
+    manual_doc_override: bool = False
 
 class LoanTransition(BaseModel):
     remarks: Optional[str] = None

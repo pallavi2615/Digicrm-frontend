@@ -72,14 +72,28 @@ def _apply_update(db: Session, user: User, loan: LoanApplication, payload: LoanU
 def _do_submit(db, loan, user, p: LoanSubmit):
     assert_transition(loan.stage, LoanStage.SUBMITTED_TO_BANK)
     r = submission_readiness(db, loan)
-    if not r["ready"]:
-        raise HTTPException(409, {"message": "Loan is not ready to be submitted", "blockers": r["blockers"]})
+    blockers = r["blockers"]
+
+    skipped_docs = False
+    if getattr(p, "manual_doc_override", False):
+        kept = [b for b in blockers if b.get("type") != "documents"]
+        skipped_docs = len(kept) != len(blockers)
+        blockers = kept
+
+    if blockers:
+        raise HTTPException(409, {"message": "Loan is not ready to be submitted", "blockers": blockers})
+
     if p.bank_reference_number:
         loan.bank_reference_number = p.bank_reference_number
     if p.bank_contact_person:
         loan.bank_contact_person = p.bank_contact_person
     loan.submitted_at = loan.submitted_at or utc_now()
-    _move(db, loan, LoanStage.SUBMITTED_TO_BANK, user, p.remarks)
+
+    remarks = p.remarks
+    if skipped_docs:  # leave an audit trail in the timeline
+        note = "Documents marked verified manually (server verification skipped)"
+        remarks = f"{remarks} | {note}" if remarks else note
+    _move(db, loan, LoanStage.SUBMITTED_TO_BANK, user, remarks)
 
 
 def _do_review(db, loan, user, remarks=None, bank_ref=None):

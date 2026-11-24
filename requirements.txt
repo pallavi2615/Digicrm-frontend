@@ -58,4 +58,4 @@ urllib3==2.8.0
 uvicorn==0.32.1
 watchfiles==1.2.0
 websockets==16.1.1
-
+PyJWT==2.15.1
