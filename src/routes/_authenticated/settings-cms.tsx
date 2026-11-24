@@ -1,3 +1,4 @@
+
 import { RoleGuard, SUPER_ONLY } from "@/components/role-guard";
 import { defineRoute } from "@/lib/router-compat";
 import { useState } from "react";
@@ -14,7 +15,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { toast } from "sonner";
 import { Loader2, Plus, Trash2, ShieldAlert, Pencil, ExternalLink } from "lucide-react";
 import { ImageUploadField } from "@/components/cms/ImageUploadField";
-import { PagesAdmin } from "@/components/cms/PagesAdmin";
+// import { PagesAdmin } from "@/components/cms/PagesAdmin";
 import { usePermissions } from "@/contexts/PermissionsContext";
 
 export const Route = defineRoute("/_authenticated/settings-cms")({
@@ -56,25 +57,25 @@ function CmsAdmin() {
           Content Management
         </h1>
         <p className="text-sm text-muted-foreground">
-          Manage marketing pages, blog, hero slides, menus, campaigns and SEO.
+          Manage blog posts and website SEO settings.
         </p>
       </div>
 
-      <Tabs defaultValue="pages">
-        <TabsList className="grid grid-cols-6 w-full">
-          <TabsTrigger value="pages">Pages</TabsTrigger>
+      <Tabs defaultValue="posts">
+        <TabsList className="grid grid-cols-2 w-full">
+          {/* <TabsTrigger value="pages">Pages</TabsTrigger> */}
           <TabsTrigger value="posts">Blog</TabsTrigger>
-          <TabsTrigger value="slides">Hero</TabsTrigger>
-          <TabsTrigger value="menu">Menu</TabsTrigger>
-          <TabsTrigger value="campaigns">Campaigns</TabsTrigger>
+          {/* <TabsTrigger value="slides">Hero</TabsTrigger> */}
+          {/* <TabsTrigger value="menu">Menu</TabsTrigger> */}
+          {/* <TabsTrigger value="campaigns">Campaigns</TabsTrigger> */}
           <TabsTrigger value="seo">SEO</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="pages"><PagesAdmin /></TabsContent>
+        {/* <TabsContent value="pages"><PagesAdmin /></TabsContent> */}
         <TabsContent value="posts"><PostsAdmin /></TabsContent>
-        <TabsContent value="slides"><SlidesAdmin /></TabsContent>
-        <TabsContent value="menu"><MenuAdmin /></TabsContent>
-        <TabsContent value="campaigns"><CampaignsAdmin /></TabsContent>
+        {/* <TabsContent value="slides"><SlidesAdmin /></TabsContent> */}
+        {/* <TabsContent value="menu"><MenuAdmin /></TabsContent> */}
+        {/* <TabsContent value="campaigns"><CampaignsAdmin /></TabsContent> */}
         <TabsContent value="seo"><SeoAdmin /></TabsContent>
       </Tabs>
     </div>
@@ -209,6 +210,7 @@ function PostsAdmin() {
 function slugify(s: string) {
   return s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
 }
+
 function readingMinutes(body: string) {
   const words = (body || "").trim().split(/\s+/).length;
   return Math.max(1, Math.round(words / 200));
@@ -333,6 +335,7 @@ function PostEditor({ post, onClose, onSaved }: { post: Post; onClose: () => voi
 }
 
 /* ═══════════════════ HERO SLIDES ═══════════════════ */
+/* Retained for future use; not currently exposed in CMS tabs. */
 
 function SlidesAdmin() {
   const qc = useQueryClient();
@@ -402,6 +405,7 @@ function SlidesAdmin() {
 }
 
 /* ═══════════════════ MENU ═══════════════════ */
+/* Retained for future use; not currently exposed in CMS tabs. */
 
 function MenuAdmin() {
   const qc = useQueryClient();
@@ -457,6 +461,7 @@ function MenuAdmin() {
 }
 
 /* ═══════════════════ CAMPAIGNS ═══════════════════ */
+/* Retained for future use; not currently exposed in CMS tabs. */
 
 function CampaignsAdmin() {
   const qc = useQueryClient();
