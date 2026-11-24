@@ -68,7 +68,7 @@ type TicketDetailData = {
 const attachmentHref = (url: string) => {
   if (/^https?:\/\//i.test(url)) return url;
   // Keep attachment URLs aligned with the working Tickets page configuration.
-  const base = (import.meta as any).env?.VITE_API_BASE_URL || "http://192.168.1.79:8000";
+  const base = (import.meta as any).env?.VITE_API_URL || "http://localhost:5173";
   return `${String(base).replace(/\/$/, "")}/${url.replace(/^\//, "")}`;
 };
 
@@ -214,7 +214,7 @@ function TicketDetail() {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-4">
-          <Card className="overflow-hidden border-slate-200 bg-gradient-to-br from-white to-slate-50 dark:border-slate-800 dark:from-slate-900/80 dark:to-slate-950/80">
+          <Card className="overflow-hidden border-slate-200 bg-linear-to-br from-white to-slate-50 dark:border-slate-800 dark:from-slate-900/80 dark:to-slate-950/80">
             <CardHeader>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <CardTitle className="text-xl">{ticket.subject}</CardTitle>

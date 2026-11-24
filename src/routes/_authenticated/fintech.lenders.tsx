@@ -192,6 +192,13 @@ function LenderModal({ lender, onClose, onSaved }: { lender: Partial<Lender> | n
 
   const toggleProduct = (p: string) => setProducts((cur) => (cur.includes(p) ? cur.filter((x) => x !== p) : [...cur, p]));
 
+  // Every standard product, plus any saved product that isn't in LOAN_TYPES
+  // (so it still shows as a ticked chip and can be unticked instead of being hidden).
+  const productOptions = [
+    ...LOAN_TYPES,
+    ...products.filter((p) => !LOAN_TYPES.some((t) => t.toLowerCase() === p.toLowerCase())),
+  ];
+
   return (
     <Modal open onClose={onClose} title={isEdit ? `Edit ${lender.name}` : "Add lender"} width="max-w-3xl"
       footer={<><button className={btnGhost} onClick={onClose}>Cancel</button><button className={btnPrimary} onClick={save} disabled={busy}>{busy ? "Saving…" : "Save"}</button></>}>
@@ -218,7 +225,7 @@ function LenderModal({ lender, onClose, onSaved }: { lender: Partial<Lender> | n
       <div>
         <p className="text-xs font-medium text-muted-foreground mb-1.5">Supported products <span className="font-normal">(used to suggest lenders on an application; leave empty = all)</span></p>
         <div className="flex flex-wrap gap-2">
-          {LOAN_TYPES.map((p) => (
+          {productOptions.map((p) => (
             <label key={p} className={"cursor-pointer rounded-full border px-3 py-1 text-sm " + (products.includes(p) ? "bg-primary/10 border-primary text-primary" : "")}>
               <input type="checkbox" hidden checked={products.includes(p)} onChange={() => toggleProduct(p)} />{p}
             </label>

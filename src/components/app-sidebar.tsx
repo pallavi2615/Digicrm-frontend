@@ -124,7 +124,7 @@ export function AppSidebar() {
           {hasChildren ? (
             <SidebarMenuButton
               onClick={() => toggleItem(mod.key)}
-              className="h-10 w-full justify-between gap-3 rounded-lg px-3 text-[14px] text-slate-300 hover:bg-white/10"
+              className="h-10 w-full justify-between gap-3 rounded-lg px-3 text-[14px] text-slate-300 hover:bg-white/10 hover:text-white"
             >
               <span className="flex items-center gap-3">
                 <Icon className="h-4 w-4 shrink-0" />
@@ -136,7 +136,7 @@ export function AppSidebar() {
             <SidebarMenuButton
               asChild
               isActive={isActive}
-              className="h-10 gap-3 rounded-lg px-3 text-[14px] text-slate-300 hover:bg-white/10 data-[active=true]:bg-blue-600 data-[active=true]:text-white"
+              className="h-10 gap-3 rounded-lg px-3 text-[14px] text-slate-300 hover:bg-white/10 hover:text-white data-[active=true]:bg-blue-600 data-[active=true]:text-white"
             >
               <Link to={mod.url || "#"}>
                 <Icon className="h-4 w-4 shrink-0" />

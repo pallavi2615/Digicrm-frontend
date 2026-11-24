@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { api, ALLOWED_NEXT, STAGES, LoanStage, Loan, Readiness, inr, label } from "@/lib/fintech-api";
 import { Modal, Field, inputCls, btnPrimary, btnGhost, ErrorBox, Notice, Loading, StatusBadge } from "./ui";
+import { applyManualVerification, readVerifiedCats } from "@/lib/manual-doc-verify";
 
 export function StageModal({
   loan, initialStage, onClose, onDone,
@@ -33,7 +34,9 @@ export function StageModal({
   useEffect(() => {
     if (!loan || stage !== "submitted_to_bank") return;
     setReady(null);
-    api<Readiness>(`/loans/${loan.id}/readiness`).then(setReady).catch((e) => setErr(e.message));
+    api<Readiness>(`/loans/${loan.id}/readiness`)
+      .then((r) => setReady(applyManualVerification(loan.id, r)))
+      .catch((e) => setErr(e.message));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loan?.id, stage]);
 
@@ -53,7 +56,7 @@ export function StageModal({
         if (ready && !ready.ready) throw new Error("Resolve the blockers listed above before submitting");
         updated = await api<Loan>(`/loans/${id}/submit`, {
           method: "POST",
-          body: { bank_reference_number: text(f.bank_reference_number), bank_contact_person: text(f.bank_contact_person), remarks },
+          body: { bank_reference_number: text(f.bank_reference_number), bank_contact_person: text(f.bank_contact_person), remarks,  manual_doc_override: readVerifiedCats(id).length > 0, },
         });
       } else if (stage === "under_review") {
         updated = await api<Loan>(`/loans/${id}/under-review`, {

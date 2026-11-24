@@ -1631,16 +1631,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defineRoute } from "@/lib/router-compat";
 import { useCurrency } from "@/hooks/use-currency";
 import { useAuth } from "@/hooks/use-auth";
-import { API_URL } from "@/lib/api"; 
+import { API_URL } from "@/lib/api";
 import { usePermissions } from "@/contexts/PermissionsContext"; // ⭐ Dynamic Permissions
+import { saveVerifiedCats, countVerifiedDocs } from "@/lib/manual-doc-verify";
 import {
   Search, Plus, X, FileStack, Clock, CheckCircle2, Banknote, Upload, Download, Trash2,
-  Check, Ban, ArrowRightLeft, ChevronDown, Pencil, UserPlus, FileText, Eye,
+  Check, Ban, ArrowRightLeft, ChevronDown, Pencil, UserPlus, FileText, Eye, ChevronRight,
 } from "lucide-react";
 import {
   api, downloadKyc, downloadSanctionLetter, useApi, useLoanStats, STAGES, LOAN_TYPES, EMPLOYMENT_TYPES,
   DOC_TYPES, PAN_RE, Loan, Lender, Loan360, LoanStage, EligibleLender, BulkResult, detailText,
-  fmtDate, fmtDateTime, label,INDIAN_DOCUMENT_CATEGORIES,
+  fmtDate, fmtDateTime, label, INDIAN_DOCUMENT_CATEGORIES,
 } from "@/lib/fintech-api";
 import {
   PageHeader, StatCard, Card, StageBadge, StatusBadge, Modal, Field, Tabs, Loading, Empty, ErrorBox, Notice,
@@ -1799,32 +1800,32 @@ function ApplicationsPage() {
               <input className={inputCls + " pl-9"} placeholder="Search by name, phone, email, PAN, application no…" value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
             <div className="flex flex-wrap gap-2 items-center">
-              <select className={inputCls + " !w-auto"} value={stage} onChange={(e) => setStage(e.target.value)}>
+              <select className={inputCls + " w-auto!"} value={stage} onChange={(e) => setStage(e.target.value)}>
                 <option value="">All stages</option>
                 {STAGES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
               </select>
-              <select className={inputCls + " !w-auto"} value={loanType} onChange={(e) => setLoanType(e.target.value)}>
+              <select className={inputCls + " w-auto!"} value={loanType} onChange={(e) => setLoanType(e.target.value)}>
                 <option value="">All loan types</option>
                 {LOAN_TYPES.map((t) => <option key={t}>{t}</option>)}
               </select>
-              <select className={inputCls + " !w-auto"} value={lenderId} onChange={(e) => setLenderId(e.target.value)}>
+              <select className={inputCls + " w-auto!"} value={lenderId} onChange={(e) => setLenderId(e.target.value)}>
                 <option value="">All lenders</option>
                 {(lenders.data ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
               </select>
-              <input className={inputCls + " !w-28"} type="number" placeholder="Agent ID" value={agentId} onChange={(e) => setAgentId(e.target.value)} />
-              <input type="date" className={inputCls + " !w-auto"} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} title="Created from" />
+              <input className={inputCls + " w-28!"} type="number" placeholder="Agent ID" value={agentId} onChange={(e) => setAgentId(e.target.value)} />
+              <input type="date" className={inputCls + " w-auto!"} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} title="Created from" />
               <span className="text-muted-foreground text-sm">to</span>
-              <input type="date" className={inputCls + " !w-auto"} value={dateTo} onChange={(e) => setDateTo(e.target.value)} title="Created to" />
+              <input type="date" className={inputCls + " w-auto!"} value={dateTo} onChange={(e) => setDateTo(e.target.value)} title="Created to" />
               {hasFilters && <button onClick={clearFilters} className="text-sm text-primary hover:underline">Clear</button>}
             </div>
             {selected.length > 0 && canEdit && (
               <div className="flex items-center gap-2 rounded-lg bg-primary/5 border border-primary/20 px-3 py-2 text-sm flex-wrap">
                 <span className="font-medium">{selected.length} selected</span>
-                <select className={inputCls + " !w-auto !h-8"} value={bulkStage} onChange={(e) => setBulkStage(e.target.value as LoanStage)}>
+                <select className={inputCls + " w-auto! h-8!"} value={bulkStage} onChange={(e) => setBulkStage(e.target.value as LoanStage)}>
                   <option value="">Move to stage…</option>
                   {BULK_STAGES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
                 </select>
-                <button className={btnPrimary + " !h-8"} onClick={applyBulk} disabled={!bulkStage}>Apply</button>
+                <button className={btnPrimary + " h-8!"} onClick={applyBulk} disabled={!bulkStage}>Apply</button>
                 <span className="text-xs text-muted-foreground">Sanction / disburse need amounts — open the application and use Move Stage.</span>
                 <button className="ml-auto text-muted-foreground hover:text-foreground" onClick={() => setSelected([])}>Clear selection</button>
               </div>
@@ -1934,9 +1935,9 @@ function Loan360Panel({
 }) {
   const { formatCompact } = useCurrency();
   const { hasPermission } = usePermissions() as any;
-  
+
   const checkPerm = (m: string, a: string) => typeof hasPermission === "function" ? hasPermission(m, a) : true;
-  
+
   const canEditLoan = checkPerm("loans", "edit");
   const canDeleteLoan = checkPerm("loans", "delete");
   const canMoveStage = checkPerm("loans", "update_stage");
@@ -1945,6 +1946,7 @@ function Loan360Panel({
   const d = data && data.loan.id === loanId ? data : null;
   const [tab, setTab] = useState<PTab>("overview");
   const [err, setErr] = useState("");
+  const [, setTick] = useState(0);
   const first = useRef(true);
 
   useEffect(() => { setTab("overview"); setErr(""); }, [loanId]);
@@ -1959,9 +1961,9 @@ function Loan360Panel({
   const loan = d?.loan;
   const canDelete = loan && !["sanctioned", "disbursed"].includes(loan.stage) && canDeleteLoan;
   const canEdit = loan && loan.stage !== "disbursed" && canEditLoan;
-  
+
   return (
-    <aside className="w-[400px] shrink-0 border-l bg-card flex flex-col h-full">
+    <aside className="w-100 shrink-0 border-l bg-card flex flex-col h-full">
       <div className="p-4 border-b">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-3 min-w-0">
@@ -1982,7 +1984,7 @@ function Loan360Panel({
         {d && (
           <div className="grid grid-cols-3 gap-2 mt-4">
             <MiniStat tone="bg-blue-500/10" label="Amount" value={formatCompact(loan?.loan_amount)} />
-            <MiniStat tone="bg-violet-500/10" label="Docs verified" value={`${d.summary.docs_verified}/${d.documents.length}`} />
+            <MiniStat tone="bg-violet-500/10" label="Docs verified" value={`${countVerifiedDocs(d.loan.id, d.documents)}/${d.documents.length}`} />
             <MiniStat tone="bg-orange-500/10" label="Days in stage" value={String(d.summary.days_in_stage)} />
           </div>
         )}
@@ -1998,7 +2000,9 @@ function Loan360Panel({
         {err && <ErrorBox message={err} />}
         {loading && !d && <Loading />}
         {d && tab === "overview" && <OverviewTab d={d} lenderName={lenderName} onChange={reload} />}
-        {d && tab === "documents" && <DocumentsTab d={d} onChange={reload} canDeleteKyc={checkPerm("kyc", "delete")} />}
+        {d && tab === "documents" && (
+          <DocumentsTab d={d} onChange={reload} canDeleteKyc={checkPerm("kyc", "delete")} onManualChange={() => setTick((t) => t + 1)} />
+        )}
         {d && tab === "timeline" && <TimelineTab d={d} />}
         {d && tab === "commission" && <CommissionTab d={d} />}
         {d && tab === "credit" && <CreditTab d={d} onChange={reload} canManageCredit={checkPerm("credit_checks", "create")} />}
@@ -2030,7 +2034,7 @@ function InfoRow({ k, v }: { k: string; v: React.ReactNode }) {
   return (
     <div className="flex justify-between gap-4 py-1.5 text-sm">
       <dt className="text-muted-foreground">{k}</dt>
-      <dd className="font-medium text-right break-words max-w-[60%]">{v || "—"}</dd>
+      <dd className="font-medium text-right wrap-break-word max-w-[60%]">{v || "—"}</dd>
     </div>
   );
 }
@@ -2135,9 +2139,9 @@ function SanctionLetterCard({ loan, onChange }: { loan: Loan; onChange: () => vo
       <div className="flex gap-2 items-center">
         <FileText className="h-4 w-4 text-muted-foreground" />
         <span className="text-sm flex-1">{url ? "Letter on file" : "Not uploaded yet"}</span>
-        {url && <button className={btnGhost + " !h-8 !px-2.5 text-xs"} onClick={open}><Download className="h-3.5 w-3.5" />View</button>}
+        {url && <button className={btnGhost + " h-8! px-2.5! text-xs"} onClick={open}><Download className="h-3.5 w-3.5" />View</button>}
         <input ref={ref} type="file" hidden accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
-        <button className={btnGhost + " !h-8 !px-2.5 text-xs"} disabled={busy} onClick={() => ref.current?.click()}>
+        <button className={btnGhost + " h-8! px-2.5! text-xs"} disabled={busy} onClick={() => ref.current?.click()}>
           <Upload className="h-3.5 w-3.5" />{busy ? "…" : url ? "Replace" : "Upload"}
         </button>
       </div>
@@ -2168,107 +2172,589 @@ function EligibleLenders({ loan, onChange }: { loan: Loan; onChange: () => void 
           </div>
           {loan.lender_id === l.id
             ? <span className="text-xs text-emerald-600 font-medium">Selected</span>
-            : <button className={btnGhost + " !h-8 !px-2.5 text-xs"} onClick={() => pick(l.id)}>Select</button>}
+            : <button className={btnGhost + " h-8! px-2.5! text-xs"} onClick={() => pick(l.id)}>Select</button>}
         </div>
       ))}
     </Card>
   );
 }
 
-// ── Documents ──
+// ─────────────────────────────────────────────────────────────────────────────
+// DROP-IN REPLACEMENT for the "// ── Documents ──" section in applications.tsx
+// (replace CHECK_TONE + DocumentsTab with everything below).
+//
+// Also add:  import { saveVerifiedCats } from "@/lib/manual-doc-verify";
+// Imports: your existing lucide import line needs ChevronRight added:
+//   import { ..., ChevronDown, ChevronRight, ... } from "lucide-react";
+// Everything else used here is already imported in your file
+// (INDIAN_DOCUMENT_CATEGORIES, downloadKyc, API_URL, Card, StatusBadge, PromptModal, etc.)
+// ─────────────────────────────────────────────────────────────────────────────
+
 const CHECK_TONE: Record<string, string> = {
   verified: "text-emerald-600", pending: "text-amber-600", rejected: "text-red-600", missing: "text-muted-foreground",
 };
 
-function DocumentsTab({ d, onChange, canDeleteKyc }: { d: Loan360; onChange: () => void; canDeleteKyc: boolean }) {
-  const [docType, setDocType] = useState("pan");
+type DocOption = { value: string; label: string };
+type DocCategory = { key: string; category: string; documents: DocOption[] };
+type Holder = "applicant" | "co_applicant";
+type BulkFile = {
+  id: string; file: File; assign: string; auto: boolean;   // assign = doc type for this file ("" = not uploading)
+  state: "ready" | "uploading" | "done" | "error"; error?: string;
+};
+
+const CATEGORIES = INDIAN_DOCUMENT_CATEGORIES as unknown as DocCategory[];
+const ALL_DOCS: (DocOption & { cat: string })[] = CATEGORIES.flatMap((c) => c.documents.map((x) => ({ ...x, cat: c.key })));
+const OTHER_CAT = CATEGORIES.find((c) => /other|custom/i.test(c.category + c.key)) ?? CATEGORIES[CATEGORIES.length - 1];
+const catOfType = (docType: string) => ALL_DOCS.find((x) => x.value === docType)?.cat ?? OTHER_CAT.key;
+
+// ── Auto-classification (filename based) ──
+// `test` runs on the file name; `match` is used to find the real doc type inside
+// INDIAN_DOCUMENT_CATEGORIES (by value + label), so it works with whatever values you defined.
+const CLASSIFY_RULES: { test: RegExp; match: RegExp }[] = [
+  { test: /(^|[^a-z])pan([^a-z]|$)/i, match: /(^|[^a-z])pan([^a-z]|$)/i },
+  { test: /aadh?aa?r|uidai/i, match: /aadh?aa?r/i },
+  { test: /voter|(^|[^a-z])epic([^a-z]|$)/i, match: /voter/i },
+  { test: /passport/i, match: /passport/i },
+  { test: /driving|licen[sc]e|(^|[^a-z])dl([^a-z]|$)/i, match: /driving|licen/i },
+  { test: /salary|pay[-_ ]?slip/i, match: /salary|pay ?slip/i },
+  { test: /form[-_ ]?16/i, match: /form ?16/i },
+  { test: /(^|[^a-z])itr([^a-z]|$)|income[-_ ]?tax/i, match: /itr|income tax/i },
+  { test: /bank|statement|passbook/i, match: /bank|statement|passbook/i },
+  { test: /(^|[^a-z])gst/i, match: /gst/i },
+  { test: /electric|light[-_ ]?bill|utility/i, match: /electric|utility/i },
+  { test: /rent|lease/i, match: /rent|lease/i },
+  { test: /sale[-_ ]?deed|property|agreement[-_ ]?to[-_ ]?sale|index[-_ ]?ii|khata|encumbrance|title/i, match: /property|sale deed|title|agreement/i },
+];
+
+function classifyFile(name: string): { docType: string; auto: boolean } {
+  for (const r of CLASSIFY_RULES) {
+    if (!r.test.test(name)) continue;
+    const hit = ALL_DOCS.find((x) => r.match.test(`${x.value} ${x.label}`));
+    if (hit) return { docType: hit.value, auto: true };
+  }
+  return { docType: OTHER_CAT.documents[0]?.value ?? "other", auto: false };
+}
+
+
+// ── File-name convention for bulk upload: DocumentName_YourName (e.g. Aadhar_Rahul.pdf) ──
+// display = what we show the user; accept = prefixes (letters/digits only, lower-case) we recognise.
+const NAMING: { match: RegExp; display: string; accept: string[] }[] = [
+  { match: /aadh?aa?r/i, display: "Aadhar", accept: ["aadhar", "aadhaar", "aadharcard", "aadhaarcard"] },
+  { match: /(^|[^a-z])pan([^a-z]|$)/i, display: "PAN", accept: ["pan", "pancard"] },
+  { match: /voter/i, display: "VoterID", accept: ["voterid", "voter", "votercard"] },
+  { match: /passport/i, display: "Passport", accept: ["passport"] },
+  { match: /driving|licen/i, display: "DrivingLicense", accept: ["drivinglicense", "drivinglicence", "license", "licence", "dl"] },
+  { match: /salary|pay ?slip/i, display: "SalarySlip", accept: ["salaryslip", "salary", "payslip"] },
+  { match: /form ?16/i, display: "Form16", accept: ["form16"] },
+  { match: /itr|income tax/i, display: "ITR", accept: ["itr", "incometaxreturn"] },
+  { match: /bank|statement|passbook/i, display: "BankStatement", accept: ["bankstatement", "statement", "passbook"] },
+  { match: /gst/i, display: "GST", accept: ["gst", "gstcertificate"] },
+  { match: /electric|utility/i, display: "ElectricityBill", accept: ["electricitybill", "electricity", "utilitybill"] },
+  { match: /rent|lease/i, display: "RentAgreement", accept: ["rentagreement", "rent", "leaseagreement"] },
+  { match: /sale deed/i, display: "SaleDeed", accept: ["saledeed"] },
+  { match: /property|title/i, display: "Property", accept: ["property", "propertypaper", "titledeed"] },
+];
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+function namingFor(doc: DocOption): { display: string; accept: string[] } {
+  const hay = `${doc.value} ${doc.label}`;
+  const hit = NAMING.find((n) => n.match.test(hay));
+  // always also accept the document's own label / value as a prefix, so any custom document works
+  const own = [norm(doc.label), norm(doc.value)].filter(Boolean);
+  if (hit) return { display: hit.display, accept: [...hit.accept, ...own] };
+  const display = doc.label.replace(/[^A-Za-z0-9]+/g, " ").trim().split(" ").slice(0, 3).join("");
+  return { display: display || doc.value, accept: [norm(display), ...own] };
+}
+
+function DocTypeSelect({ value, onChange, className }: { value: string; onChange: (v: string) => void; className?: string }) {
+  return (
+    <select className={className ?? inputCls} value={value} onChange={(e) => onChange(e.target.value)}>
+      {CATEGORIES.map((cat) => (
+        <optgroup key={cat.key} label={cat.category}>
+          {cat.documents.map((doc) => <option key={doc.value} value={doc.value}>{doc.label}</option>)}
+        </optgroup>
+      ))}
+    </select>
+  );
+}
+
+function DocumentsTab({ d, onChange, canDeleteKyc, onManualChange }: { d: Loan360; onChange: () => void; canDeleteKyc: boolean; onManualChange?: () => void }) {
+  const [openCat, setOpenCat] = useState<string | null>(null);
+  const [catChoice, setCatChoice] = useState<Record<string, string>>({});
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [docErr, setDocErr] = useState<{ id: number; msg: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [rejectId, setRejectId] = useState<number | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [checked, setChecked] = useState<Record<string, boolean>>({});   // doc type → ticked in step 1
+  const [bfiles, setBfiles] = useState<BulkFile[]>([]);
+  const [bulkErr, setBulkErr] = useState("");
+  const [uploadingAll, setUploadingAll] = useState(false);
+
+  const singleRef = useRef<HTMLInputElement>(null);
+  const pendingType = useRef<string>("");
+
   const stage = d.loan.stage;
   const locked = stage === "disbursed";
   const canDelete = !["sanctioned", "disbursed"].includes(stage) && canDeleteKyc;
 
-  async function upload(file: File) {
+  // ── Manual verification (no API for now) – kept in localStorage per loan ──
+  const storeKey = `loan-doc-verify-${d.loan.id}`;
+  const readManual = (): Record<number, string> => {
+    try { return JSON.parse(localStorage.getItem(storeKey) ?? "{}"); } catch { return {}; }
+  };
+  const [manual, setManual] = useState<Record<number, string>>(readManual);
+  useEffect(() => { setManual(readManual()); }, [storeKey]);
+
+  const statusOf = (doc: { id: number; status: string }) => manual[doc.id] ?? doc.status;
+
+  // Manual verify only: no API call. Saved in localStorage per loan.
+  function verify(id: number) {
+    setManual((p) => {
+      const n = { ...p, [id]: "verified" };
+      try { localStorage.setItem(storeKey, JSON.stringify(n)); } catch { /* ignore */ }
+      return n;
+    });
+    onManualChange?.(); // let the panel refresh its "Docs verified" tile
+  }
+
+  // ── Group uploaded docs by category + compute category status ──
+  const docsByCat = useMemo(() => {
+    const m: Record<string, Loan360["documents"]> = {};
+    CATEGORIES.forEach((c) => { m[c.key] = []; });
+    d.documents.forEach((doc) => { (m[catOfType(doc.doc_type)] ??= []).push(doc); });
+    return m;
+  }, [d.documents]);
+
+  function catStatus(key: string): "verified" | "pending" | "rejected" | "missing" {
+    const docs = docsByCat[key] ?? [];
+    if (docs.length === 0) return "missing";
+    const sts = docs.map(statusOf);
+    if (sts.includes("verified")) return "verified";   // any one verified → category verified
+    if (sts.includes("pending")) return "pending";     // uploaded, not yet verified
+    return "rejected";
+  }
+
+  // Share verified categories with the Move Stage popup / Overview readiness notice
+  useEffect(() => {
+    saveVerifiedCats(d.loan.id, CATEGORIES.filter((c) => catStatus(c.key) === "verified").map((c) => c.category));
+  }, [manual, d.documents, d.loan.id]);
+
+  // ── Single upload (click a document option inside a category) ──
+  async function uploadOne(file: File, docType: string, holder?: Holder) {
+    const fd = new FormData();
+    fd.append("loan_id", String(d.loan.id));
+    fd.append("doc_type", docType);
+    if (holder) fd.append("applicant_type", holder); // needs backend support; ignored otherwise
+    fd.append("file", file);
+    await api("/kyc/upload", { method: "POST", form: fd });
+  }
+
+  async function onSinglePicked(file: File) {
     setBusy(true); setErr("");
-    try {
-      const fd = new FormData();
-      fd.append("loan_id", String(d.loan.id)); fd.append("doc_type", docType); fd.append("file", file);
-      await api("/kyc/upload", { method: "POST", form: fd });
-      onChange();
-    } catch (e: any) { setErr(e.message); } finally { setBusy(false); if (fileRef.current) fileRef.current.value = ""; }
+    try { await uploadOne(file, pendingType.current); onChange(); }
+    catch (e: any) { setErr(e.message); }
+    finally { setBusy(false); if (singleRef.current) singleRef.current.value = ""; }
   }
-  async function verify(id: number) {
-    try { await api(`/kyc/${id}/verify`, { method: "PATCH", body: { status: "verified" } }); onChange(); } catch (e: any) { setErr(e.message); }
+
+  function pickFor(docType: string) {
+    pendingType.current = docType;
+    singleRef.current?.click();
   }
+
+  // ── Bulk upload popup: tick documents → select files → auto-detect from file name ──
+  const slotList = CATEGORIES.flatMap((c) =>
+    c.documents.filter((doc) => checked[doc.value]).map((doc) => ({ value: doc.value, label: doc.label, catLabel: c.category })),
+  );
+  // a file's assignment is only valid while its document is still ticked in step 1
+  const assignOf = (f: BulkFile) => (slotList.some((s) => s.value === f.assign) ? f.assign : "");
+  const usedElsewhere = (value: string, fileId: string) => bfiles.some((x) => x.id !== fileId && assignOf(x) === value);
+  const uploadCount = bfiles.filter((f) => assignOf(f) && (f.state === "ready" || f.state === "error")).length;
+
+  function openBulk() { setBulkErr(""); setBulkOpen(true); }
+  function resetBulk() { setBulkOpen(false); setChecked({}); setBfiles([]); setBulkErr(""); }
+  function closeBulk() { if (!uploadingAll) resetBulk(); }
+
+  // Detect by file name: "Aadhar_Rahul.pdf" → Aadhaar. Longest matching prefix among the ticked documents wins.
+  function detectDoc(fileName: string, taken: Set<string>): string {
+    const base = fileName.replace(/\.[^.]+$/, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    let best = ""; let bestLen = 0;
+    for (const s of slotList) {
+      if (taken.has(s.value)) continue;
+      const doc = ALL_DOCS.find((x) => x.value === s.value);
+      if (!doc) continue;
+      for (const p of namingFor(doc).accept) {
+        if (p && base.startsWith(p) && p.length > bestLen) { best = s.value; bestLen = p.length; }
+      }
+    }
+    return best;
+  }
+
+  // Re-run detection for files that are not matched yet (e.g. after ticking more documents in step 1)
+  useEffect(() => {
+    setBfiles((prev) => {
+      const taken = new Set(prev.map(assignOf).filter(Boolean));
+      let changed = false;
+      const next = prev.map((f) => {
+        if (assignOf(f) || f.state === "uploading" || f.state === "done") return f;
+        const hit = detectDoc(f.file.name, taken);
+        if (!hit) return f;
+        taken.add(hit); changed = true;
+        return { ...f, assign: hit, auto: true };
+      });
+      return changed ? next : prev;
+    });
+  }, [checked]);
+
+  function addBulkFiles(files: FileList | File[]) {
+    setBfiles((prev) => {
+      const taken = new Set(prev.map(assignOf).filter(Boolean));
+      const items: BulkFile[] = Array.from(files).map((file) => {
+        const hit = detectDoc(file.name, taken);
+        if (hit) taken.add(hit);
+        return { id: `${file.name}-${file.size}-${Math.random().toString(36).slice(2, 7)}`, file, assign: hit, auto: !!hit, state: "ready" as const };
+      });
+      return [...prev, ...items];
+    });
+  }
+
+  async function uploadBulk() {
+    setUploadingAll(true); setBulkErr("");
+    const queue = bfiles.filter((f) => assignOf(f) && (f.state === "ready" || f.state === "error"));
+    let failed = 0;
+    for (const f of queue) {
+      setBfiles((p) => p.map((x) => (x.id === f.id ? { ...x, state: "uploading", error: undefined } : x)));
+      try {
+        await uploadOne(f.file, assignOf(f));
+        setBfiles((p) => p.map((x) => (x.id === f.id ? { ...x, state: "done" } : x)));
+      } catch (e: any) {
+        failed++;
+        setBfiles((p) => p.map((x) => (x.id === f.id ? { ...x, state: "error", error: e.message } : x)));
+      }
+    }
+    setUploadingAll(false);
+    onChange();
+    if (failed === 0) resetBulk();                                   // all good → close the popup
+    else {
+      setBfiles((p) => p.filter((x) => x.state !== "done"));          // keep only the failed ones for retry
+      setBulkErr(`${failed} file${failed === 1 ? "" : "s"} could not be uploaded. Fix and retry, or remove them.`);
+    }
+  }
+
   async function del(id: number) {
     if (!confirm("Delete this document?")) return;
-    try { await api(`/kyc/${id}`, { method: "DELETE" }); onChange(); } catch (e: any) { setErr(e.message); }
+    setDeletingId(id); setDocErr(null);
+    try {
+      await api(`/kyc/${id}`, { method: "DELETE" });
+    } catch (e: any) {
+      console.error("Delete document failed:", e);
+      setDocErr({ id, msg: e?.message || "Delete failed" });
+    } finally {
+      setDeletingId(null);
+      onChange(); // always reload so the UI reflects what the server really did
+    }
   }
+
+  async function peekKyc(docId: number) {
+    const previewTab = window.open("about:blank", "_blank");
+
+    try {
+      const token = localStorage.getItem("access_token");
+
+      if (!token) {
+        throw new Error("Please sign in again");
+      }
+
+      const response = await fetch(
+        `${API_URL}/api/v1/fintech/kyc/${docId}/download?inline=true`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(
+          `Unable to preview document (${response.status})`
+        );
+      }
+
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+
+      if (!previewTab || previewTab.closed) {
+        URL.revokeObjectURL(blobUrl);
+        throw new Error("Preview popup was blocked");
+      }
+
+      previewTab.location.replace(blobUrl);
+
+      setTimeout(() => {
+        URL.revokeObjectURL(blobUrl);
+      }, 300000);
+
+    } catch (error) {
+      previewTab?.close();
+
+      setErr(
+        error instanceof Error
+          ? error.message
+          : "Failed to preview document"
+      );
+    }
+  }
+
+
 
   return (
     <>
-      <Card className="p-3">
-        <h4 className="font-semibold text-sm mb-2">Required documents</h4>
-        <div className="divide-y text-sm">
-          {d.document_checklist.map((c) => (
-            <div key={c.label} className="flex items-center justify-between py-1.5">
-              <span>{c.label}</span>
-              <span className={cn("text-xs font-medium", CHECK_TONE[c.status])}>{label(c.status)}</span>
-            </div>
-          ))}
-        </div>
-      </Card>
-
+      {/* ───────── Bulk upload (opens a popup) ───────── */}
       {!locked && (
-        <>
-          <Card className="p-3 flex gap-2 items-center">
-            <select className={inputCls} value={docType} onChange={(e) => setDocType(e.target.value)}>
-              {/* ⭐ Yahan Grouping add ki gayi hai */}
-              {INDIAN_DOCUMENT_CATEGORIES.map((cat) => (
-                <optgroup key={cat.key} label={cat.category}>
-                  {cat.documents.map((doc) => (
-                    <option key={doc.value} value={doc.value}>{doc.label}</option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-            <input ref={fileRef} type="file" hidden accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
-            <button className={btnPrimary} disabled={busy} onClick={() => fileRef.current?.click()}>
-              <Upload className="h-4 w-4" />{busy ? "…" : "Upload"}
-            </button>
-          </Card>
-          <p className="text-[11px] text-muted-foreground -mt-2">PDF, JPG, PNG, DOC(X) · max 10 MB · file content must match its extension</p>
-        </>
-      )}
-      {err && <ErrorBox message={err} />}
-      {d.documents.length === 0 && <Empty text="No documents uploaded" />}
-      {d.documents.map((doc) => (
-        <Card key={doc.id} className="p-3">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-sm font-medium">{doc.doc_label || label(doc.doc_type)}</p>
-              <p className="text-xs text-muted-foreground truncate">{doc.file_name}</p>
-            </div>
-            <StatusBadge status={doc.status} />
+        <Card className="p-3 space-y-2">
+          <div>
+            <h4 className="font-semibold text-sm">Bulk Document Upload</h4>
+            <p className="text-[11px] text-muted-foreground">
+              Tick the documents you have, name your files like <b>Aadhar_YourName</b>, and select them all at once.
+              We detect which file is which from the file name.
+            </p>
           </div>
-          {doc.rejection_reason && <p className="text-xs text-red-600 mt-1">Reason: {doc.rejection_reason}</p>}
-          <div className="flex gap-1.5 mt-2">
-            <button className={btnGhost + " !h-7 !px-2 text-xs"} onClick={() => window.open(`${API_URL}/api/v1/fintech/kyc/${doc.id}/download?inline=true`, '_blank')}>
-              <Eye className="h-3.5 w-3.5" />Peek
-            </button>
-            <button className={btnGhost + " !h-7 !px-2 text-xs"} onClick={() => downloadKyc(doc.id, doc.file_name ?? "document").catch((e) => setErr(e.message))}>
-              <Download className="h-3.5 w-3.5" />Download
-            </button>
-            {doc.status === "pending" && (<>
-              <button className={btnGhost + " !h-7 !px-2 text-xs text-emerald-600"} onClick={() => verify(doc.id)}><Check className="h-3.5 w-3.5" />Verify</button>
-              <button className={btnGhost + " !h-7 !px-2 text-xs text-red-600"} onClick={() => setRejectId(doc.id)}><Ban className="h-3.5 w-3.5" />Reject</button>
-            </>)}
-            {canDelete && <button className={btnGhost + " !h-7 !px-2 text-xs ml-auto"} onClick={() => del(doc.id)}><Trash2 className="h-3.5 w-3.5" /></button>}
+          <div
+            onClick={openBulk}
+            className="cursor-pointer rounded-lg border-2 border-dashed border-muted-foreground/30 hover:bg-muted/40 p-5 text-center text-sm transition-colors"
+          >
+            <Upload className="h-5 w-5 mx-auto mb-1 text-muted-foreground" />
+            <p className="font-medium">Click to start bulk upload</p>
+            <p className="text-[11px] text-muted-foreground">PDF, JPG, PNG, DOC(X) · max 10 MB each · add more any time</p>
           </div>
         </Card>
-      ))}
+      )}
+
+      <Modal
+        open={bulkOpen} onClose={closeBulk} width="max-w-2xl" title="Bulk document upload"
+        footer={<>
+          <button className={btnGhost} disabled={uploadingAll} onClick={closeBulk}>Cancel</button>
+          <button className={btnPrimary} disabled={uploadingAll || uploadCount === 0} onClick={uploadBulk}>
+            <Upload className="h-4 w-4" />{uploadingAll ? "Uploading…" : `Upload ${uploadCount} file${uploadCount === 1 ? "" : "s"}`}
+          </button>
+        </>}
+      >
+        {bulkErr && <ErrorBox message={bulkErr} />}
+
+        <div className="space-y-3">
+          <div>
+            <p className="text-sm font-medium">1. Tick one document from each category</p>
+            <p className="text-xs text-muted-foreground">
+              Only one document per category can be selected. Name each file <b>DocumentName_YourName</b> (for example <b>Aadhar_Rahul.pdf</b>) so we can detect it automatically.
+            </p>
+          </div>
+          {CATEGORIES.map((cat) => {
+            const has = (docsByCat[cat.key] ?? []).length > 0;
+            return (
+              <div key={cat.key} className="rounded-lg border p-2.5">
+                <div className="flex items-center justify-between mb-1">
+                  <p className="text-sm font-medium">{cat.category}</p>
+                  {has && <span className="text-xs text-emerald-600">Already uploaded</span>}
+                </div>
+                {!has && (
+                  <div className="space-y-1">
+                    {cat.documents.map((doc) => {
+                      const isOn = !!checked[doc.value];
+                      return (
+                        <label key={doc.value} className="flex items-center justify-between gap-2 text-sm cursor-pointer">
+                          <span className="flex items-center gap-2">
+                            <input
+                              type="checkbox" checked={isOn} disabled={uploadingAll}
+                              onChange={(e) => {
+                                // only ONE document per category: ticking one clears the others in this category
+                                const on = e.target.checked;
+                                setChecked((p) => {
+                                  const next = { ...p };
+                                  cat.documents.forEach((x) => { next[x.value] = false; });
+                                  if (on) next[doc.value] = true;
+                                  return next;
+                                });
+                              }}
+                            />
+                            {doc.label}
+                          </span>
+                          {isOn && <span className="text-[11px] text-muted-foreground font-mono">{namingFor(doc).display}_YourName</span>}
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="space-y-2 pt-2">
+          <p className="text-sm font-medium">2. Select the files from your computer</p>
+          <label className={btnGhost + " cursor-pointer " + (uploadingAll ? "opacity-50 pointer-events-none" : "")}>
+            <Upload className="h-4 w-4" />{bfiles.length ? "Add more files" : "Select files"}
+            <input
+              type="file" multiple className="sr-only" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+              onChange={(e) => { if (e.target.files?.length) addBulkFiles(e.target.files); e.target.value = ""; }}
+            />
+          </label>
+          {slotList.length === 0 && <p className="text-xs text-muted-foreground">Tip: tick the documents above first so files can be matched.</p>}
+        </div>
+
+        {bfiles.length > 0 && (
+          <div className="space-y-2 pt-2">
+            <p className="text-sm font-medium">3. Check the detected documents</p>
+            {bfiles.map((f) => {
+              const val = assignOf(f);
+              const sel = slotList.find((s) => s.value === val);
+              return (
+                <div key={f.id} className="rounded-lg border p-2 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-medium truncate">{f.file.name}</p>
+                    <span className={cn("text-[11px] shrink-0",
+                      f.state === "error" ? "text-red-600" : f.state === "uploading" ? "text-amber-600" : val ? "text-emerald-600" : "text-amber-600")}>
+                      {f.state === "uploading" ? "Uploading…" : f.state === "error" ? "Failed"
+                        : val ? (f.auto ? `✓ Detected: ${sel?.label}` : `✓ ${sel?.label}`) : "Not detected"}
+                    </span>
+                  </div>
+                  {!val && f.state !== "uploading" && (
+                    <p className="text-[11px] text-muted-foreground">
+                      Rename it like <span className="font-mono">DocumentName_YourName</span>, or pick the document below.
+                    </p>
+                  )}
+                  <div className="flex gap-1.5">
+                    <select
+                      className={inputCls + " !h-8 text-xs"} value={val} disabled={f.state === "uploading" || uploadingAll}
+                      onChange={(e) => setBfiles((p) => p.map((x) => (x.id === f.id ? { ...x, assign: e.target.value, auto: false } : x)))}
+                    >
+                      <option value="">— Not uploading this file —</option>
+                      {slotList.map((s) => (
+                        <option key={s.value} value={s.value} disabled={usedElsewhere(s.value, f.id)}>
+                          {s.catLabel} → {s.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      className={btnGhost + " !h-8 !px-2"} disabled={f.state === "uploading" || uploadingAll}
+                      onClick={() => setBfiles((p) => p.filter((x) => x.id !== f.id))}
+                    ><X className="h-3.5 w-3.5" /></button>
+                  </div>
+                  {f.error && <p className="text-[11px] text-red-600">{f.error}</p>}
+                </div>
+              );
+            })}
+            {uploadCount === 0 && <p className="text-xs text-amber-600">No file is matched to a document yet.</p>}
+          </div>
+        )}
+      </Modal>
+
+      {err && <ErrorBox message={err} />}
+
+      {/* hidden input used by the per-document upload buttons */}
+      <input ref={singleRef} type="file" hidden accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+        onChange={(e) => e.target.files?.[0] && onSinglePicked(e.target.files[0])} />
+
+      {/* ───────── Required documents (by category) ───────── */}
+      <Card className="p-3">
+        <h4 className="font-semibold text-sm mb-1">Required documents</h4>
+        <p className="text-[11px] text-muted-foreground mb-2">
+          Click a category to upload a specific document. One verified document marks the whole category verified.
+        </p>
+        <div className="divide-y">
+          {CATEGORIES.map((cat) => {
+            const st = catStatus(cat.key);
+            const open = openCat === cat.key;
+            const docs = docsByCat[cat.key] ?? [];
+            return (
+              <div key={cat.key}>
+                <button
+                  type="button"
+                  onClick={() => setOpenCat(open ? null : cat.key)}
+                  className="w-full flex items-center justify-between py-2 text-sm text-left hover:bg-muted/40 rounded px-1"
+                >
+                  <span className="flex items-center gap-1.5">
+                    {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                    {cat.category}
+                    {docs.length > 0 && <span className="text-[11px] text-muted-foreground">({docs.length})</span>}
+                  </span>
+                  <span className={cn("text-xs font-medium", CHECK_TONE[st])}>{label(st)}</span>
+                </button>
+
+                {open && (
+                  <div className="pb-3 pl-5 space-y-3">
+                    {/* Dropdown only while the category has no document. Delete the doc → dropdown returns. */}
+                    {!locked && docs.length === 0 && (
+                      <div className="flex gap-2 items-center">
+                        <select
+                          className={inputCls + " !h-8 text-xs"}
+                          value={catChoice[cat.key] ?? ""}
+                          onChange={(e) => setCatChoice((p) => ({ ...p, [cat.key]: e.target.value }))}
+                        >
+                          <option value="">Select document…</option>
+                          {cat.documents.map((doc) => <option key={doc.value} value={doc.value}>{doc.label}</option>)}
+                        </select>
+                        <button
+                          className={btnPrimary + " !h-8 !px-3 text-xs"}
+                          disabled={busy || !catChoice[cat.key]}
+                          onClick={() => pickFor(catChoice[cat.key])}
+                        >
+                          <Upload className="h-3.5 w-3.5" />{busy ? "…" : "Upload"}
+                        </button>
+                      </div>
+                    )}
+
+                    {docs.length === 0 && <p className="text-xs text-muted-foreground">Nothing uploaded in this category yet.</p>}
+
+                    {docs.map((doc) => {
+                      const st2 = statusOf(doc);
+                      return (
+                        <div key={doc.id} className="rounded-lg border p-2.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium">{doc.doc_label || label(doc.doc_type)}</p>
+                              <p className="text-xs text-muted-foreground truncate">{doc.file_name}</p>
+                            </div>
+                            <StatusBadge status={st2} />
+                          </div>
+                          {doc.rejection_reason && st2 === "rejected" && <p className="text-xs text-red-600 mt-1">Reason: {doc.rejection_reason}</p>}
+                          <div className="flex gap-1.5 mt-2 flex-wrap">
+                            <button className={btnGhost + " !h-7 !px-2 text-xs"} onClick={() => peekKyc(doc.id)}>
+                              <Eye className="h-3.5 w-3.5" />Peek
+                            </button>
+                            <button className={btnGhost + " !h-7 !px-2 text-xs"} onClick={() => downloadKyc(doc.id, doc.file_name ?? "document").catch((e) => setErr(e.message))}>
+                              <Download className="h-3.5 w-3.5" />Download
+                            </button>
+                            {st2 === "pending" && (<>
+                              <button className={btnGhost + " !h-7 !px-2 text-xs text-emerald-600"} onClick={() => verify(doc.id)}>
+                                <Check className="h-3.5 w-3.5" />Verify
+                              </button>
+                              <button className={btnGhost + " !h-7 !px-2 text-xs text-red-600"} onClick={() => setRejectId(doc.id)}>
+                                <Ban className="h-3.5 w-3.5" />Reject
+                              </button>
+                            </>)}
+                            {canDelete && (
+                              <button
+                                className={btnGhost + " !h-7 !px-2 text-xs ml-auto"}
+                                disabled={deletingId === doc.id}
+                                title="Delete document"
+                                onClick={(e) => { e.stopPropagation(); del(doc.id); }}
+                              >
+                                {deletingId === doc.id ? "…" : <Trash2 className="h-3.5 w-3.5" />}
+                              </button>
+                            )}
+                          </div>
+                          {docErr?.id === doc.id && <p className="text-xs text-red-600 mt-1.5">Could not delete: {docErr.msg}</p>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </Card>
 
       <PromptModal
         open={rejectId !== null} title="Reject document" label="Reason for rejection" submitLabel="Reject"
@@ -2356,9 +2842,9 @@ function CreditTab({ d, onChange, canManageCredit }: { d: Loan360; onChange: () 
           <select className={inputCls} value={bureau} onChange={(e) => setBureau(e.target.value)}>
             {["CIBIL", "Experian", "Equifax", "CRIF"].map((b) => <option key={b}>{b}</option>)}
           </select>
-          <button 
-            className={btnPrimary} 
-            onClick={request} 
+          <button
+            className={btnPrimary}
+            onClick={request}
             disabled={busy || !canManageCredit}
             title={!canManageCredit ? "Not authorized" : ""}
           >
@@ -2399,6 +2885,17 @@ function LoanFormModal({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const isEdit = !!loan;
+  const selectedLender = lenders.find((l) => String(l.id) === f.lender_id);
+  const lenderProducts = selectedLender?.supported_products ?? [];
+  const loanTypeOptions = lenderProducts.length ? lenderProducts : LOAN_TYPES;
+
+  // when the lender changes, keep the loan type only if that lender offers it
+  const onLenderChange = (e: any) => {
+    const id = e.target.value;
+    const l = lenders.find((x) => String(x.id) === id);
+    const allowed = l?.supported_products?.length ? l.supported_products : LOAN_TYPES;
+    setF((p) => ({ ...p, lender_id: id, loan_type: allowed.includes(p.loan_type) ? p.loan_type : allowed[0] }));
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -2430,6 +2927,8 @@ function LoanFormModal({
     if (!(t >= 1 && t <= 360)) return "Tenure must be between 1 and 360 months";
     const r = f.interest_rate === "" ? NaN : Number(f.interest_rate);
     if (!(r >= 0 && r <= 50)) return "Interest rate must be between 0 and 50%";
+    if (lenderProducts.length && !lenderProducts.includes(f.loan_type))
+      return `${selectedLender!.name} does not offer ${f.loan_type}. Choose another loan type or lender.`;
     return "";
   }
 
@@ -2471,8 +2970,18 @@ function LoanFormModal({
         <Field label="Aadhaar (last 4 digits)"><input className={inputCls} value={f.applicant_aadhaar} onChange={set("applicant_aadhaar")} /></Field>
         <Field label="Date of birth"><input type="date" className={inputCls} value={f.applicant_dob} onChange={set("applicant_dob")} /></Field>
         <Field label="Employment"><select className={inputCls} value={f.employment_type} onChange={set("employment_type")}>{EMPLOYMENT_TYPES.map((t) => <option key={t} value={t}>{label(t)}</option>)}</select></Field>
-        <Field label="Loan type *"><select className={inputCls} value={f.loan_type} onChange={set("loan_type")}>{LOAN_TYPES.map((t) => <option key={t}>{t}</option>)}</select></Field>
-        <Field label="Lender"><select className={inputCls} value={f.lender_id} onChange={set("lender_id")}><option value="">— Select —</option>{lenders.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></Field>
+        <Field label="Loan type *">
+          <select className={inputCls} value={f.loan_type} onChange={set("loan_type")}>
+            {loanTypeOptions.map((t) => <option key={t}>{t}</option>)}
+            {!loanTypeOptions.includes(f.loan_type) && <option key={f.loan_type}>{f.loan_type}</option>}
+          </select>
+        </Field>
+        <Field label="Lender">
+          <select className={inputCls} value={f.lender_id} onChange={onLenderChange}>
+            <option value="">— Select —</option>
+            {lenders.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+        </Field>
         <Field label="Loan amount *"><input type="number" className={inputCls} value={f.loan_amount} onChange={set("loan_amount")} /></Field>
         <Field label="Tenure (months) *"><input type="number" className={inputCls} value={f.tenure_months} onChange={set("tenure_months")} /></Field>
         <Field label="Interest rate (% p.a.) *"><input type="number" step="0.01" className={inputCls} value={f.interest_rate} onChange={set("interest_rate")} /></Field>

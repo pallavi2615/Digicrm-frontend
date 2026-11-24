@@ -846,7 +846,10 @@ export const DOC_TYPES = INDIAN_DOCUMENT_CATEGORIES.flatMap((c) =>
 );
 
 export const EMPLOYMENT_TYPES = ["salaried", "self_employed", "business", "student", "retired"];
-export const LOAN_TYPES = ["Personal Loan", "Home Loan", "Business Loan", "Loan Against Property", "Auto Loan", "Gold Loan"];
+export const LOAN_TYPES = [
+  "Personal Loan", "Home Loan", "Business Loan", "Loan Against Property",
+  "Vehicle Loan", "Gold Loan", "Education Loan",
+];
 export const BUREAUS = ["CIBIL", "Experian", "Equifax", "CRIF"];
 
 // ═══════════════════════════════════════════════════════════

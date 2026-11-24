@@ -1514,13 +1514,21 @@ function EditTicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () => 
   };
 
   const attachmentHref = (url: string) => {
-    if (/^https?:\/\//i.test(url)) return url;
-    
-    // Fallback to localhost:8000 if VITE_API_BASE_URL is not defined
-    const base = (import.meta as any).env?.VITE_API_BASE_URL ||"https://api.digicrmai.com/" || "http://localhost:8000";
-    
-    return `${String(base).replace(/\/$/, "")}/${url.replace(/^\//, "")}`;
-  };
+  if (!url) return "#";
+
+  const API_BASE = String(
+    import.meta.env.VITE_API_URL ||
+    "https://api.digicrmai.com"
+  ).replace(/\/+$/, "");
+
+  try {
+    const parsed = new URL(url, `${API_BASE}/`);
+
+    return `${API_BASE}${parsed.pathname}${parsed.search}`;
+  } catch {
+    return `${API_BASE}/${url.replace(/^\/+/, "")}`;
+  }
+};
 
   const deleteAttachment = async (attachment: TicketAttachment) => {
     if (!window.confirm(`Delete attachment "${attachment.file_name}"? This cannot be undone.`)) return;
