@@ -94,7 +94,7 @@ from app.routes import (
     fintech_lender_routes,
     fintech_loan_routes,
 )
-
+from app.routes import b2c_integration_routes
 
 logger = logging.getLogger(__name__)
 
@@ -190,6 +190,8 @@ app.include_router(fintech_loan_routes.router, prefix=f"{settings.API_V1_PREFIX}
 app.include_router(fintech_credit_checks_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
 app.include_router(status_label_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
 app.include_router(verification_settings_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(b2c_integration_routes.router, prefix=settings.API_V1_PREFIX)
+
 
 # Public webhook (no /api/v1 prefix)
 app.include_router(webhook_routes.router)                    

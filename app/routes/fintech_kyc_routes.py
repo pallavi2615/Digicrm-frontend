@@ -508,51 +508,6 @@ async def upload_kyc(
     return doc
 
 
-@router.get("/kyc/{doc_id}/download")
-def download_kyc(
-    doc_id: int,
-    inline: bool = Query(False),
-    db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
-):
-    check_module_access(db, user, "loans")
-
-    doc = _get_doc(db, doc_id, user)
-
-    if not doc.file_url:
-        raise HTTPException(
-            status_code=404,
-            detail="Document file URL not found"
-        )
-
-    file_path = stored_path(KYC_DIR, doc.file_url)
-
-    if not os.path.isfile(file_path):
-        raise HTTPException(
-            status_code=404,
-            detail="Document file not found on server"
-        )
-
-    filename = (
-        doc.file_name or
-        f"kyc_{doc.id}{os.path.splitext(file_path)[1]}"
-    )
-    filename = filename.replace("\\", "/").split("/")[-1]
-
-    media_type = (
-        mimetypes.guess_type(filename)[0]
-        or "application/octet-stream"
-    )
-
-    return FileResponse(
-        path=file_path,
-        filename=filename,
-        media_type=media_type,
-        content_disposition_type=(
-            "inline" if inline else "attachment"
-        ),
-    )
-
 
 @router.delete("/kyc/{doc_id}")
 def delete_kyc(doc_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):

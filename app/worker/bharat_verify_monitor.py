@@ -55,7 +55,6 @@ def check_bharat_verify_balance():
     if balance < 5000:
         print(f"⚠️ BharatEVerify balance LOW: ₹{balance}")
         
-
 def start_bharat_verify_monitor():
     scheduler.add_job(
         check_bharat_verify_balance,
