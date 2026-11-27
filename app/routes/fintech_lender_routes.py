@@ -46,8 +46,10 @@ def list_lenders(
         q = q.filter(or_(Lender.name.ilike(like), Lender.short_code.ilike(like)))
     rows = q.order_by(Lender.name.asc()).offset(skip).limit(limit).all()
     if product:      # JSON column → filter in Python (works on every DB)
-        p = product.lower()
-        rows = [r for r in rows if p in [str(x).lower() for x in (r.supported_products or [])]]
+        from app.services.loan_products import normalize_loan_type
+        p, pk = product.lower(), normalize_loan_type(product)
+        rows = [r for r in rows if p in [str(x).lower() for x in (r.supported_products or [])]
+                or (pk and pk in {normalize_loan_type(x) for x in (r.supported_products or [])})]
     return rows
 
 

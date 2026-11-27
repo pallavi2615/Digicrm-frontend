@@ -923,6 +923,7 @@
 # All business rules live here so routes stay thin.
 
 import hashlib
+import re
 import os
 import uuid
 from datetime import datetime, timezone
@@ -933,9 +934,10 @@ from sqlalchemy.orm import Session
 
 from app.models.fintech import (
     Commission, CommissionStatus, CreditCheck, DocStatus,
-    KYCDocument, LoanApplication, LoanStage, LoanStageHistory,
+    KYCDocument, Lender, LoanApplication, LoanStage, LoanStageHistory,
 )
 from app.models.tenant import Tenant # ⭐ Tenant import kiya
+from app.services import loan_products
 
 TDS_PCT = float(os.getenv("COMMISSION_TDS_PCT", "2"))
 
@@ -988,10 +990,10 @@ def required_doc_groups(db: Session, loan: LoanApplication) -> List[dict]:
     tenant = db.query(Tenant).filter(Tenant.id == loan.tenant_id).first()
     
     # 2. Default country UK maan lein, agar launch_config mein mile toh wahi use karein
-    tenant_country = "UK" 
+    tenant_country = "IN"
     if tenant and tenant.launch_config:
         step1 = tenant.launch_config.get("step1", {})
-        tenant_country = step1.get("country", "UK").upper()
+        tenant_country = (step1.get("country") or "IN").upper()
 
     groups = []
     
@@ -1070,49 +1072,25 @@ def required_doc_groups(db: Session, loan: LoanApplication) -> List[dict]:
             },
         ]
         
-    # ⭐ Agar Country India hai (ya koi aur)
+    # ⭐ India (default): documents depend on the LOAN TYPE (+ employment type + loan details)
     else:
-        groups = [
-            {
-                "label": "Identity Proof (KYC)",
-                "category": "identity",
-                "types": ["aadhaar", "pan", "voter_id", "passport", "driving_license"],
-            },
-            {
-                "label": "Address Proof",
-                "category": "address",
-                "types": ["utility_bill", "rent_agreement", "bank_statement_address"],
-            },
-            {
-                "label": "Income & Employment Proof",
-                "category": "income",
-                "types": ["salary_slip", "form_16", "itr", "bank_statement", "gst_returns"],
-            },
-            {
-                "label": "Property Documents",
-                "category": "property",
-                "types": ["property_papers", "sale_deed", "noc"],
-            },
-            {
-                "label": "Other / Custom",
-                "category": "other",
-                "types": ["photograph", "signature", "other"],
-            },
-        ]
-    
+        groups = loan_products.document_groups(
+            loan.loan_type, loan_products.getter_for_loan(loan),
+            employment=getattr(getattr(loan, "employment_type", None), "value", getattr(loan, "employment_type", None)),
+        )
+
     return groups
 
 def document_checklist(db: Session, loan: LoanApplication) -> List[dict]:
     docs = db.query(KYCDocument).filter(
         KYCDocument.loan_id == loan.id, KYCDocument.tenant_id == loan.tenant_id
     ).all()
-    
+
     out = []
-    # ⭐ Yahan db pass karna zaroori hai
     for g in required_doc_groups(db, loan):
         matched = [d for d in docs if d.doc_type in g["types"]]
         statuses = {d.status for d in matched}
-        
+
         if DocStatus.VERIFIED in statuses:
             st = "verified"
         elif DocStatus.PENDING in statuses:
@@ -1121,35 +1099,88 @@ def document_checklist(db: Session, loan: LoanApplication) -> List[dict]:
             st = "rejected"
         else:
             st = "missing"
-        
+
+        required = g.get("required", True)          # UK groups carry no flag -> required
         out.append({
             "label": g["label"],
             "category": g["category"],
             "accepted_types": g["types"],
+            "accepted_documents": g.get("accepted_documents") or loan_products.type_labels(g["types"]),
             "status": st,
             "doc_ids": [d.id for d in matched],
             "stage_required_at": "docs_pending",
-            "is_blocking": st != "verified",
+            "is_required": required,
+            "conditional": g.get("conditional", False),
+            "note": g.get("note", ""),
+            "is_blocking": required and st != "verified",     # optional documents never block
         })
-    
+
     return out
+
+CORE_FIELD_LABELS = {
+    "loan_type": "Loan type", "loan_amount": "Loan amount", "tenure_months": "Tenure",
+    "interest_rate": "Interest rate", "applicant_name": "Applicant name",
+    "applicant_phone": "Applicant phone", "lender_id": "Lender",
+}
+
+
+def tenant_criteria_overrides(db: Session, tenant_id: int, key: Optional[str]) -> Optional[dict]:
+    """Per-tenant overrides:  tenant.launch_config["loan_criteria"] = {"personal": {"min_income": 20000}}"""
+    if not key:
+        return None
+    tenant = db.query(Tenant).filter(Tenant.id == tenant_id).first()
+    cfg = (getattr(tenant, "launch_config", None) or {}).get("loan_criteria") or {}
+    return cfg.get(key)
+
+
+def loan_criteria_overrides(db: Session, loan: LoanApplication) -> Optional[dict]:
+    return tenant_criteria_overrides(db, loan.tenant_id, loan_products.normalize_loan_type(loan.loan_type))
+
+
+def loan_criteria(db: Session, loan: LoanApplication) -> List[dict]:
+    """Every eligibility rule of this loan's type evaluated on the application as it is now."""
+    if not loan_products.normalize_loan_type(loan.loan_type):
+        return []
+    lender = db.query(Lender).filter(Lender.id == loan.lender_id).first() if loan.lender_id else None
+    return loan_products.evaluate_criteria(
+        loan.loan_type, loan_products.getter_for_loan(loan),
+        lender=lender, overrides=loan_criteria_overrides(db, loan),
+    )
+
+
+CORE_FIELD_LABELS = {
+    "loan_type": "Loan type", "loan_amount": "Loan amount", "tenure_months": "Tenure",
+    "interest_rate": "Interest rate", "applicant_name": "Applicant name",
+    "applicant_phone": "Applicant phone", "lender_id": "Lender",
+}
+
 
 def submission_readiness(db: Session, loan: LoanApplication) -> dict:
     blockers = []
-    REQUIRED_FIELDS = [
-        "loan_type", "loan_amount", "tenure_months", "interest_rate",
-        "applicant_name", "applicant_phone", "employment_type", "lender_id",
-    ]
-    missing = [f for f in REQUIRED_FIELDS if getattr(loan, f) in (None, "")]
+
+    # 1. core fields (every loan type) + the fields THIS loan type needs (property, business, vehicle, ...)
+    missing = [CORE_FIELD_LABELS[f] for f in CORE_FIELD_LABELS if getattr(loan, f) in (None, "")]
+    if loan_products.normalize_loan_type(loan.loan_type):
+        missing += loan_products.missing_required_fields(loan)
+    elif not loan.employment_type:                      # unknown / custom loan type: keep the old rule
+        missing.append("Employment type")
     if missing:
         blockers.append({
             "type": "missing_fields",
             "fields": missing,
-            "message": f"Complete applicant/loan details: {', '.join(missing)}"
+            "message": f"Complete application details: {', '.join(missing)}"
         })
-    
+
+    # 2. ELIGIBILITY – the applicant must meet the criteria of the loan type (age, income, FOIR, LTV, score, lender limits ...)
+    criteria = loan_criteria(db, loan)
+    for r in criteria:
+        if r["ok"] is False:
+            blockers.append({"type": "eligibility", "rule": r["id"], "message": f"Criteria not met: {r['message']}"})
+
+    # 3. documents – only REQUIRED groups block submission
     checklist = document_checklist(db, loan)
-    stage_docs = [c for c in checklist if c["stage_required_at"] in ("docs_pending", "submitted_to_bank")]
+    stage_docs = [c for c in checklist
+                  if c.get("is_required", True) and c["stage_required_at"] in ("docs_pending", "submitted_to_bank")]
     not_ok = [c["label"] for c in stage_docs if c["status"] != "verified"]
     if not_ok:
         blockers.append({
@@ -1157,7 +1188,8 @@ def submission_readiness(db: Session, loan: LoanApplication) -> dict:
             "items": not_ok,
             "message": f"Documents not verified yet: {', '.join(not_ok)}"
         })
-    
+
+    # 4. bureau score
     has_score = loan.cibil_score or db.query(CreditCheck.id).filter(
         CreditCheck.loan_id == loan.id, CreditCheck.cibil_score.isnot(None)
     ).first()
@@ -1166,11 +1198,12 @@ def submission_readiness(db: Session, loan: LoanApplication) -> dict:
             "type": "credit_check",
             "message": "Run a credit bureau check first"
         })
-    
+
     return {
         "ready": not blockers,
         "blockers": blockers,
         "checklist": checklist,
+        "criteria": criteria,
         "required_for_submission": [c["label"] for c in stage_docs],
     }
 
@@ -1228,15 +1261,171 @@ def lead_is_won(lead: Any) -> bool:
             return True
     return False
 
+def _norm(k: Any) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(k).lower())
+
+
+# concept -> accepted (normalised) key names. Qualification forms are tenant-customisable, so keys vary:
+# "loan_type" / "loanType" / "LoanType" / "Product" all normalise to a known alias.
+_CONCEPTS = {
+    "loan_type":  ("loantype", "loan", "loanproduct", "product", "producttype", "loancategory", "loanfor", "typeofloan", "loanname", "loanrequirement"),
+    "pan":        ("pan", "pannumber", "panno", "pancard", "pancardnumber"),
+    "dob":        ("dob", "dateofbirth", "birthdate"),
+    "aadhaar":    ("aadhaar", "aadhar", "aadhaarnumber", "aadharnumber", "aadhaarno"),
+    "employment": ("employment", "employmenttype", "occupation", "employmentstatus", "professiontype"),
+    "income":     ("monthlyincome", "income", "netincome", "monthlysalary", "salary", "netsalary"),
+    "amount":     ("loanamount", "amount", "requestedamount", "expectedamount", "amountrequired", "requiredamount", "loanrequired"),
+    "tenure":     ("tenure", "tenuremonths", "loantenure", "tenureinmonths"),
+    "rate":       ("interestrate", "roi", "rateofinterest"),
+    "emi":        ("existingemi", "existingemis", "currentemi"),
+    "company":    ("company", "companyname", "employer", "employername", "organisation", "organization", "businessname"),
+}
+
+
+def collect_lead_answers(db: Session, lead: Any) -> dict:
+    """normalised-key -> value, from the lead's custom fields AND every qualification submission
+    (newest answer wins, older submissions only fill gaps)."""
+    merged: dict = {}
+
+    def feed(d):
+        if isinstance(d, dict):
+            for k, v in d.items():
+                if v not in (None, "") and _norm(k) not in merged:
+                    merged[_norm(k)] = v
+
+    try:
+        from app.models.lead_qualification import LeadQualificationResponse as R
+        rows = db.query(R).filter(R.lead_id == lead.id, R.tenant_id == lead.tenant_id).order_by(R.submitted_at.desc()).all()
+        for r in rows:
+            feed(r.answers)
+    except Exception:                                   # qualification module not installed / no table
+        pass
+    feed(getattr(lead, "custom_fields", None))
+    return merged
+
+
+def _pick(answers: dict, concept: str):
+    for a in _CONCEPTS[concept]:
+        v = answers.get(a)
+        if v not in (None, ""):
+            return v
+    return None
+
+
+def _num(v):
+    try:
+        return float(str(v).replace(",", "").replace("₹", "").strip()) if v not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _to_datetime(v):
+    s_ = str(v or "").strip()
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%m/%d/%Y", "%d.%m.%Y"):
+        try:
+            return datetime.strptime(s_[:10], fmt)
+        except ValueError:
+            continue
+    return None
+
+
+def _employment_from_text(v) -> Optional[str]:
+    t = str(v or "").strip().lower()
+    if not t:
+        return None
+    if "student" in t: return "student"
+    if "retire" in t or "pension" in t: return "retired"
+    if "self" in t or "professional" in t: return "self_employed"
+    if "business" in t or "proprietor" in t or "owner" in t: return "business"
+    if "salar" in t or "employee" in t or "service" in t: return "salaried"
+    return None
+
+
+def apply_lead_data(loan: LoanApplication, lead: Any, answers: dict) -> bool:
+    """Fill EMPTY loan fields from the lead + qualification answers. Never overwrites what is already there.
+    Returns True if anything changed."""
+    before = (loan.loan_type, loan.applicant_pan, loan.applicant_dob, loan.employment_type, loan.monthly_income,
+              loan.loan_amount, loan.tenure_months, dict(loan.custom_fields or {}))
+
+    if not loan.loan_type:
+        raw = _pick(answers, "loan_type")
+        if raw:
+            loan.loan_type = loan_products.canonical_label(str(raw))
+    if not loan.applicant_pan:
+        v = str(_pick(answers, "pan") or "").strip().upper()
+        if re.fullmatch(r"[A-Z]{5}[0-9]{4}[A-Z]", v):
+            loan.applicant_pan = v
+    if not loan.applicant_dob:
+        d = _to_datetime(_pick(answers, "dob"))
+        if d:
+            loan.applicant_dob = d
+    if not loan.applicant_aadhaar:
+        digits = re.sub(r"\D", "", str(_pick(answers, "aadhaar") or ""))
+        if len(digits) == 12:
+            loan.applicant_aadhaar = "XXXXXXXX" + digits[-4:]     # never store the full number
+    if not loan.employment_type:
+        e = _employment_from_text(_pick(answers, "employment"))
+        if e:
+            loan.employment_type = e
+    for attr, concept in (("monthly_income", "income"), ("loan_amount", "amount"), ("interest_rate", "rate"), ("existing_emis", "emi")):
+        if getattr(loan, attr, None) in (None, ""):
+            n_ = _num(_pick(answers, concept))
+            if n_ is not None:
+                setattr(loan, attr, n_)
+                if attr == "loan_amount" and not loan.requested_amount:
+                    loan.requested_amount = n_
+    if not loan.tenure_months:
+        t_ = _num(_pick(answers, "tenure"))
+        if t_:
+            loan.tenure_months = int(t_)
+    if not loan.company_name:
+        loan.company_name = _pick(answers, "company") or getattr(lead, "company_name", None)
+
+    # every other answer that matches a field of THIS loan type's form (by key or by label)
+    key = loan_products.normalize_loan_type(loan.loan_type)
+    if key:
+        for f in loan_products.product_fields(key):
+            val = answers.get(_norm(f["key"]))
+            if val in (None, ""):
+                val = answers.get(_norm(f["label"]))
+            if val in (None, "") or f["key"] == "employment_type":
+                continue
+            conv = _num(val) if f["type"] == "number" else (str(val).strip().lower() in ("true", "yes", "1") if f["type"] == "boolean" else val)
+            if f["target"] == "column":
+                if getattr(loan, f["key"], None) in (None, ""):
+                    setattr(loan, f["key"], conv)
+            elif f["key"] not in (loan.custom_fields or {}):
+                loan.custom_fields = {**(loan.custom_fields or {}), f["key"]: conv}
+
+    after = (loan.loan_type, loan.applicant_pan, loan.applicant_dob, loan.employment_type, loan.monthly_income,
+             loan.loan_amount, loan.tenure_months, dict(loan.custom_fields or {}))
+    return before != after
+
+
+def sync_loan_from_lead(db: Session, loan: LoanApplication, lead: Any) -> bool:
+    """Pull (again) whatever the lead / qualification now knows into EMPTY fields of an existing loan."""
+    changed = apply_lead_data(loan, lead, collect_lead_answers(db, lead))
+    if not (loan.custom_fields or {}).get("_lead_synced"):
+        loan.custom_fields = {**(loan.custom_fields or {}), "_lead_synced": True}
+        changed = True
+    return changed
+
+
 def create_draft_from_lead(db: Session, lead: Any, user_id: int) -> LoanApplication:
+    """Won lead -> loan application. The loan TYPE chosen during lead qualification decides which
+    form / documents / lenders / criteria the agent sees next, so the qualification answers
+    (loan type, DOB, PAN, employment, income ...) are carried over here."""
     existing = db.query(LoanApplication).filter(
         LoanApplication.tenant_id == lead.tenant_id, LoanApplication.lead_id == lead.id
     ).first()
     if existing:
         return existing
 
-    amount = _first(lead, ("deal_value", "value", "amount", "expected_value", "budget"))
+    answers = collect_lead_answers(db, lead)
+    amount = _first(lead, ("deal_value", "value", "amount", "expected_value", "estimated_value", "budget")) \
+        or _num(_pick(answers, "amount"))
     owner = _first(lead, ("assigned_to", "owner_id", "agent_id")) or user_id
+
     loan = LoanApplication(
         tenant_id=lead.tenant_id,
         lead_id=lead.id,
@@ -1248,7 +1437,9 @@ def create_draft_from_lead(db: Session, lead: Any, user_id: int) -> LoanApplicat
         applicant_email=_first(lead, ("email",)),
         loan_amount=amount, requested_amount=amount,
         source="lead", stage=LoanStage.DOCS_PENDING, stage_updated_at=utc_now(),
+        custom_fields={"_lead_synced": True},
     )
+    apply_lead_data(loan, lead, answers)
     db.add(loan)
     db.flush()
     record_history(db, loan, None, LoanStage.DOCS_PENDING.value, user_id, "Created from won lead")
@@ -1284,8 +1475,70 @@ class MockBureauProvider:
             "reference": f"MOCK-{uuid.uuid4().hex[:10].upper()}",
         }
 
+class BharatBureauProvider:
+    """Real CIBIL pull through DigiVerification  (POST /api/v7/cibil-bureau-report)."""
+    name = "bharat"
+
+    def fetch(self, *, bureau: str, pan: str, name: Optional[str] = None,
+              dob=None, phone: Optional[str] = None) -> dict:
+        from app.services.bharat_verify_client import bharat_verify_client
+        from app.services.ocr_parser import find_first
+
+        digits = "".join(ch for ch in (phone or "") if ch.isdigit())[-10:]
+        if not pan:
+            raise BureauError("PAN is required for a bureau check")
+        if not name:
+            raise BureauError("Applicant name is required for a bureau check")
+        if len(digits) != 10:
+            raise BureauError("A valid 10-digit applicant mobile number is required for a bureau check")
+
+        try:
+            raw = bharat_verify_client.verify_credit_bureau(pan, name, digits)
+        except Exception as e:                      # network / HTTP errors from the client
+            raise BureauError(str(e))
+
+        if not isinstance(raw, dict) or raw.get("status") is not True:
+            raise BureauError((raw or {}).get("message") or "Credit bureau request failed")
+
+        d = raw.get("data") or {}
+        score = find_first(d, ("credit_score", "cibil_score", "score"))
+        try:
+            score = int(str(score).strip())
+        except (TypeError, ValueError):
+            raise BureauError("Bureau responded without a credit score")
+
+        def _num(keys, cast):
+            v = find_first(d, keys)
+            try:
+                return cast(str(v).replace(",", "")) if v not in (None, "") else None
+            except (TypeError, ValueError):
+                return None
+
+        ref = find_first(d, ("reference_id", "request_id", "transaction_id")) or raw.get("request_id")
+        holder = find_first(d, ("consumer_name", "applicant_name", "full_name", "fullname", "holder_name"))
+        return {
+            "holder_name": str(holder).strip() if holder else None,
+            "cibil_score": score,
+            "enquiries_last_6m": _num(("enquiries_last_6m", "enquiry_count", "enquiries"), int),
+            "active_loans": _num(("active_loans", "active_accounts", "total_active_accounts"), int),
+            "overdue_amount": _num(("overdue_amount", "total_overdue", "overdue"), float),
+            "report_url": find_first(d, ("report_url", "pdf_url", "report_link")),
+            "reference": str(ref)[:100] if ref else None,
+        }
+
+
 def get_bureau_provider():
-    kind = os.getenv("BUREAU_PROVIDER", "mock").lower()
+    """
+    BUREAU_PROVIDER=bharat -> real CIBIL pull
+    BUREAU_PROVIDER=mock   -> fake deterministic score (dev only)
+    Not set: real provider when the DigiVerification secret is configured, otherwise mock.
+    """
+    kind = os.getenv("BUREAU_PROVIDER", "").lower()
+    if not kind:
+        from app.core.config import settings
+        kind = "bharat" if getattr(settings, "BHARAT_VERIFY_SECRET_KEY", "") else "mock"
     if kind == "mock":
         return MockBureauProvider()
+    if kind in ("bharat", "digiverify", "digiverification"):
+        return BharatBureauProvider()
     raise NotImplementedError(f"Bureau provider '{kind}' is not implemented yet")

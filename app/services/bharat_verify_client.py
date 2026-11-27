@@ -249,6 +249,7 @@ class BharatVerifyClient:
         method: str,
         path: str,
         json_body: Optional[Dict[str, Any]] = None,
+        timeout: int = 30,
     ) -> Any:
         url = f"{self.base_url}{path}"
 
@@ -258,7 +259,7 @@ class BharatVerifyClient:
                 url,
                 headers=self._headers(),
                 json=json_body,
-                timeout=30,
+                timeout=timeout,
             )
             r.raise_for_status()
             return r.json()
@@ -368,6 +369,29 @@ class BharatVerifyClient:
             "/api/v7/cibil-bureau-report",
             json_body={"pan": pan.upper(), "fullname": name, "mobile": mobile, "consent": "Y"},
         )
+
+    # ═══════════════════════════════════════════════════════
+    # OCR  (image -> text fields)
+    # ═══════════════════════════════════════════════════════
+    def ocr(
+        self,
+        doc_type: str,
+        front_image: str,
+        back_image: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        POST /api/v7/ocr
+        doc_type : PAN | VOTER | DL | AADHAAR | PASSPORT
+        images   : "data:image/jpeg;base64,...." strings
+        """
+        # The API validates doc_back_image as REQUIRED for every doc type (even PAN, which has
+        # no back side). When there is no separate back image, send the front image again.
+        body: Dict[str, Any] = {
+            "doc_front_image": front_image,
+            "doc_back_image": back_image or front_image,
+            "doc_type": doc_type.upper(),
+        }
+        return self._request("POST", "/api/v7/ocr", json_body=body, timeout=60)
 
 
 bharat_verify_client = BharatVerifyClient()

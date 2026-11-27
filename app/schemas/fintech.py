@@ -990,8 +990,27 @@ class LoanFields(BaseModel):
     source: Optional[str] = Field(None, max_length=50)
     notes: Optional[str] = None
     tags: Optional[List[str]] = None
+    custom_fields: Optional[Dict[str, Any]] = None     # loan-type specific answers (property / business / vehicle / ...)
 
 class _LoanInput(LoanFields):
+    @field_validator("custom_fields")
+    @classmethod
+    def _custom(cls, v):
+        if v is None:
+            return None
+        if len(v) > 80:
+            raise ValueError("Too many custom fields")
+        out = {}
+        for k, val in v.items():
+            if not re.fullmatch(r"[a-z][a-z0-9_]{0,59}", str(k)):
+                raise ValueError(f"Invalid field key: {k}")
+            if isinstance(val, str):
+                val = val.strip()[:1000]
+            elif val is not None and not isinstance(val, (int, float, bool)):
+                raise ValueError(f"Field '{k}' must be text, a number or yes/no")
+            out[k] = val
+        return out
+
     @field_validator("applicant_pan", "co_applicant_pan")
     @classmethod
     def _pan(cls, v):
@@ -1132,6 +1151,7 @@ class KYCUploadResponse(BaseModel):
     uploaded_by: Optional[int] = None
     created_at: datetime
     expiry_date: Optional[datetime] = None
+    ocr: Optional[Dict[str, Any]] = None      # latest OCR / auto-verification summary
     model_config = ConfigDict(from_attributes=True)
 
     @model_validator(mode="after")

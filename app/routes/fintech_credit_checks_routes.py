@@ -16,34 +16,19 @@ from app.models.user import User
 from app.schemas.fintech import (
     CreditCheckCreate, CreditCheckRefresh, CreditCheckResponse, CreditCheckResult,
 )
-from app.services.fintech_workflow import BureauError, get_bureau_provider, score_band, utc_now
+from app.services.credit_check_service import pull_credit_check
+from app.services.fintech_workflow import score_band
 
 router = APIRouter()
 
 
 def _execute(db: Session, user: User, *, bureau: str, loan: Optional[LoanApplication],
              lead_id: Optional[int], pan: str, name: Optional[str], dob, phone: Optional[str]) -> CreditCheck:
-    try:
-        res = get_bureau_provider().fetch(bureau=bureau, pan=pan, name=name, dob=dob, phone=phone)
-    except NotImplementedError as e:
-        raise HTTPException(501, str(e))
-    except BureauError as e:
-        raise HTTPException(502, f"Bureau error: {e}")
-
-    band, risk = score_band(res["cibil_score"])
-    check = CreditCheck(
-        tenant_id=user.tenant_id, lead_id=lead_id, loan_id=loan.id if loan else None,
-        bureau_name=bureau, report_type="Individual",
-        cibil_score=res["cibil_score"], score_band=band, risk_category=risk,
-        enquiries_last_6m=res.get("enquiries_last_6m"), active_loans=res.get("active_loans"),
-        overdue_amount=res.get("overdue_amount"), report_url=res.get("report_url"),
-        provider_reference=res.get("reference"),
-        consent_given=True, consent_at=utc_now(), fetched_by=user.id, fetched_at=utc_now(),
+    # Wallet charge + real bureau call + CreditCheck row live in credit_check_service
+    return pull_credit_check(
+        db, user, bureau=bureau, loan=loan, lead_id=lead_id,
+        pan=pan, name=name, dob=dob, phone=phone,
     )
-    db.add(check)
-    if loan:
-        loan.cibil_score = check.cibil_score        # keep applicant file in sync
-    return check
 
 
 @router.post("/credit-checks", response_model=CreditCheckResponse, status_code=201)

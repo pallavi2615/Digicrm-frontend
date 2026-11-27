@@ -16,6 +16,7 @@ from app.models.user import User
 from app.models.digiverify import VerificationCheck
 from app.services import wallet_service
 from app.services.bharat_verify_client import bharat_verify_client
+from app.services.ocr_parser import parse_ocr
 
 logger = logging.getLogger(__name__)
 
@@ -308,7 +309,66 @@ def _verify_credit_bureau(pan: str, name: str, mobile: str) -> Dict[str, Any]:
         return {"status": "error", "data": {"message": str(e)}}
 
 
+# our doc_type  ->  DigiVerification OCR doc_type
+OCR_DOC_TYPES = {
+    "pan": "PAN",
+    "aadhaar": "AADHAAR",
+    "voter_id": "VOTER",
+    "driving_license": "DL",
+    "passport": "PASSPORT",
+}
+
+
+def _verify_ocr(doc_type: str, front: str, back: Optional[str] = None) -> Dict[str, Any]:
+    """Call the OCR API and return normalised fields. Full numbers are returned in
+    data["_parsed"] for the caller only — run_check() strips them before saving to DB."""
+    try:
+        provider_type = OCR_DOC_TYPES.get(doc_type)
+        if not provider_type:
+            return {"status": "failed", "data": {"valid": False, "reason": f"OCR not supported for {doc_type}"}}
+
+        raw = bharat_verify_client.ocr(provider_type, front, back)
+
+        if not raw or not isinstance(raw, dict):
+            return {"status": "failed", "data": {"valid": False, "reason": "Empty response from OCR API"}}
+
+        if raw.get("status") is not True:
+            return {
+                "status": "failed",
+                "data": {
+                    "valid": False,
+                    "reason": raw.get("message") or "OCR failed",
+                    "status_code": raw.get("status_code"),
+                },
+            }
+
+        d = raw.get("data")
+        parsed = parse_ocr(doc_type, d if d is not None else raw)
+        logger.info("OCR ok doc_type=%s response_keys=%s", doc_type, parsed.get("keys"))
+
+        return {
+            "status": "success",
+            "data": {
+                "valid": True,
+                "response_keys": parsed.get("keys"),
+                "message": raw.get("message"),
+                "status_code": raw.get("status_code"),
+                "_parsed": parsed,
+            },
+        }
+    except Exception as e:
+        logger.exception("OCR error: %s", e)
+        return {"status": "error", "data": {"message": str(e)}}
+
+
+def _storable(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Strip in-memory-only keys (anything starting with '_') before saving to DB."""
+    return {k: v for k, v in (data or {}).items() if not str(k).startswith("_")}
+
+
 def _call_provider(check_type: str, payload: dict) -> Dict[str, Any]:
+    if check_type == "ocr":
+        return _verify_ocr(payload["doc_type"], payload["front"], payload.get("back"))
     if check_type == "pan":
         return _verify_pan(payload["pan"], payload.get("name"))
     if check_type == "aadhaar":
@@ -371,6 +431,8 @@ def run_check(
     try:
         result = _call_provider(check_type, payload)
         status = result.get("status", "error")
+        # in-memory only (NOT a DB column): full provider data incl. unmasked numbers
+        check.live_data = result.get("data", {})
 
         # ⭐ On failure OR error → REFUND
         if status in ("error", "failed"):
@@ -380,7 +442,7 @@ def run_check(
                 or result.get("data", {}).get("reason")
                 or "Verification failed"
             )
-            check.result = result.get("data", {})
+            check.result = _storable(result.get("data", {}))
             check.completed_at = datetime.utcnow()
 
             # ⭐ REFUND — provider fail pe paisa wapas
@@ -399,7 +461,7 @@ def run_check(
                     logger.exception("Refund failed: %s", refund_err)
         else:
             check.status = "success"
-            check.result = result.get("data", {})
+            check.result = _storable(result.get("data", {}))
             check.completed_at = datetime.utcnow()
 
     except Exception as e:

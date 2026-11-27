@@ -6,7 +6,7 @@ import os
 from datetime import datetime
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import desc, or_
 from sqlalchemy.orm import Session
@@ -25,8 +25,11 @@ from app.schemas.fintech import (
     BulkStageUpdate, LoanCreate, LoanDisburse, LoanReject, LoanResponse, LoanSanction,
     LoanStageUpdate, LoanSubmit, LoanTransition, LoanUpdate,
 )
+from app.services.kyc_ocr_service import attach_ocr
+from app.services import loan_products
 from app.services.fintech_workflow import (
     ALLOWED_TRANSITIONS, assert_transition, calc_emi, create_draft_from_lead, lead_is_won,
+    sync_loan_from_lead, tenant_criteria_overrides,
     new_application_number, record_history, resolve_payout_pct, submission_readiness,
     upsert_commission, utc_now,
 )
@@ -58,14 +61,27 @@ def _apply_update(db: Session, user: User, loan: LoanApplication, payload: LoanU
     if loan.stage == LoanStage.DISBURSED:
         raise HTTPException(409, "Disbursed loan cannot be edited")
     data = payload.model_dump(exclude_unset=True)
+    custom = data.pop("custom_fields", None)
     for k in NON_NULLABLE_ON_UPDATE:
         if k in data and data[k] is None:
             data.pop(k)
     validate_refs(db, user, data)
     for k, v in data.items():
         setattr(loan, k, v)
+    if custom is not None:                       # merge (send "" / null to clear a key)
+        merged = {**(loan.custom_fields or {}), **custom}
+        loan.custom_fields = {k: v for k, v in merged.items() if v not in (None, "")}
     if {"loan_amount", "interest_rate", "tenure_months"} & data.keys() and loan.stage != LoanStage.SANCTIONED:
         loan.emi_amount = calc_emi(loan.loan_amount, loan.interest_rate, loan.tenure_months)
+    if {"loan_amount", "lender_id"} & data.keys() and loan.stage != LoanStage.SANCTIONED:
+        _set_processing_fee(db, loan)
+
+
+def _set_processing_fee(db: Session, loan: LoanApplication) -> None:
+    """Processing fee = lender's fee % x loan amount (indicative, shown to the applicant)."""
+    lender = _lender_of(db, loan)
+    if lender and lender.processing_fee_pct and loan.loan_amount:
+        loan.processing_fee = round(loan.loan_amount * lender.processing_fee_pct / 100, 2)
 
 
 # ── stage actions (shared by dedicated endpoints, /stage and bulk) ──
@@ -218,6 +234,7 @@ def create_loan(payload: LoanCreate, db: Session = Depends(get_db), user: User =
     )
     db.add(loan)
     db.flush()
+    _set_processing_fee(db, loan)
     record_history(db, loan, None, LoanStage.DOCS_PENDING.value, user.id, "Application created")
     db.commit()
     db.refresh(loan)
@@ -243,6 +260,22 @@ def create_loan_from_lead(
     loan = create_draft_from_lead(db, lead, user.id)
     if payload:
         _apply_update(db, user, loan, payload)
+    db.commit()
+    db.refresh(loan)
+    return loan
+
+
+@router.post("/loans/{loan_id}/sync-from-lead", response_model=LoanResponse)
+def sync_from_lead(loan_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Pull the lead's qualification answers (loan type, DOB, PAN, employment, income ...) into the EMPTY fields of this application."""
+    check_feature_access(db, user, "loans", "edit")
+    loan = get_tenant_loan_or_404(db, loan_id, user)
+    if not loan.lead_id:
+        raise HTTPException(400, "This application was not created from a lead")
+    lead = get_tenant_lead_or_404(db, loan.lead_id, user.tenant_id)
+    sync_loan_from_lead(db, loan, lead)
+    if loan.emi_amount is None and loan.loan_amount and loan.interest_rate and loan.tenure_months:
+        loan.emi_amount = calc_emi(loan.loan_amount, loan.interest_rate, loan.tenure_months)
     db.commit()
     db.refresh(loan)
     return loan
@@ -427,38 +460,127 @@ def loan_history(loan_id: int, db: Session = Depends(get_db), user: User = Depen
              "changed_by": r.changed_by, "remarks": r.remarks, "created_at": r.created_at} for r in rows]
 
 
+def _lender_offers(lender: Lender, loan_type: Optional[str]) -> bool:
+    return loan_products.lender_offers(lender, loan_type)
+
+
+def _eligible_lenders(db: Session, tenant_id: int, loan_type: Optional[str], amount: Optional[float],
+                      tenure: Optional[int], include_excluded: bool = False) -> list:
+    """Active lenders for product + ticket size + tenure, best payout first. Each row carries the
+    interest range / fee / TAT the agent needs, and `suggested_rate` to pre-fill the form."""
+    key = loan_products.normalize_loan_type(loan_type)
+    prod = loan_products.PRODUCTS.get(key) if key else None
+    amt = amount or 0
+    out = []
+    for l in db.query(Lender).filter(Lender.tenant_id == tenant_id, Lender.is_active == True).all():  # noqa: E712
+        reason = None
+        if not _lender_offers(l, loan_type):
+            reason = f"Does not offer {loan_products.canonical_label(loan_type)}"
+        elif amt and l.min_ticket_size and amt < l.min_ticket_size:
+            reason = f"Minimum loan amount is {inr_plain(l.min_ticket_size)}"
+        elif amt and l.max_ticket_size and amt > l.max_ticket_size:
+            reason = f"Maximum loan amount is {inr_plain(l.max_ticket_size)}"
+        elif tenure and l.min_tenure_months and tenure < l.min_tenure_months:
+            reason = f"Minimum tenure is {l.min_tenure_months} months"
+        elif tenure and l.max_tenure_months and tenure > l.max_tenure_months:
+            reason = f"Maximum tenure is {l.max_tenure_months} months"
+        if reason and not include_excluded:
+            continue
+        out.append({
+            "id": l.id, "name": l.name, "short_code": l.short_code, "bank_type": l.bank_type, "logo_url": l.logo_url,
+            "eligible": reason is None, "reason": reason,
+            "payout_percentage": resolve_payout_pct(l, amt),
+            "interest_rate_min": l.interest_rate_min, "interest_rate_max": l.interest_rate_max,
+            "suggested_rate": l.interest_rate_min if l.interest_rate_min is not None else (prod["rate"]["min"] if prod else None),
+            "processing_fee_pct": l.processing_fee_pct,
+            "min_ticket_size": l.min_ticket_size, "max_ticket_size": l.max_ticket_size,
+            "min_tenure_months": l.min_tenure_months, "max_tenure_months": l.max_tenure_months,
+            "expected_sanction_days": l.expected_sanction_days,
+            "expected_disbursement_days": l.expected_disbursement_days,
+        })
+    return sorted(out, key=lambda x: (not x["eligible"], -x["payout_percentage"]))
+
+
+def inr_plain(n: float) -> str:
+    n = float(n)
+    if n >= 1e7: return f"₹{n / 1e7:g} Cr"
+    if n >= 1e5: return f"₹{n / 1e5:g} L"
+    return f"₹{n:,.0f}"
+
+
 @router.get("/loans/{loan_id}/eligible-lenders")
 def eligible_lenders(loan_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Active lenders matching product, ticket size and tenure – best payout first."""
     check_module_access(db, user, "loans")
     loan = get_tenant_loan_or_404(db, loan_id, user)
-    lt, amt, ten = (loan.loan_type or "").lower(), loan.loan_amount or 0, loan.tenure_months
-    out = []
-    for l in db.query(Lender).filter(Lender.tenant_id == user.tenant_id, Lender.is_active == True).all():  # noqa: E712
-        prods = [str(p).lower() for p in (l.supported_products or [])]
-        if prods and lt and lt not in prods:
-            continue
-        if l.min_ticket_size and amt < l.min_ticket_size: continue
-        if l.max_ticket_size and amt > l.max_ticket_size: continue
-        if ten and l.min_tenure_months and ten < l.min_tenure_months: continue
-        if ten and l.max_tenure_months and ten > l.max_tenure_months: continue
-        out.append({
-            "id": l.id, "name": l.name, "short_code": l.short_code, "bank_type": l.bank_type,
-            "payout_percentage": resolve_payout_pct(l, amt),
-            "interest_rate_min": l.interest_rate_min, "interest_rate_max": l.interest_rate_max,
-            "processing_fee_pct": l.processing_fee_pct,
-            "expected_sanction_days": l.expected_sanction_days,
-            "expected_disbursement_days": l.expected_disbursement_days,
-        })
-    return sorted(out, key=lambda x: x["payout_percentage"], reverse=True)
+    return _eligible_lenders(db, user.tenant_id, loan.loan_type, loan.loan_amount, loan.tenure_months)
+
+
+# ── Loan products: drive the dynamic application form ──
+@router.get("/loan-products")
+def list_loan_products(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Every loan type with its form fields, document rules and amount / tenure / rate limits."""
+    check_module_access(db, user, "loans")
+    return loan_products.all_public_products()
+
+
+@router.get("/loan-products/lenders")
+def loan_product_lenders(
+    loan_type: str = Query(...), loan_amount: Optional[float] = Query(None), tenure_months: Optional[int] = Query(None),
+    include_excluded: bool = Query(False),
+    db: Session = Depends(get_db), user: User = Depends(get_current_user),
+):
+    """Lenders available for a loan type / amount / tenure – used by the form BEFORE the application exists."""
+    check_module_access(db, user, "loans")
+    return _eligible_lenders(db, user.tenant_id, loan_type, loan_amount, tenure_months, include_excluded)
+
+
+@router.post("/loan-products/{key}/check")
+def check_loan_criteria(key: str, values: dict = Body(default={}),
+                        db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Live eligibility check for the values typed so far (age, income, FOIR, LTV, credit score, lender limits ...)."""
+    check_module_access(db, user, "loans")
+    k = loan_products.normalize_loan_type(key)
+    if not k:
+        raise HTTPException(404, "Unknown loan type")
+    vals = dict(values or {})
+    if not vals.get("emi_amount"):
+        vals["emi_amount"] = loan_products.emi_amount(
+            loan_products._num(vals.get("loan_amount")), loan_products._num(vals.get("interest_rate")),
+            loan_products._num(vals.get("tenure_months")))
+    lender = None
+    if vals.get("lender_id"):
+        lender = db.query(Lender).filter(Lender.id == int(vals["lender_id"]), Lender.tenant_id == user.tenant_id).first()
+    rules = loan_products.evaluate_criteria(k, loan_products.getter_for_values(vals), lender=lender,
+                                            overrides=tenant_criteria_overrides(db, user.tenant_id, k))
+    failed = [r for r in rules if r["ok"] is False]
+    return {"rules": rules, "passed": not failed, "failed": len(failed)}
+
+
+@router.post("/loan-products/{key}/documents")
+def preview_required_documents(key: str, values: dict = Body(default={}),
+                               db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Which documents will be required for the values entered so far (employment, amount, property papers ...)."""
+    check_module_access(db, user, "loans")
+    k = loan_products.normalize_loan_type(key)
+    if not k:
+        raise HTTPException(404, "Unknown loan type")
+    return loan_products.document_groups(k, loan_products.getter_for_values(values or {}), (values or {}).get("employment_type"))
 
 
 @router.get("/loans/{loan_id}/360")
 def get_loan_360(loan_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     check_module_access(db, user, "loans")
     loan = get_tenant_loan_or_404(db, loan_id, user)
+    if loan.lead_id and not (loan.custom_fields or {}).get("_lead_synced") and loan.stage == LoanStage.DOCS_PENDING:
+        try:                                            # one-time: older applications get the lead's qualification data
+            if sync_loan_from_lead(db, loan, get_tenant_lead_or_404(db, loan.lead_id, user.tenant_id)):
+                db.commit(); db.refresh(loan)
+        except HTTPException:
+            db.rollback()
     lender = _lender_of(db, loan)
     docs = db.query(KYCDocument).filter(KYCDocument.loan_id == loan.id).order_by(KYCDocument.id).all()
+    attach_ocr(db, user.tenant_id, docs)          # latest OCR / auto-verify summary per document
     commission = db.query(Commission).filter(Commission.loan_id == loan.id).first()
     checks = db.query(CreditCheck).filter(CreditCheck.loan_id == loan.id).order_by(desc(CreditCheck.fetched_at)).all()
     history = db.query(LoanStageHistory).filter(LoanStageHistory.loan_id == loan.id).order_by(LoanStageHistory.id).all()
@@ -477,6 +599,7 @@ def get_loan_360(loan_id: int, db: Session = Depends(get_db), user: User = Depen
             "id": d.id, "doc_type": v(d.doc_type), "doc_label": d.doc_label, "file_name": d.file_name,
             "download_url": f"/api/v1/fintech/kyc/{d.id}/download", "status": v(d.status),
             "verified_at": d.verified_at, "rejection_reason": d.rejection_reason,
+            "ocr": getattr(d, "ocr", None),
         } for d in docs],
         "document_checklist": ready["checklist"],
         "commission": {
@@ -493,7 +616,7 @@ def get_loan_360(loan_id: int, db: Session = Depends(get_db), user: User = Depen
         "timeline": [{"from": h.from_stage, "to": h.to_stage, "by": h.changed_by,
                       "remarks": h.remarks, "at": h.created_at} for h in history],
         "next_stages": sorted(s.value for s in ALLOWED_TRANSITIONS.get(loan.stage or LoanStage.DOCS_PENDING, set())),
-        "submission_readiness": {"ready": ready["ready"], "blockers": ready["blockers"]},
+        "submission_readiness": {"ready": ready["ready"], "blockers": ready["blockers"], "criteria": ready["criteria"]},
         "summary": {
             "docs_pending": sum(1 for d in docs if v(d.status) == "pending"),
             "docs_verified": sum(1 for d in docs if v(d.status) == "verified"),
