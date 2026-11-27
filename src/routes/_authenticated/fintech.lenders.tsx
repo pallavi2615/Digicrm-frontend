@@ -236,7 +236,7 @@ function LenderModal({ lender, onClose, onSaved }: { lender: Partial<Lender> | n
       <div>
         <div className="flex items-center justify-between mb-1.5">
           <p className="text-xs font-medium text-muted-foreground">Payout slabs <span className="font-normal">(optional — overrides payout % by disbursed amount)</span></p>
-          <button className={btnGhost + " !h-7 !px-2 text-xs"} onClick={() => setSlabs((s) => [...s, { min: s.length ? s[s.length - 1].max : "0", max: "", pct: "" }])}><Plus className="h-3.5 w-3.5" />Add slab</button>
+          <button className={btnGhost + " !h-7 px-2! text-xs"} onClick={() => setSlabs((s) => [...s, { min: s.length ? s[s.length - 1].max : "0", max: "", pct: "" }])}><Plus className="h-3.5 w-3.5" />Add slab</button>
         </div>
         {slabs.map((s, i) => (
           <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 mb-2">
@@ -285,7 +285,7 @@ function DealsModal({ lender, onClose }: { lender: Lender | null; onClose: () =>
           Commission: net expected <b className="text-foreground">{inr(st.commission_net_expected)}</b> · received <b className="text-foreground">{inr(st.commission_received)}</b>
         </p>
       )}
-      <select className={inputCls + " !w-auto"} value={stage} onChange={(e) => setStage(e.target.value)}>
+      <select className={inputCls + " w-auto!"} value={stage} onChange={(e) => setStage(e.target.value)}>
         <option value="">All stages</option>{STAGES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
       </select>
       {loading ? <Loading /> : !data?.deals.length ? <Empty text="No deals with this lender yet" /> : (
