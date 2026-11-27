@@ -243,12 +243,12 @@ export function SiteHeader() {
 
         <nav className="hidden md:flex items-center gap-6 mx-auto text-sm">
           {/* Book Your Demo */}
-          <Link
+          {/* <Link
             to="/contact"
             className="font-semibold text-primary hover:text-primary/80 transition-colors whitespace-nowrap"
           >
             Book Your Demo
-          </Link>
+          </Link> */}
 
           {/* Platform dropdown */}
           <MegaMenu label="Platform" align="left">

@@ -68,7 +68,7 @@ type TicketDetailData = {
 const attachmentHref = (url: string) => {
   if (/^https?:\/\//i.test(url)) return url;
   // Keep attachment URLs aligned with the working Tickets page configuration.
-  const base = (import.meta as any).env?.VITE_API_BASE_URL || "http://192.168.1.79:8000";
+  const base = (import.meta as any).env?.VITE_API_URL 
   return `${String(base).replace(/\/$/, "")}/${url.replace(/^\//, "")}`;
 };
 

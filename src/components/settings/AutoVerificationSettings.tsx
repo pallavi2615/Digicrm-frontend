@@ -90,7 +90,7 @@ export function AutoVerificationSettings() {
     { 
       key: "auto_verify_pan", 
       title: "PAN Card", 
-      desc: "Automatically verify PAN using BharatEVerify when uploaded.",
+      desc: "On upload, read the PAN image with OCR, check it against the PAN registry and mark it verified (≈ ₹13 per document).",
       icon: CreditCard,
       color: "text-blue-500",
       bg: "bg-blue-500/10"
@@ -98,7 +98,7 @@ export function AutoVerificationSettings() {
     { 
       key: "auto_verify_aadhaar", 
       title: "Aadhaar Card", 
-      desc: "Automatically validate Aadhaar number via API.",
+      desc: "On upload, read the Aadhaar image with OCR and validate the number (≈ ₹18 per document). Masked cards need manual review.",
       icon: Fingerprint,
       color: "text-emerald-500",
       bg: "bg-emerald-500/10"
@@ -122,7 +122,7 @@ export function AutoVerificationSettings() {
     { 
       key: "auto_verify_cibil", 
       title: "CIBIL Report", 
-      desc: "Fetch credit score automatically on loan creation.",
+      desc: "Pull the CIBIL score automatically once the applicant's PAN is verified from the uploaded image (≈ ₹25).",
       icon: FileText,
       color: "text-rose-500",
       bg: "bg-rose-500/10"

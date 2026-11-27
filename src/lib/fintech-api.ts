@@ -846,7 +846,7 @@ export const DOC_TYPES = INDIAN_DOCUMENT_CATEGORIES.flatMap((c) =>
 );
 
 export const EMPLOYMENT_TYPES = ["salaried", "self_employed", "business", "student", "retired"];
-export const LOAN_TYPES = ["Personal Loan", "Home Loan", "Business Loan", "Loan Against Property", "Auto Loan", "Gold Loan"];
+export const LOAN_TYPES = ["Personal Loan", "Home Loan", "Business Loan", "Loan Against Property", "Auto Loan", "Gold Loan", "Education Loan", "Vehicle Loan"];
 export const BUREAUS = ["CIBIL", "Experian", "Equifax", "CRIF"];
 
 // ═══════════════════════════════════════════════════════════
@@ -880,12 +880,35 @@ export interface Loan {
   lender_id?: number | null; agent_id?: number | null; created_at?: string; stage_updated_at?: string | null;
   disbursed_at?: string | null; rejection_reason?: string | null; bank_reference_number?: string | null;
   bank_contact_person?: string | null; sanction_letter_url?: string | null; sanction_conditions?: string | null;
+  // fields edited by the loan-type specific form
+  company_name?: string | null; designation?: string | null; work_experience?: number | null; existing_emis?: number | null;
+  down_payment?: number | null; property_address?: string | null; property_value?: number | null; property_type?: string | null;
+  property_doc_available?: boolean | null;
+  co_applicant_name?: string | null; co_applicant_pan?: string | null; co_applicant_income?: number | null; co_applicant_relation?: string | null;
+  custom_fields?: Record<string, any> | null;
 }
+
+/** Result of reading an ID image with OCR + auto-verification (see backend kyc_ocr_service). */
+export interface OcrSummary {
+  status: "verified" | "mismatch" | "unreadable" | "failed" | "extracted" | "skipped" | "unsupported";
+  message: string;
+  holder?: "applicant" | "co_applicant";
+  doc_type?: string | null;
+  /** Masked values only – full PAN / Aadhaar numbers never reach the browser. */
+  fields?: { number?: string; name?: string; father_name?: string; dob?: string; gender?: string };
+  checks?: Record<string, boolean | null>;
+  cibil?: { score?: number; band?: string; note?: string; error?: string } | null;
+  at?: string;
+}
+
+/** Document types the OCR API can read. */
+export const OCR_DOC_TYPES = ["pan", "aadhaar", "voter_id", "driving_license", "passport"];
 
 export interface KycDoc {
   id: number; doc_type: string; doc_label?: string | null; file_name?: string | null;
   status: "pending" | "verified" | "rejected";
   verified_at?: string | null; rejection_reason?: string | null;
+  ocr?: OcrSummary | null;
 }
 
 export interface KycListItem extends KycDoc {
@@ -922,10 +945,18 @@ export interface ChecklistItem {
   doc_ids: number[];
   stage_required_at?: string;
   is_blocking?: boolean;
+  /** false = optional document group (never blocks submission) */
+  is_required?: boolean;
+  /** optional group that becomes required when a condition on the form is met */
+  conditional?: boolean;
+  note?: string;
+  accepted_documents?: { value: string; label: string }[];
 }
 
 export interface Blocker { type: string; message: string; fields?: string[]; items?: string[] }
-export interface Readiness { ready: boolean; blockers: Blocker[]; checklist?: ChecklistItem[] }
+/** One eligibility rule of the loan type. ok=false blocks the next stage, ok=null = cannot be checked yet. */
+export interface CriteriaRule { id: string; label: string; ok: boolean | null; message: string }
+export interface Readiness { ready: boolean; blockers: Blocker[]; checklist?: ChecklistItem[]; criteria?: CriteriaRule[] }
 export interface TimelineItem { from: string | null; to: string; by?: number | null; remarks?: string | null; at?: string | null }
 
 export interface Loan360 {
@@ -1033,6 +1064,84 @@ export function getDocumentsByCategory(checklist: ChecklistItem[]) {
       items,
     };
   }).filter((cat) => cat.items.length > 0);
+}
+
+// ═══════════════════════════════════════════════════════════
+// LOAN PRODUCTS  –  the form, documents and limits are driven by the loan type
+// (backend: app/services/loan_products.py  →  GET /loan-products)
+// ═══════════════════════════════════════════════════════════
+export interface FieldOption { value: string; label: string }
+export interface ShowIf { field: string; in?: string[]; not_in?: string[]; equals?: any; gte?: number }
+export interface ProductField {
+  key: string; label: string; type: "text" | "number" | "select" | "textarea" | "boolean" | "date";
+  /** "column" = real loan column, "custom" = loan.custom_fields[key] */
+  target: "column" | "custom"; section: string; required: boolean;
+  options?: FieldOption[]; show_if?: ShowIf; placeholder?: string; help?: string; unit?: string;
+  min?: number; max?: number; full?: boolean;
+}
+export interface ProductDocGroup {
+  category: string; label: string; types: string[]; required: boolean; conditional: boolean; note: string;
+  accepted_documents: FieldOption[];
+}
+export interface LoanProduct {
+  key: string; label: string; description: string; aliases: string[];
+  amount: { min: number; max: number; step: number };
+  tenure: { min: number; max: number; default: number };
+  rate: { min: number; max: number };
+  co_applicant: "none" | "optional" | "recommended" | "required";
+  ltv_max?: number | null; ltv_value_key?: string | null;
+  fields: ProductField[];
+  documents: Record<string, ProductDocGroup[]>;
+}
+export interface LenderOption extends EligibleLender {
+  eligible: boolean; reason?: string | null; suggested_rate?: number | null; logo_url?: string | null;
+  min_ticket_size?: number | null; max_ticket_size?: number | null;
+  min_tenure_months?: number | null; max_tenure_months?: number | null;
+}
+
+let _productsCache: LoanProduct[] | null = null;
+export function useLoanProducts() {
+  const [products, setProducts] = useState<LoanProduct[]>(_productsCache ?? []);
+  const [loading, setLoading] = useState(!_productsCache);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (_productsCache) return;
+    api<LoanProduct[]>("/loan-products")
+      .then((r) => { _productsCache = r; setProducts(r); })
+      .catch((e: any) => setError(e.message))
+      .finally(() => setLoading(false));
+  }, []);
+  return { products, loading, error };
+}
+
+/** "Home" / "Home Loan" / "Housing" → product key ("home"); null when unknown. */
+export function productKeyOf(products: LoanProduct[], loanType?: string | null): string | null {
+  const v = (loanType ?? "").trim().toLowerCase().replace(/_/g, " ");
+  if (!v) return null;
+  return products.find((p) => p.aliases.includes(v) || p.label.toLowerCase() === v)?.key
+    ?? products.find((p) => v.includes(p.key))?.key ?? null;
+}
+
+/** Evaluate a field's show_if against the current form values. */
+export function fieldVisible(f: { show_if?: ShowIf }, get: (k: string) => any): boolean {
+  const c = f.show_if;
+  if (!c) return true;
+  const raw = get(c.field);
+  const v = raw === undefined || raw === null ? "" : String(raw).trim().toLowerCase();
+  if (c.in) return c.in.map((x) => String(x).toLowerCase()).includes(v);
+  if (c.not_in) return !c.not_in.map((x) => String(x).toLowerCase()).includes(v);
+  if (c.equals !== undefined) return c.equals === true ? raw === true : v === String(c.equals).toLowerCase();
+  if (c.gte !== undefined) return Number(raw) >= c.gte;
+  return true;
+}
+
+/** Standard reducing-balance EMI. */
+export function calcEmi(principal: number, annualRate: number, months: number): number | null {
+  if (!(principal > 0) || !(months > 0) || !(annualRate >= 0)) return null;
+  const r = annualRate / 12 / 100;
+  if (r === 0) return principal / months;
+  const f = Math.pow(1 + r, months);
+  return (principal * r * f) / (f - 1);
 }
 
 // ⭐ PAN Regex
