@@ -24,7 +24,7 @@ import {
   Plus, Loader2, CheckSquare, Trash2, Calendar, Pencil, Paperclip, X,
   Upload, FileText, Image as ImageIcon, Download, RefreshCw, Search,
   ClipboardList, Clock, PlayCircle, CheckCircle2, AlertTriangle, Users, User,
-  ChevronDown, Check, Flag, CircleDot, UserPlus, ChevronLeft, ChevronRight
+  ChevronDown, Check, Flag, CircleDot, UserPlus, ChevronLeft, ChevronRight, Eye
 } from "lucide-react";
 import { toast } from "sonner";
 import { DatePicker } from "@/components/ui/datetime-picker";
@@ -42,6 +42,13 @@ export const Route = defineRoute("/_authenticated/tasks")({
   component: TasksPage,
 });
 
+const getAttachmentUrl = (url: string) => {
+  if (!url) return "#";
+  if (/^https?:\/\//i.test(url)) return url;
+  
+  const base = (import.meta as any).env?.VITE_API_URL
+  return `${String(base).replace(/\/$/, "")}/${url.replace(/^\//, "")}`;
+};
 // ============================================================
 // TYPES & CONSTANTS
 // ============================================================
@@ -1016,9 +1023,9 @@ function TasksPage() {
                           {isImage ? <ImageIcon className="h-3.5 w-3.5 shrink-0 text-blue-500" /> : <FileText className="h-3.5 w-3.5 shrink-0 text-orange-500" />}
                           <span className="flex-1 truncate">{a.file_name}</span>
                           <span className="text-muted-foreground">{formatFileSize(a.file_size)}</span>
-                          <a href={a.file_url} target="_blank" rel="noreferrer" className="text-primary hover:underline"><Download className="h-3.5 w-3.5" /></a>
+                          <a href={getAttachmentUrl(a.file_url)} target="_blank" rel="noreferrer"className="text-primary hover:underline"><Eye className="h-3.5 w-3.5" /></a>
                           <Button type="button" size="icon" variant="ghost" className="h-5 w-5" onClick={() => deleteAttachment.mutate({ taskId: detail.id, attachmentId: a.id })} disabled={deleteAttachment.isPending}><X className="h-3 w-3 text-destructive" /></Button>
-                        </div>
+                       </div>
                       );
                     })}
                   </div>

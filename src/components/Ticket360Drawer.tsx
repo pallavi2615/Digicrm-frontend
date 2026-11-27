@@ -61,8 +61,7 @@ export function Ticket360Drawer({
     if (/^https?:\/\//i.test(url)) return url;
     // Keep the same backend base path used by the Tickets page for uploaded files.
     const base =
-      (import.meta as any).env?.VITE_API_URL ||
-      "http://localhost:5173";
+      (import.meta as any).env?.VITE_API_URL
     return `${String(base).replace(/\/$/, "")}/${url.replace(/^\//, "")}`;
   };
 
