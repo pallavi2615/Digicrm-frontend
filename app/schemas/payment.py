@@ -40,10 +40,12 @@ class PaymentEntryBase(BaseModel):
 
 
 class PaymentEntryCreate(PaymentEntryBase):
+    configured_fields: Optional[dict] = None
     pass
 
 
 class PaymentEntryUpdate(BaseModel):
+    configured_fields: Optional[dict] = None
     direction: Optional[str] = Field(None, pattern="^(in|out)$")
     category: Optional[str] = None
     party: Optional[str] = None
@@ -55,6 +57,7 @@ class PaymentEntryUpdate(BaseModel):
 
 
 class PaymentEntryResponse(PaymentEntryBase):
+    custom_fields: Optional[dict] = None
     id: int
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None

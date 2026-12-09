@@ -34,6 +34,7 @@ class ITProjectBase(BaseModel):
 # ============================================================
 
 class ITProjectCreate(ITProjectBase):
+    configured_fields: Optional[dict] = None
     pass
 
 
@@ -42,6 +43,7 @@ class ITProjectCreate(ITProjectBase):
 # ============================================================
 
 class ITProjectUpdate(BaseModel):
+    configured_fields: Optional[dict] = None
     name: Optional[str] = None
     client_name: Optional[str] = None
     client_email: Optional[EmailStr] = None
@@ -63,6 +65,7 @@ class ITProjectUpdate(BaseModel):
 # ============================================================
 
 class ITProjectResponse(BaseModel):
+    custom_fields: Optional[dict] = None
     id: int
     uuid: UUID
     tenant_id: int

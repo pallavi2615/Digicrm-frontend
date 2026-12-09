@@ -81,7 +81,8 @@ def scope_query(
     Model = _entity(query)
 
     if user.role == SUPER_ADMIN_ROLE:
-        return query
+        selected = db.info.get("selected_tenant_id")
+        return query.filter(Model.tenant_id == selected) if selected is not None else query
 
     if not user.tenant_id:
         raise HTTPException(403, "User has no tenant")
@@ -120,6 +121,9 @@ def ensure_can_view(
     Raise 404 if the current user cannot see this specific row.
     """
     if user.role == SUPER_ADMIN_ROLE:
+        selected = db.info.get("selected_tenant_id")
+        if selected is not None and instance.tenant_id != selected:
+            raise HTTPException(404, "Not found")
         return
     if instance.tenant_id != user.tenant_id:
         raise HTTPException(404, "Not found")
@@ -170,7 +174,8 @@ def scope_users(query: Query, user: User, db: Session) -> Query:
     Model = _entity(query)
 
     if user.role == SUPER_ADMIN_ROLE:
-        return query
+        selected = db.info.get("selected_tenant_id")
+        return query.filter(Model.tenant_id == selected) if selected is not None else query
 
     if not user.tenant_id:
         raise HTTPException(403, "User has no tenant")

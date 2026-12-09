@@ -165,11 +165,24 @@ class Settings(BaseSettings):
     SMTP_FROM_EMAIL: str = "noreply@digicrm.ai"
     SMTP_FROM_NAME: str = "DigiCRM AI"
     SMTP_USE_TLS: bool = True
+    CONTACT_RECIPIENT_EMAIL: str = "digitalzene4@gmail.com"
+    IMAP_HOST: str = "imap.gmail.com"
+    IMAP_PORT: int = 993
+    IMAP_USER: str = ""
+    IMAP_PASSWORD: str = ""
+    IMAP_MAILBOX: str = "INBOX"
+    BANKER_EMAIL_SYNC_ENABLED: bool = False
+    BANKER_EMAIL_SYNC_TENANT_ID: int = 0
+    BANKER_EMAIL_SYNC_INTERVAL_SECONDS: int = 60
+    BANKER_EMAIL_AUTO_CREATE_QUERIES: bool = True
+    BANKER_QUERY_REMINDER_ENABLED: bool = True
+    BANKER_QUERY_REMINDER_INTERVAL_MINUTES: int = 5
+
 
     # ⭐ BHARAT VERIFY
     BHARAT_VERIFY_BASE_URL: str = "https://api.digiverification.com"
     BHARAT_VERIFY_PARTNER_ID: str = "ESP00062"
-    BHARAT_VERIFY_SECRET_KEY: str = ""  # 👈 Ye .env me dalni padegi
+    BHARAT_VERIFY_SECRET_KEY: str = ""  
 
     RESET_TOKEN_EXPIRE_MINUTES: int = 30
 

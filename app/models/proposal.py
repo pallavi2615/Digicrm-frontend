@@ -1,3 +1,4 @@
+from sqlalchemy import JSON
 from sqlalchemy import (
     Column, Integer, String, Text, DateTime, Date,
     Numeric, ForeignKey
@@ -11,6 +12,7 @@ from app.db.database import Base
 
 class Proposal(Base):
     __tablename__ = "proposals"
+    custom_fields = Column(JSON, default=dict)
 
     id = Column(Integer, primary_key=True, index=True)
     tenant_id = Column(

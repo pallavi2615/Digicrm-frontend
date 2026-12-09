@@ -1,3 +1,4 @@
+from app.services.custom_form_fields import create_custom_fields, apply_custom_fields_update, parse_multipart_answers
 # from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Request
 # from sqlalchemy.orm import Session
 # from sqlalchemy import desc, or_, func
@@ -479,6 +480,7 @@ def create_company(
         owner_id = user.id
 
     company = Company(
+        custom_fields=create_custom_fields(db, user.tenant_id, "companies", payload.configured_fields),
         tenant_id=user.tenant_id,
         name=payload.name,
         industry=payload.industry,
@@ -534,6 +536,7 @@ def update_company(
             raise HTTPException(403, "Executives cannot reassign")
 
     before = {c.name: getattr(company, c.name) for c in company.__table__.columns}
+    apply_custom_fields_update(db, company, "companies", update_data)
     for key, value in update_data.items():
         setattr(company, key, value)
     db.flush()

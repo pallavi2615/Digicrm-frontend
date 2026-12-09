@@ -1,3 +1,4 @@
+from sqlalchemy import JSON
 from sqlalchemy import (
     Column, Integer, String, Text, DateTime, Date,
     Boolean, ForeignKey
@@ -8,6 +9,7 @@ from app.db.database import Base
 
 class FollowupSequence(Base):
     __tablename__ = "followup_sequences"
+    custom_fields = Column(JSON, default=dict)
 
     id = Column(Integer, primary_key=True, index=True)
     tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), index=True)

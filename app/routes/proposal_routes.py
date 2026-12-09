@@ -1,3 +1,4 @@
+from app.services.custom_form_fields import create_custom_fields, apply_custom_fields_update, parse_multipart_answers
 # from fastapi import APIRouter, Depends, HTTPException, Query, Request
 # from sqlalchemy.orm import Session
 # from sqlalchemy import desc, func
@@ -1120,6 +1121,7 @@ def create_proposal(
     public_token = secrets.token_urlsafe(32)
 
     proposal = Proposal(
+        custom_fields=create_custom_fields(db, user.tenant_id, "proposals", payload.configured_fields),
         tenant_id=user.tenant_id,
         lead_id=payload.lead_id,
         contact_id=payload.contact_id,
@@ -1193,6 +1195,7 @@ def update_proposal(
     before = _snapshot(proposal)
 
     update_data = payload.model_dump(exclude_unset=True)
+    apply_custom_fields_update(db, proposal, "proposals", update_data)
     for key, value in update_data.items():
         setattr(proposal, key, value)
     db.flush()

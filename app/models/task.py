@@ -11,6 +11,7 @@ from app.db.database import Base
 
 class Task(Base):
     __tablename__ = "tasks"
+    custom_fields = Column(JSON, default=dict)
 
     id = Column(Integer, primary_key=True, index=True)
     tenant_id = Column(

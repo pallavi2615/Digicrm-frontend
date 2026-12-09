@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import List
@@ -9,6 +9,7 @@ from app.models.user import User
 from app.models.tenant import Tenant
 from app.core.module_templates import MODULE_TEMPLATES
 from app.models.master import ModuleMaster, FeatureMaster
+from app.services import industry_module_service as ims
 from app.services.tenant_onboarding_service import (
     activate_modules_for_tenant,
     deactivate_modules_for_tenant,
@@ -35,11 +36,15 @@ def activate_modules(
     if not tenant:
         raise HTTPException(404, "Tenant not found")
         
-    current_modules = set(tenant.enabled_modules or [])
-    current_modules.update(payload.modules)
-    tenant.enabled_modules = list(current_modules)
-    
-    # Also update enabled_features if needed
+    template = ims.tenant_template(db, tenant)
+    allowed = ims.allowed_modules(db, template)
+    # Validate the incoming request before merging historical enabled keys.
+    ims.resolve_keys(allowed, template, payload.modules)
+    current = ims.resolve_keys(allowed, template, tenant.enabled_modules or [], strict=False)
+    keys = ims.resolve_keys(allowed, template, [*current, *payload.modules])
+    ims.save_enabled_modules(db, tenant, keys, preserve_features=True)
+    if template:
+        ims.sync_workspace(db, tenant, template, keys, (tenant.settings or {}).get("pipeline_stages", []))
     db.commit()
     
     return {"success": True, "modules": tenant.enabled_modules}
@@ -100,19 +105,17 @@ def activate_modules(
 
 #     return {"modules": list(groups.values())}
 @router.get("/my-modules")
-def get_my_modules(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def get_my_modules(request: Request, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     print(f"\n{'='*60}")
     print(f"🔍 DEBUG: /my-modules called")
     print(f"🔍 User: {current_user.email}, Role: {current_user.role}")
     print(f"🔍 Tenant ID: {current_user.tenant_id}")
 
     # ⭐⭐ SUPERADMIN CHECK PEHLE — kyunki superadmin ka tenant_id None hota hai
+    navigation_scope = {}
     if current_user.role == "super_admin":
-        print(f"⭐ SUPER ADMIN: Fetching ALL modules (no tenant required)")
-        all_modules = db.query(ModuleMaster).filter(
-            ModuleMaster.is_active == True
-        ).order_by(ModuleMaster.sort_order).all()
-        print(f"⭐ Found {len(all_modules)} modules")
+        all_modules, navigation_scope = ims.superadmin_navigation(db, request.headers.get("X-Tenant-ID"))
+        print(f"⭐ Found {len(all_modules)} scoped Super Admin modules")
     else:
         # Baaki users ke liye tenant check karo
         tenant = db.query(Tenant).filter(Tenant.id == current_user.tenant_id).first()
@@ -120,19 +123,9 @@ def get_my_modules(db: Session = Depends(get_db), current_user: User = Depends(g
             print(f"❌ No tenant for normal user, returning empty")
             return {"modules": []}
         
-        enabled_keys = set(tenant.enabled_modules or [])
-        
-        # Always-on modules force include karo
-        always_on = db.query(ModuleMaster).filter(
-            ModuleMaster.is_always_on == True,
-            ModuleMaster.is_active == True
-        ).all()
-        for sm in always_on:
-            enabled_keys.add(sm.key)
-
+        enabled_keys = ims.tenant_enabled_keys(db, tenant)
         all_modules = db.query(ModuleMaster).filter(
-            ModuleMaster.key.in_(enabled_keys),
-            ModuleMaster.is_active == True
+            ModuleMaster.key.in_(enabled_keys), ModuleMaster.is_active == True
         ).order_by(ModuleMaster.sort_order).all()
         print(f"👤 Normal user ({tenant.name}): Found {len(all_modules)} modules")
 
@@ -188,4 +181,4 @@ def get_my_modules(db: Session = Depends(get_db), current_user: User = Depends(g
     print(f"✅ Returning {len(sorted_groups)} groups with {sum(len(g['items']) for g in sorted_groups)} modules")
     print(f"{'='*60}\n")
 
-    return {"modules": sorted_groups}
+    return {"modules": sorted_groups, **navigation_scope}

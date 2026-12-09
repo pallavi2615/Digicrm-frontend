@@ -15,6 +15,7 @@ class AttachmentResponse(BaseModel):
         from_attributes = True
 
 class TaskCreate(BaseModel):
+    configured_fields: Optional[dict] = None
     tenant_id: Optional[int] = None 
     title: str = Field(..., min_length=1, max_length=255)
     description: Optional[str] = None
@@ -31,6 +32,7 @@ class TaskCreate(BaseModel):
 
 
 class TaskUpdate(BaseModel):
+    configured_fields: Optional[dict] = None
     title: Optional[str] = None
     description: Optional[str] = None
     status: Optional[str] = None
@@ -42,6 +44,7 @@ class TaskUpdate(BaseModel):
 
 
 class TaskResponse(BaseModel):
+    custom_fields: Optional[dict] = None
     id: int
     tenant_id: int
     title: str

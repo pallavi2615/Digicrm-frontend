@@ -5,6 +5,7 @@ from app.models.lead_schedule import ScheduleStatus, SchedulePriority
 
 
 class LeadScheduleCreate(BaseModel):
+    configured_fields: Optional[dict] = None
     lead_id: int
     activity_type: str = Field(..., min_length=1, max_length=50)
     activity_label: Optional[str] = Field(None, max_length=100)
@@ -27,6 +28,7 @@ class LeadScheduleCreate(BaseModel):
 
 
 class LeadScheduleUpdate(BaseModel):
+    configured_fields: Optional[dict] = None
     activity_type: Optional[str] = None
     activity_label: Optional[str] = None
     title: Optional[str] = None
@@ -41,6 +43,7 @@ class LeadScheduleUpdate(BaseModel):
 
 
 class LeadScheduleResponse(BaseModel):
+    custom_fields: Optional[dict] = None
     id: int
     tenant_id: int
     lead_id: int

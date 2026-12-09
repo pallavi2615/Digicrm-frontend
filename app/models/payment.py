@@ -1,3 +1,4 @@
+from sqlalchemy import JSON
 """Payment & Ledger models."""
 
 from sqlalchemy import (
@@ -27,6 +28,7 @@ class BankAccount(Base):
 
 class PaymentEntry(Base):
     __tablename__ = "payment_entries"
+    custom_fields = Column(JSON, default=dict)
 
     id = Column(Integer, primary_key=True, index=True)
     tenant_id = Column(Integer, ForeignKey("tenants.id"), nullable=False, index=True)

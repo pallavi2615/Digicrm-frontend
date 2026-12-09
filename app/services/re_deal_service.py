@@ -11,6 +11,7 @@ from typing import Any, Optional
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
+from app.services.custom_form_fields import create_custom_fields, apply_custom_fields_update
 
 from app.core import re_config
 from app.core.re_roles import ReRole, can_approve_discount, get_re_role
@@ -72,6 +73,8 @@ def create_deal(db: Session, user: Any, payload: Any) -> ReDeal:
     source property or client is later modified or deleted.
     """
     data = payload.model_dump()
+    answers = data.pop("configured_fields", None)
+    data["custom_fields"] = create_custom_fields(db, user.tenant_id, "re_deals", answers)
 
     property_obj: Optional[ReProperty] = None
     if data.get("property_id"):
@@ -135,6 +138,9 @@ def update_deal(db: Session, user: Any, deal_id: int, payload: Any) -> Optional[
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Not permitted to edit this deal.")
 
     update_data = payload.model_dump(exclude_unset=True)
+    if update_data.get("configured_fields") is not None and user.tenant_id != deal.tenant_id:
+        raise HTTPException(403, "Select the record tenant before editing custom fields")
+    apply_custom_fields_update(db, deal, "re_deals", update_data)
     for field, value in update_data.items():
         setattr(deal, field, value)
 

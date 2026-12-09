@@ -1,3 +1,4 @@
+from app.services.custom_form_fields import create_custom_fields, apply_custom_fields_update
 """Lead Sources + Affiliates API — replaces Supabase."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -71,6 +72,7 @@ def create_channel(
         raise HTTPException(400, "User has no tenant")
 
     channel = LeadChannel(
+        custom_fields=create_custom_fields(db, user.tenant_id, "lead_channels", payload.configured_fields),
         tenant_id=user.tenant_id,
         name=payload.name,
         slug=payload.slug or _slugify(payload.name),
@@ -97,7 +99,9 @@ def update_channel(
     if not channel:
         raise HTTPException(404, "Channel not found")
 
-    for k, v in payload.model_dump(exclude_unset=True).items():
+    update_data = payload.model_dump(exclude_unset=True)
+    apply_custom_fields_update(db, channel, "lead_channels", update_data)
+    for k, v in update_data.items():
         setattr(channel, k, v)
 
     db.commit()
@@ -143,6 +147,7 @@ def create_campaign(
         raise HTTPException(400, "User has no tenant")
 
     campaign = LeadCampaign(
+        custom_fields=create_custom_fields(db, user.tenant_id, "lead_campaigns", payload.configured_fields),
         tenant_id=user.tenant_id,
         name=payload.name,
         code=payload.code or _slugify(payload.name),

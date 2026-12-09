@@ -1,3 +1,4 @@
+from app.services.custom_form_fields import create_custom_fields, apply_custom_fields_update, parse_multipart_answers
 # import os
 # import uuid
 # from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Request
@@ -787,7 +788,11 @@ def create_task(
     user: User = Depends(require_feature_permission("tasks", "create")),
     db: Session = Depends(get_db),
 ):
-    if user.role == SA_CONST:
+    if db.info.get("selected_tenant_id"):
+        tenant_id = user.tenant_id
+        if payload.tenant_id and payload.tenant_id != tenant_id:
+            raise HTTPException(403, "Tenant does not match selected tenant")
+    elif user.role == SA_CONST:
         tenant_id = payload.tenant_id
         if not tenant_id:
             raise HTTPException(400, "SuperAdmin must specify tenant_id")
@@ -813,6 +818,7 @@ def create_task(
             assigned_to = user.id
 
     task = Task(
+        custom_fields=create_custom_fields(db, tenant_id, "tasks", payload.configured_fields),
         tenant_id=tenant_id,
         title=payload.title,
         description=payload.description,
@@ -862,6 +868,7 @@ def update_task(
         task.completed_at = datetime.utcnow()
 
     before = {c.name: getattr(task, c.name) for c in task.__table__.columns}
+    apply_custom_fields_update(db, task, "tasks", update_data)
     for key, value in update_data.items():
         setattr(task, key, value)
     db.flush()

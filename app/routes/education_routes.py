@@ -14,7 +14,9 @@ from app.schemas.education import (
 )
 from app.services import education_service
 
-router = APIRouter(prefix="/education", tags=["Education AI Setup"])
+from app.services.industry_module_service import require_workspace_module
+
+router = APIRouter(prefix="/education", tags=["Education AI Setup"], dependencies=[Depends(require_workspace_module("education_workspace"))])
 
 
 # ============================================================

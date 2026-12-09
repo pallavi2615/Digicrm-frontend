@@ -13,6 +13,7 @@ class SequenceStepCreate(BaseModel):
 
 
 class SequenceCreate(BaseModel):
+    configured_fields: Optional[dict] = None
     name: str = Field(..., min_length=1, max_length=255)
     description: Optional[str] = None
     is_active: Optional[bool] = True
@@ -33,6 +34,7 @@ class SequenceStepResponse(BaseModel):
 
 
 class SequenceResponse(BaseModel):
+    custom_fields: Optional[dict] = None
     id: int
     tenant_id: int
     name: str

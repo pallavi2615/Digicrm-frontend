@@ -28,8 +28,9 @@ router = APIRouter(prefix="/wallet", tags=["Wallet"])
 @router.get("/me", response_model=WalletOut)
 def my_wallet(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     wallet = wallet_service._get_or_create_wallet(db, user)
-    db.commit()
-    db.refresh(wallet)
+    if not db.info.get("superadmin_read_only"):
+        db.commit()
+        db.refresh(wallet)
     return wallet
 
 

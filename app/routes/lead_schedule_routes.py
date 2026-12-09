@@ -1,3 +1,4 @@
+from app.services.custom_form_fields import create_custom_fields, apply_custom_fields_update
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from sqlalchemy.orm import Session
 from typing import Optional, List
@@ -92,6 +93,7 @@ def create_schedule(
     ensure_can_view_lead(user, lead, db)
 
     schedule = LeadSchedule(
+        custom_fields=create_custom_fields(db, user.tenant_id, "lead_schedules", payload.configured_fields),
         tenant_id=user.tenant_id,
         lead_id=payload.lead_id,
         user_id=user.id,
@@ -145,6 +147,7 @@ def update_schedule(
         raise HTTPException(403, "Not allowed")
 
     update_data = payload.model_dump(exclude_unset=True)
+    apply_custom_fields_update(db, schedule, "lead_schedules", update_data)
     for k, v in update_data.items():
         setattr(schedule, k, v)
 

@@ -1,3 +1,4 @@
+from app.services.custom_form_fields import create_custom_fields, apply_custom_fields_update, parse_multipart_answers
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
@@ -96,6 +97,7 @@ def create_meeting(
         raise HTTPException(400, "User has no tenant")
 
     meeting = Meeting(
+        custom_fields=create_custom_fields(db, user.tenant_id, "meetings", payload.configured_fields),
         tenant_id=user.tenant_id,
         title=payload.title,
         description=payload.description,
@@ -144,7 +146,9 @@ def update_meeting(
     # Snapshot before
     before = {c.name: getattr(meeting, c.name) for c in meeting.__table__.columns}  # ⭐
 
-    for key, value in payload.model_dump(exclude_unset=True).items():
+    update_data = payload.model_dump(exclude_unset=True)
+    apply_custom_fields_update(db, meeting, "meetings", update_data)
+    for key, value in update_data.items():
         setattr(meeting, key, value)
     db.flush()                                                     # ⭐
 

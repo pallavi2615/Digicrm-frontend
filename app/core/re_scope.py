@@ -60,7 +60,7 @@ def apply_tenant_scope(query: Query, model: Any, user: Any) -> Query:
     Returns:
         The filtered query.
     """
-    if get_re_role(user) == ReRole.SUPER_ADMIN:
+    if get_re_role(user) == ReRole.SUPER_ADMIN and not query.session.info.get("selected_tenant_id"):
         return query
     return query.filter(model.tenant_id == user.tenant_id)
 
@@ -100,7 +100,8 @@ def apply_user_scope(
     scope = get_scope(user, module)
 
     if scope == "all_tenants":
-        return query
+        selected = query.session.info.get("selected_tenant_id")
+        return query.filter(model.tenant_id == selected) if selected is not None else query
 
     if scope == "tenant":
         return query.filter(model.tenant_id == user.tenant_id)
@@ -149,7 +150,8 @@ def can_edit_record(user: Any, record: Any, owner_field: str = "owner_id") -> bo
     role = get_re_role(user)
 
     if role in (ReRole.SUPER_ADMIN, ReRole.ADMIN):
-        return True
+        selected = getattr(user, "selected_tenant_id", None)
+        return selected is None or record.tenant_id == selected
 
     if role == ReRole.SALES_MANAGER:
         return record.tenant_id == user.tenant_id

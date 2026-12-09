@@ -1,3 +1,4 @@
+from app.services.custom_form_fields import create_custom_fields, apply_custom_fields_update
 # from fastapi import APIRouter, Depends, HTTPException, Query
 # from sqlalchemy.orm import Session
 # from sqlalchemy import desc
@@ -592,7 +593,7 @@ def list_sequences(
             .all()
         )
         result.append(SequenceResponse(
-            id=seq.id, tenant_id=seq.tenant_id, name=seq.name,
+            custom_fields=seq.custom_fields, id=seq.id, tenant_id=seq.tenant_id, name=seq.name,
             description=seq.description, is_active=seq.is_active,
             total_steps=seq.total_steps, steps=steps, created_at=seq.created_at,
         ))
@@ -609,6 +610,7 @@ def create_sequence(
         raise HTTPException(400, "User has no tenant")
 
     sequence = FollowupSequence(
+        custom_fields=create_custom_fields(db, user.tenant_id, "followup_sequences", payload.configured_fields),
         tenant_id=user.tenant_id,
         name=payload.name,
         description=payload.description,
@@ -641,7 +643,7 @@ def create_sequence(
     )
 
     return SequenceResponse(
-        id=sequence.id, tenant_id=sequence.tenant_id, name=sequence.name,
+        custom_fields=sequence.custom_fields, id=sequence.id, tenant_id=sequence.tenant_id, name=sequence.name,
         description=sequence.description, is_active=sequence.is_active,
         total_steps=sequence.total_steps, steps=steps, created_at=sequence.created_at,
     )
@@ -666,7 +668,7 @@ def get_sequence(
     )
 
     return SequenceResponse(
-        id=seq.id, tenant_id=seq.tenant_id, name=seq.name,
+        custom_fields=seq.custom_fields, id=seq.id, tenant_id=seq.tenant_id, name=seq.name,
         description=seq.description, is_active=seq.is_active,
         total_steps=seq.total_steps, steps=steps, created_at=seq.created_at,
     )

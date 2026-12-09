@@ -18,6 +18,7 @@ class Contact(Base):
     tenant's B2B network.
     """
     __tablename__ = "contacts"
+    custom_fields = Column(JSON, default=dict)
 
     id = Column(Integer, primary_key=True, index=True)
     tenant_id = Column(

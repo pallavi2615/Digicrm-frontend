@@ -54,6 +54,7 @@ class TicketCreate(BaseModel):
 
 
 class TicketUpdate(BaseModel):
+    configured_fields: Optional[dict] = None
     subject: Optional[str] = None
     description: Optional[str] = None
     requester_name: Optional[str] = None

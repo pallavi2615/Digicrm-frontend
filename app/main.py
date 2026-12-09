@@ -93,12 +93,19 @@ from app.routes import (
     fintech_kyc_routes,
     fintech_lender_routes,
     fintech_loan_routes,
+    fintech_banker_email_routes,
+    fintech_bank_policy_routes,
+    fintech_bank_login_routes,
+    fintech_banker_query_routes,
 )
 from app.routes import b2c_integration_routes
 from app.routes import lead_qualification_routes
 from app.routes import banxx_lenders_routes
 
 logger = logging.getLogger(__name__)
+
+from app.services.banker_inbound_email import sync_banker_email
+from app.worker.banker_query_reminder import remind_banker_queries
 
 scheduler = BackgroundScheduler()
 
@@ -188,11 +195,17 @@ app.include_router(role_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(fintech_commission_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
 app.include_router(fintech_kyc_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
 app.include_router(fintech_lender_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
+app.include_router(fintech_bank_policy_routes.router,prefix=f"{settings.API_V1_PREFIX}/fintech")
+app.include_router(fintech_bank_login_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
+app.include_router(fintech_banker_query_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
 app.include_router(fintech_loan_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
+app.include_router(fintech_banker_email_routes.router,prefix=f"{settings.API_V1_PREFIX}/fintech")
 app.include_router(fintech_credit_checks_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
 app.include_router(status_label_routes.router, prefix=f"{settings.API_V1_PREFIX}/fintech")
 app.include_router(verification_settings_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(b2c_integration_routes.router, prefix=settings.API_V1_PREFIX)
+from app.routes import custom_form_routes
+app.include_router(custom_form_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(lead_qualification_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(banxx_lenders_routes.router, prefix=settings.API_V1_PREFIX)
 
@@ -229,6 +242,10 @@ def startup_event():
         id='sla_breach_checker',
         replace_existing=True
     )
+    if settings.BANKER_EMAIL_SYNC_ENABLED:
+        scheduler.add_job(sync_banker_email, "interval", seconds=max(30, settings.BANKER_EMAIL_SYNC_INTERVAL_SECONDS), id="banker_email_sync", replace_existing=True, max_instances=1, coalesce=True)
+    if settings.BANKER_QUERY_REMINDER_ENABLED:
+        scheduler.add_job(remind_banker_queries, "interval", minutes=max(1, settings.BANKER_QUERY_REMINDER_INTERVAL_MINUTES), id="banker_query_reminders", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.start()
     logger.info(" Started SLA Breach Checker Background Job")
 

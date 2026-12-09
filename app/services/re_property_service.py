@@ -9,6 +9,7 @@ from typing import Any, Optional
 from fastapi import HTTPException, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
+from app.services.custom_form_fields import create_custom_fields, apply_custom_fields_update
 
 from app.core.re_roles import ReRole, get_re_role
 from app.core.re_scope import apply_tenant_scope
@@ -42,7 +43,10 @@ def create_project(db: Session, user: Any, payload: Any) -> ReProject:
     if get_re_role(user) not in (ReRole.SUPER_ADMIN, ReRole.ADMIN, ReRole.SALES_MANAGER):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Manager access is required.")
 
-    project = ReProject(tenant_id=user.tenant_id, owner_id=user.id, **payload.model_dump())
+    data = payload.model_dump()
+    answers = data.pop("configured_fields", None)
+    data["custom_fields"] = create_custom_fields(db, user.tenant_id, "re_projects", answers)
+    project = ReProject(tenant_id=user.tenant_id, owner_id=user.id, **data)
     db.add(project)
     db.commit()
     db.refresh(project)
@@ -58,7 +62,11 @@ def update_project(db: Session, user: Any, project_id: int, payload: Any) -> Opt
     if not project:
         return None
 
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    update_data = payload.model_dump(exclude_unset=True)
+    if update_data.get("configured_fields") is not None and user.tenant_id != project.tenant_id:
+        raise HTTPException(403, "Select the record tenant before editing custom fields")
+    apply_custom_fields_update(db, project, "re_projects", update_data)
+    for field, value in update_data.items():
         setattr(project, field, value)
 
     db.commit()
@@ -133,6 +141,8 @@ def create_property(db: Session, user: Any, payload: Any) -> ReProperty:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Manager access is required.")
 
     data = payload.model_dump()
+    answers = data.pop("configured_fields", None)
+    data["custom_fields"] = create_custom_fields(db, user.tenant_id, "re_properties", answers)
 
     # Derive a display title when one is not provided.
     if not data.get("title"):
@@ -188,6 +198,9 @@ def update_property(db: Session, user: Any, property_id: int, payload: Any) -> O
         return None
 
     update_data = payload.model_dump(exclude_unset=True)
+    if update_data.get("configured_fields") is not None and user.tenant_id != prop.tenant_id:
+        raise HTTPException(403, "Select the record tenant before editing custom fields")
+    apply_custom_fields_update(db, prop, "re_properties", update_data)
     for field, value in update_data.items():
         setattr(prop, field, value)
 

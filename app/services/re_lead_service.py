@@ -11,6 +11,7 @@ from typing import Any, Optional
 from fastapi import HTTPException, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
+from app.services.custom_form_fields import create_custom_fields, apply_custom_fields_update
 
 from app.core.re_roles import ReRole, get_re_role, is_manager_or_above
 from app.core.re_scope import apply_user_scope, can_edit_record
@@ -77,6 +78,8 @@ def create_lead(db: Session, user: Any, payload: Any) -> ReClient:
     ownership to the caller when the caller is a sales executive.
     """
     data = payload.model_dump()
+    answers = data.pop("configured_fields", None)
+    data["custom_fields"] = create_custom_fields(db, user.tenant_id, "re_clients", answers)
 
     timeline = data.get("timeline_days") or 0
     if timeline and timeline <= 30 and data.get("budget_max"):
@@ -107,7 +110,11 @@ def update_lead(db: Session, user: Any, lead_id: int, payload: Any) -> Optional[
     if not can_edit_record(user, lead, owner_field="agent_id"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Not permitted to edit this lead.")
 
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    update_data = payload.model_dump(exclude_unset=True)
+    if update_data.get("configured_fields") is not None and user.tenant_id != lead.tenant_id:
+        raise HTTPException(403, "Select the record tenant before editing custom fields")
+    apply_custom_fields_update(db, lead, "re_clients", update_data)
+    for field, value in update_data.items():
         setattr(lead, field, value)
 
     db.commit()

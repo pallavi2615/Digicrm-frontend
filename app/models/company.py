@@ -17,6 +17,7 @@ class Company(Base):
     one or more contacts or leads within a tenant.
     """
     __tablename__ = "companies"
+    custom_fields = Column(JSON, default=dict)
 
     id = Column(Integer, primary_key=True, index=True)
     tenant_id = Column(

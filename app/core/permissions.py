@@ -173,6 +173,8 @@ def require_feature_permission(module: str, action: str):
                 detail=f"Module '{module}' not configured in permissions matrix.",
             )
         allowed = FEATURE_MATRIX[module].get(user_role, [])
+        if user_role == SUPER_ADMIN_ROLE and action not in {"view", "export", "csv", "xlsx", "pdf"}:
+            raise HTTPException(403, "SuperAdmin has view-only access to CRM data")
         if action not in allowed:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

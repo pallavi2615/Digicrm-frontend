@@ -940,9 +940,10 @@
 
 
 # app/api/v1/onboarding.py
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 import copy
+from app.services import industry_module_service as ims
 
 from app.db.database import get_db
 from app.models.user import User
@@ -962,6 +963,7 @@ INDUSTRY_BUSINESS_TYPES = {
     "financial_services": ["DSA", "Microfinance", "Gold Loan", "NBFC", "Co-Operative Bank"],
     "real_estate": ["Builder / Developer", "Broker", "Channel Partner", "Rental / PG"],
     "healthcare": ["Hospital", "Clinic", "Diagnostic Lab", "Pharmacy"],
+    "education": ["School", "College / University", "Coaching Institute", "EdTech", "Education Consultant", "Training Institute"],
     "default": ["B2B", "B2C", "B2B2C", "Services / Agency", "Marketplace", "Other"]
 }
 
@@ -997,9 +999,11 @@ def get_countries(db: Session = Depends(get_db)):
 
 
 @router.get("/master/modules")
-def get_modules(db: Session = Depends(get_db)):
+def get_modules(industry_key: str = None, db: Session = Depends(get_db)):
     """Launch CRM form ke liye — Groups + Modules dono return karo"""
     modules = db.query(ModuleMaster).filter(ModuleMaster.is_active == True).order_by(ModuleMaster.sort_order).all()
+    if industry_key:
+        modules = list(ims.allowed_modules(db, ims.find_template(db, industry_key)).values())
     result = []
     for m in modules:
         features = db.query(FeatureMaster).filter(
@@ -1008,7 +1012,7 @@ def get_modules(db: Session = Depends(get_db)):
         result.append({
             "key": m.key, "name": m.name, "description": m.description,
             "icon": m.icon, "category": m.category, "is_core": m.is_core,
-            "default_enabled": m.default_enabled,
+            "default_enabled": m.default_enabled, "is_always_on": m.is_always_on,
             "dependencies": m.dependencies or [],  # ⭐ SAFE: None handle
             "parent_key": m.parent_key, "url_path": m.url_path,
             "features": [{"key": f.key, "name": f.name, "description": f.description} for f in features]
@@ -1099,8 +1103,10 @@ def get_step_1(db: Session = Depends(get_db), current_user: User = Depends(get_c
 @router.put("/step-2")
 def save_step_2(payload: IndustrySchema, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     tenant = get_tenant_draft(db, current_user)
+    if tenant.is_onboarded:
+        raise HTTPException(400, "Already onboarded")
     config = copy.deepcopy(tenant.launch_config)
-    config["step2"] = payload.model_dump()
+    ims.change_industry(db, config, payload.model_dump())
     tenant.launch_config = config
     db.commit()
     return {"message": "Step 2 saved", "config": config}
@@ -1110,24 +1116,10 @@ def save_step_2(payload: IndustrySchema, db: Session = Depends(get_db), current_
 def save_step_3(payload: ModulesSchema, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     """Yaha hum user ke select kiye hue modules ko save karte hain (groups as-is)"""
     tenant = get_tenant_draft(db, current_user)
-    requested = set(payload.modules)
-    all_modules = db.query(ModuleMaster).all()
-    
-    # ⭐ Auto-include dependencies (par group ko nahi)
-    changed = True
-    while changed:
-        changed = False
-        for m in all_modules:
-            if m.key in requested:
-                # ⭐ SAFE: None / empty list dono handle
-                deps = m.dependencies or []
-                for dep in deps:
-                    if dep not in requested:
-                        requested.add(dep)
-                        changed = True
-
+    if tenant.is_onboarded:
+        raise HTTPException(400, "Already onboarded")
     config = copy.deepcopy(tenant.launch_config)
-    config["step3"] = {"modules": list(requested)}
+    config["step3"] = {"modules": ims.selected_for_draft(db, config, payload.modules)}
     tenant.launch_config = config
     db.commit()
     return {"message": "Step 3 saved", "config": config}
@@ -1157,7 +1149,7 @@ def get_step_4(db: Session = Depends(get_db), current_user: User = Depends(get_c
 def save_step_5(payload: TeamAutomationSchema, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     tenant = get_tenant_draft(db, current_user)
     config = copy.deepcopy(tenant.launch_config)
-    config["step5"] = payload.model_dump()
+    config["step5"] = {**payload.model_dump(), "pipeline_stages": ims.clean_stages(payload.pipeline_stages)}
     tenant.launch_config = config
     db.commit()
     return {"message": "Step 5 saved", "config": config}
@@ -1209,50 +1201,7 @@ def final_launch(db: Session = Depends(get_db), current_user: User = Depends(get
     tenant.industry = step2.get("industry")
     tenant.business_type = step2.get("business_type")
 
-    # 2. Save Modules (Jo user ne Step 3 me select kiye)
-    selected_keys = set(step3.get("modules", []))
-    all_modules = db.query(ModuleMaster).all()
-    
-    # Auto-include dependencies
-    for m in all_modules:
-        if m.parent_key in selected_keys:
-            selected_keys.add(m.key)
-    
-    tenant.enabled_modules = list(selected_keys)
-
-    # 3. Save Features
-    enabled_features = {}
-    for m_key in selected_keys:
-        module = db.query(ModuleMaster).filter(ModuleMaster.key == m_key).first()
-        if module and module.category != "group":
-            feats = db.query(FeatureMaster).filter(
-                FeatureMaster.module_id == module.id, FeatureMaster.is_active == True
-            ).all()
-            enabled_features[m_key] = [f.key for f in feats]
-    tenant.enabled_features = enabled_features
-
-    # 4. Save Pipeline Stages (Jo user ne Step 5 me drag/edit kiye)
-    # Ye stages user ne jo select kiye, wahi save honge
-    custom_stages = step5.get("pipeline_stages", [])
-    if not tenant.settings:
-        tenant.settings = {}
-    
-    tenant.settings["pipeline_stages"] = custom_stages
-    from sqlalchemy.orm.attributes import flag_modified
-    flag_modified(tenant, "settings")
-    
-    # 5. Save Industry Link (if needed)
-    if step2.get("industry"):
-        industry = db.query(Industry).filter(Industry.key == step2["industry"], Industry.is_active == True).first()
-        if industry:
-            link = db.query(TenantIndustry).filter(
-                TenantIndustry.tenant_id == tenant.id,
-                TenantIndustry.industry_id == industry.id
-            ).first()
-            if link:
-                link.status = "active"
-            else:
-                db.add(TenantIndustry(tenant_id=tenant.id, industry_id=industry.id, status="active"))
+    ims.configure_launch(db, tenant, config)
 
     tenant.is_onboarded = True
     db.commit()
@@ -1384,19 +1333,17 @@ def get_tenant_currency(
 #     return top_level
 
 @router.get("/my-modules")
-def get_my_modules(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def get_my_modules(request: Request, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     print(f"\n{'='*60}")
     print(f"🔍 DEBUG: /my-modules called")
     print(f"🔍 User: {current_user.email}, Role: {current_user.role}")
     print(f"🔍 Tenant ID: {current_user.tenant_id}")
 
     # ⭐⭐ SUPERADMIN CHECK PEHLE — kyunki superadmin ka tenant_id None hota hai
+    navigation_scope = {}
     if current_user.role == "super_admin":
-        print(f"⭐ SUPER ADMIN: Fetching ALL modules (no tenant required)")
-        all_modules = db.query(ModuleMaster).filter(
-            ModuleMaster.is_active == True
-        ).order_by(ModuleMaster.sort_order).all()
-        print(f"⭐ Found {len(all_modules)} modules")
+        all_modules, navigation_scope = ims.superadmin_navigation(db, request.headers.get("X-Tenant-ID"))
+        print(f"⭐ Found {len(all_modules)} scoped Super Admin modules")
     else:
         # Baaki users ke liye tenant check karo
         tenant = db.query(Tenant).filter(Tenant.id == current_user.tenant_id).first()
@@ -1404,19 +1351,9 @@ def get_my_modules(db: Session = Depends(get_db), current_user: User = Depends(g
             print(f"❌ No tenant for normal user, returning empty")
             return {"modules": []}
         
-        enabled_keys = set(tenant.enabled_modules or [])
-        
-        # Always-on modules force include karo
-        always_on = db.query(ModuleMaster).filter(
-            ModuleMaster.is_always_on == True,
-            ModuleMaster.is_active == True
-        ).all()
-        for sm in always_on:
-            enabled_keys.add(sm.key)
-
+        enabled_keys = ims.tenant_enabled_keys(db, tenant)
         all_modules = db.query(ModuleMaster).filter(
-            ModuleMaster.key.in_(enabled_keys),
-            ModuleMaster.is_active == True
+            ModuleMaster.key.in_(enabled_keys), ModuleMaster.is_active == True
         ).order_by(ModuleMaster.sort_order).all()
         print(f"👤 Normal user ({tenant.name}): Found {len(all_modules)} modules")
 
@@ -1472,29 +1409,29 @@ def get_my_modules(db: Session = Depends(get_db), current_user: User = Depends(g
     print(f"✅ Returning {len(sorted_groups)} groups with {sum(len(g['items']) for g in sorted_groups)} modules")
     print(f"{'='*60}\n")
 
-    return {"modules": sorted_groups}
+    return {"modules": sorted_groups, **navigation_scope}
 
 @router.get("/master/industries")
 def get_industries(db: Session = Depends(get_db)):
     """Frontend dropdown ke liye saari active industries fetch karega"""
     industries = db.query(IndustryTemplate).filter(IndustryTemplate.is_active == True).all()
-    return [{"key": ind.key, "label": ind.label} for ind in industries]
+    return [{"key": ind.key, "label": ind.label, "module_category": ind.module_category} for ind in industries]
 
 
 @router.get("/master/industry-templates/{industry_key}")
 def get_industry_template(industry_key: str, db: Session = Depends(get_db)):
-    template = db.query(IndustryTemplate).filter(IndustryTemplate.key == industry_key).first()
-    if not template:
-        raise HTTPException(404, "Industry template not found")
-        
-    default_modules = [m.module_key for m in template.modules if m.is_default]
-    pipeline_stages = [s.name for s in sorted(template.stages, key=lambda x: x.sort_order)]
-    
+    template = ims.find_template(db, industry_key)
+    allowed = ims.allowed_modules(db, template)
+    default_modules = ims.defaults(allowed, template)
+    pipeline_stages = ims.template_stages(template)
+
     # ⭐ Business Types fetch karo
-    business_types = INDUSTRY_BUSINESS_TYPES.get(industry_key, INDUSTRY_BUSINESS_TYPES["default"])
+    business_types = INDUSTRY_BUSINESS_TYPES.get(template.key, INDUSTRY_BUSINESS_TYPES["default"])
     
     return {
-        "modules": default_modules, 
+        "modules": default_modules,
+        "module_category": template.module_category,
+        "available_modules": get_modules(industry_key, db),
         "pipeline_stages": pipeline_stages,
         "business_types": business_types   # ⭐ Frontend ko bhejo
     }

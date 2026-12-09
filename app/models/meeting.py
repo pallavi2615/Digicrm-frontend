@@ -11,6 +11,7 @@ from app.db.database import Base
 
 class Meeting(Base):
     __tablename__ = "meetings"
+    custom_fields = Column(JSON, default=dict)
 
     id = Column(Integer, primary_key=True, index=True)
     tenant_id = Column(

@@ -49,6 +49,7 @@ class ReProject(Base):
     """A real estate development project containing multiple units."""
 
     __tablename__ = "re_projects"
+    custom_fields = Column(JSON, default=dict)
     __table_args__ = {"info": {"skip_create": True}}
 
     id = Column(Integer, primary_key=True, index=True)
@@ -276,6 +277,7 @@ class ReSiteVisit(Base):
     """A scheduled or completed property tour for a client."""
 
     __tablename__ = "re_site_visits"
+    custom_fields = Column(JSON, default=dict)
     __table_args__ = {"info": {"skip_create": True}}
 
     id = Column(Integer, primary_key=True, index=True)

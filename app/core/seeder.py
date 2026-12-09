@@ -1,27 +1,37 @@
 # app/core/seeder.py
 from sqlalchemy.orm import Session
 from app.db.database import SessionLocal
-from app.models.master import IndustryTemplate, IndustryTemplateModule, IndustryTemplateStage
+from app.models.master import IndustryTemplate, IndustryTemplateModule, IndustryTemplateStage, ModuleMaster
 
 # Ye data ek baar DB me jayega, phir kabhi hardcode nahi hoga
 DEFAULT_INDUSTRIES = [
     {
         "key": "financial_services",
         "label": "Finance & NBFC CRM",
-        "modules": ["crm_core", "sales_pipeline", "reports_analytics", "industry_workspace", "documents_approvals", "finance_billing", "loan_applications", "lender_master", "kyc_documents"],
+        "module_category": "fintech",
+        "modules": ["crm_core", "pipeline", "reports", "fintech_workspace", "proposals", "finance"],
         "stages": ["Lead", "Application", "KYC", "Documents", "Verification", "Underwriting", "Sanction", "Disbursement", "Collection"]
     },
     {
         "key": "real_estate",
         "label": "Real Estate CRM",
-        "modules": ["crm_core", "sales_pipeline", "reports_analytics", "industry_workspace", "documents_approvals"],
+        "module_category": "realestate",
+        "modules": ["crm_core", "pipeline", "reports", "realestate_workspace", "proposals"],
         "stages": ["Lead", "Site Visit", "Negotiation", "Booking", "Loan Approval", "Registration"]
     },
     {
         "key": "healthcare",
         "label": "Healthcare / Clinic",
-        "modules": ["crm_core", "sales_pipeline", "reports_analytics", "industry_workspace", "customer_support"],
+        "module_category": "healthcare",
+        "modules": ["crm_core", "pipeline", "reports", "healthcare_workspace", "customer_support"],
         "stages": ["Inquiry", "Appointment", "Consultation", "Treatment", "Billing", "Follow-up"]
+    },
+    {
+        "key": "education",
+        "label": "Education CRM",
+        "module_category": "education",
+        "modules": ["crm_core", "pipeline", "reports", "education_workspace", "customer_support"],
+        "stages": ["Enquiry", "Counselling", "Application", "Document Verification", "Admission", "Enrolled"]
     }
 ]
 
@@ -37,12 +47,14 @@ def seed_industries():
                 print(f"➕ Inserting new industry: {ind_data['label']}")
                 
                 # 2. Create Industry
-                new_ind = IndustryTemplate(key=ind_data["key"], label=ind_data["label"], is_active=True)
+                new_ind = IndustryTemplate(key=ind_data["key"], label=ind_data["label"], module_category=ind_data["module_category"], is_active=True)
                 db.add(new_ind)
                 db.flush() # ID generate karne ke liye
 
                 # 3. Insert Modules for this industry
                 for mod_key in ind_data["modules"]:
+                    if not db.query(ModuleMaster).filter(ModuleMaster.key == mod_key, ModuleMaster.is_active == True).first():
+                        continue
                     db.add(IndustryTemplateModule(template_id=new_ind.id, module_key=mod_key, is_default=True))
 
                 # 4. Insert Pipeline Stages for this industry

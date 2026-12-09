@@ -6,6 +6,7 @@ from decimal import Decimal
 
 # ============ CREATE ============
 class ProposalCreate(BaseModel):
+    configured_fields: Optional[dict] = None
     lead_id: Optional[int] = None
     contact_id: Optional[int] = None
     contact_name: Optional[str] = None
@@ -36,6 +37,7 @@ class ProposalCreate(BaseModel):
 
 # ============ UPDATE ============
 class ProposalUpdate(BaseModel):
+    configured_fields: Optional[dict] = None
     lead_id: Optional[int] = None
     title: Optional[str] = None
     description: Optional[str] = None
@@ -62,6 +64,7 @@ class ProposalStatusUpdate(BaseModel):
 
 # ============ RESPONSE ============
 class ProposalResponse(BaseModel):
+    custom_fields: Optional[dict] = None
     id: int
     tenant_id: Optional[int] = None
     lead_id: Optional[int] = None

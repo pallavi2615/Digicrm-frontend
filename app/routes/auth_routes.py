@@ -223,8 +223,11 @@ def get_my_permissions(current_user: User = Depends(get_current_user), db: Sessi
     tenant = None
     if current_user.tenant_id:
         tenant = db.query(Tenant).filter(Tenant.id == current_user.tenant_id).first()
-    enabled_modules = set(tenant.enabled_modules or []) if tenant else set()
+    from app.services.industry_module_service import tenant_enabled_keys, tenant_template
+    enabled_modules = set(tenant_enabled_keys(db, tenant)) if tenant and not is_super_admin else set()
     permissions = {mod: roles.get(user_role, []) for mod, roles in FEATURE_MATRIX.items()}
+    if is_super_admin:
+        permissions = {mod: ["view"] if "view" in actions else [] for mod, actions in permissions.items()}
     if not is_super_admin:
         for mod_key in list(permissions.keys()):
             if mod_key not in enabled_modules and mod_key not in ["dashboard", "reports"]:
@@ -235,13 +238,16 @@ def get_my_permissions(current_user: User = Depends(get_current_user), db: Sessi
     elif current_user.tenant_id:
         rows = (db.query(Industry.key).join(TenantIndustry, TenantIndustry.industry_id == Industry.id).filter(TenantIndustry.tenant_id == current_user.tenant_id, TenantIndustry.status == "active").all())
         industries = [r[0] for r in rows]
-        if not industries and tenant and tenant.industry:
+        template = tenant_template(db, tenant) if tenant else None
+        if template and tenant.is_onboarded:
+            industries = list(dict.fromkeys([template.key, template.module_category]))
+        elif not industries and tenant and tenant.industry:
             industries = [tenant.industry]
     nav = {"dashboard": True, "reports": True, "super_admin_section": is_super_admin, "tenants": is_super_admin, "industries_manage": is_super_admin, "industry_packs": is_super_admin, "template_builder": is_super_admin}
     for mod_key in FEATURE_MATRIX.keys():
         nav[mod_key] = True if (is_super_admin or mod_key in enabled_modules) else False
     requires_onboarding = False
-    if tenant and user_role in ("super_admin", "admin"):
+    if tenant and user_role == "admin":
         requires_onboarding = not tenant.is_onboarded
     return {"role": user_role, "roles": [user_role], "is_super_admin": is_super_admin, "permissions": permissions, "industries": industries, "nav": nav, "requires_onboarding": requires_onboarding, "permissionsKeys": list(permissions.keys())}
 
@@ -588,7 +594,7 @@ def get_my_permissions(current_user: User = Depends(get_current_user), db: Sessi
 #             nav[mod_key] = False
 
 #     requires_onboarding = False
-#     if tenant and user_role in ("super_admin", "admin"):
+#     if tenant and user_role == "admin":
 #         requires_onboarding = not tenant.is_onboarded
 
 #     return {

@@ -29,6 +29,7 @@ class ITTicketBase(BaseModel):
 # ============================================================
 
 class ITTicketCreate(ITTicketBase):
+    configured_fields: Optional[dict] = None
     pass
 
 
@@ -37,6 +38,7 @@ class ITTicketCreate(ITTicketBase):
 # ============================================================
 
 class ITTicketUpdate(BaseModel):
+    configured_fields: Optional[dict] = None
     title: Optional[str] = None
     description: Optional[str] = None
     project_id: Optional[int] = None
@@ -61,6 +63,7 @@ class ITTicketStatusUpdate(BaseModel):
 # ============================================================
 
 class ITTicketResponse(BaseModel):
+    custom_fields: Optional[dict] = None
     id: int
     uuid: UUID
     tenant_id: int

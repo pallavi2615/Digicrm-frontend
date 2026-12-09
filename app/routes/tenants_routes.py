@@ -855,6 +855,7 @@ from sqlalchemy import desc
 from typing import Optional, List
 import secrets
 import copy
+from app.services import industry_module_service as ims
 
 from app.db.database import get_db
 from app.core.deps import get_current_user
@@ -1029,7 +1030,16 @@ def save_tenant_step_superadmin(tenant_id: int, step_no: int, payload: dict, db:
     if not tenant:
         raise HTTPException(404, "Tenant not found")
     config = dict(tenant.launch_config or {})
-    config[f"step{step_no}"] = payload
+    if tenant.is_onboarded:
+        raise HTTPException(400, "Already onboarded")
+    if step_no == 2:
+        ims.change_industry(db, config, payload)
+    elif step_no == 3:
+        config["step3"] = {"modules": ims.selected_for_draft(db, config, payload.get("modules", []))}
+    elif step_no == 5:
+        config["step5"] = {**payload, "pipeline_stages": ims.clean_stages(payload.get("pipeline_stages", []))}
+    else:
+        config[f"step{step_no}"] = payload
     tenant.launch_config = config
     flag_modified(tenant, "launch_config")
     db.commit()
@@ -1041,6 +1051,8 @@ def final_launch_superadmin(tenant_id: int, db: Session = Depends(get_db), curre
     if not tenant:
         raise HTTPException(404, "Tenant not found")
     
+    if tenant.is_onboarded:
+        raise HTTPException(400, "Already onboarded")
     config = tenant.launch_config or {}
     if not config.get("step1") or not config.get("step2") or not config.get("step3"):
         raise HTTPException(400, "Incomplete form")
@@ -1056,26 +1068,7 @@ def final_launch_superadmin(tenant_id: int, db: Session = Depends(get_db), curre
     tenant.industry = step2.get("industry")
     tenant.business_type = step2.get("business_type")
 
-    selected_keys = set(step3.get("modules", []))
-    all_modules = db.query(ModuleMaster).all()
-    for m in all_modules:
-        if m.parent_key in selected_keys:
-            selected_keys.add(m.key)
-    tenant.enabled_modules = list(selected_keys)
-
-    enabled_features = {}
-    for m_key in selected_keys:
-        module = db.query(ModuleMaster).filter(ModuleMaster.key == m_key).first()
-        if module and module.category != "group":
-            feats = db.query(FeatureMaster).filter(FeatureMaster.module_id == module.id).all()
-            enabled_features[m_key] = [f.key for f in feats]
-    tenant.enabled_features = enabled_features
-
-    custom_stages = step5.get("pipeline_stages", [])
-    if not tenant.settings:
-        tenant.settings = {}
-    tenant.settings["pipeline_stages"] = custom_stages
-    flag_modified(tenant, "settings")
+    ims.configure_launch(db, tenant, config)
 
     tenant.is_onboarded = True
     db.commit()

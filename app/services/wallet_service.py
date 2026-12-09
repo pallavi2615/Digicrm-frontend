@@ -42,6 +42,11 @@ def _get_or_create_wallet(db: Session, user: User) -> Wallet:
         spent=Decimal("0"),
         currency="INR",
     )
+    if db.info.get("superadmin_read_only"):
+        # A read-only view must not initialize a customer's wallet.
+        wallet.id = 0
+        wallet.is_active = 1
+        return wallet
     db.add(wallet)
     db.flush()
     return wallet

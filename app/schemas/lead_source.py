@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict
 
 # ═══════════ CHANNELS ═══════════
 class LeadChannelCreate(BaseModel):
+    configured_fields: Optional[dict] = None
     name: str
     slug: Optional[str] = None
     kind: str = "manual"
@@ -17,6 +18,7 @@ class LeadChannelCreate(BaseModel):
 
 
 class LeadChannelResponse(BaseModel):
+    custom_fields: Optional[dict] = None
     id: UUID                          # 👈 str → UUID
     name: str
     slug: str
@@ -32,6 +34,7 @@ class LeadChannelResponse(BaseModel):
 
 # ═══════════ CAMPAIGNS ═══════════
 class LeadCampaignCreate(BaseModel):
+    configured_fields: Optional[dict] = None
     name: str
     code: Optional[str] = None
     channel_id: Optional[UUID] = None     # 👈 UUID
@@ -40,6 +43,7 @@ class LeadCampaignCreate(BaseModel):
 
 
 class LeadCampaignResponse(BaseModel):
+    custom_fields: Optional[dict] = None
     id: UUID                              # 👈 UUID
     name: str
     code: str

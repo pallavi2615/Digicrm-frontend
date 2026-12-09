@@ -54,6 +54,7 @@ class IndustryTemplate(Base):
     id = Column(Integer, primary_key=True, index=True)
     key = Column(String(50), unique=True, index=True)
     label = Column(String(100))
+    module_category = Column(String(50), nullable=True)
     is_active = Column(Boolean, default=True)
 
     modules = relationship("IndustryTemplateModule", back_populates="template", cascade="all, delete-orphan")

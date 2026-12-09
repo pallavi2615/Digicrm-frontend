@@ -1,3 +1,4 @@
+from app.services.custom_form_fields import create_custom_fields, apply_custom_fields_update
 """
 Payments & Ledger API.
 
@@ -148,6 +149,7 @@ def create_entry(
         raise HTTPException(400, "User has no tenant")
 
     entry = PaymentEntry(
+        custom_fields=create_custom_fields(db, user.tenant_id, "payment_entries", payload.configured_fields),
         tenant_id=user.tenant_id,
         direction=payload.direction,
         category=payload.category,
@@ -184,7 +186,9 @@ def update_entry(
     if not entry:
         raise HTTPException(404, "Entry not found")
 
-    for key, value in payload.model_dump(exclude_unset=True).items():
+    update_data = payload.model_dump(exclude_unset=True)
+    apply_custom_fields_update(db, entry, "payment_entries", update_data)
+    for key, value in update_data.items():
         setattr(entry, key, value)
 
     db.commit()

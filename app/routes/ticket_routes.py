@@ -1,3 +1,4 @@
+from app.services.custom_form_fields import create_custom_fields, apply_custom_fields_update, parse_multipart_answers
 # import os
 # import uuid
 # import logging                                                     # ⭐
@@ -1533,11 +1534,12 @@ def get_ticket(
 ):
     ticket = _get_ticket_or_404(db, ticket_id, user)
 
-    before = ticket.sla_breached
-    _check_and_flag_sla_breach(db, ticket)
-    if ticket.sla_breached != before:
-        db.commit()
-        db.refresh(ticket)
+    if user.role != "super_admin":
+        before = ticket.sla_breached
+        _check_and_flag_sla_breach(db, ticket)
+        if ticket.sla_breached != before:
+            db.commit()
+            db.refresh(ticket)
 
     messages = db.query(TicketMessage).filter(TicketMessage.ticket_id == ticket.id).order_by(TicketMessage.created_at).all()
     attachments = db.query(TicketAttachment).filter(TicketAttachment.ticket_id == ticket.id).all()
@@ -1564,6 +1566,7 @@ async def create_ticket(
     requester_phone: Optional[str] = Form(None),
     category: Optional[str] = Form(None),
     assigned_to_id: Optional[int] = Form(None, alias="assigned_to"),
+    configured_fields: Optional[str] = Form(None),
     files: Optional[List[UploadFile]] = File(None),
     user: User = Depends(require_feature_permission("tasks", "create")),
     db: Session = Depends(get_db),
@@ -1604,7 +1607,7 @@ async def create_ticket(
         created_by=user.id,
         sla_due_at=_calculate_sla(db, user.tenant_id, priority or "medium"),
         tags=[],
-        custom_fields={},
+        custom_fields=create_custom_fields(db, user.tenant_id, "tickets", parse_multipart_answers(configured_fields)),
     )
     db.add(ticket)
     db.flush()
@@ -1718,6 +1721,7 @@ def update_ticket(
     if "priority" in update_data and update_data["priority"] != ticket.priority:
         ticket.sla_due_at = _calculate_sla(db, ticket.tenant_id, update_data["priority"])
 
+    apply_custom_fields_update(db, ticket, "tickets", update_data)
     for key, value in update_data.items():
         setattr(ticket, key, value)
     db.flush()

@@ -438,6 +438,11 @@ from app.schemas.cms import (
     CmsPageSeoPublicResponse,
 )
 
+from html import escape
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from app.core.config import settings
+from app.utils.email import send_email
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/cms", tags=["CMS"])
@@ -1193,3 +1198,67 @@ def get_cms_media(
             "Cache-Control": "public, max-age=31536000, immutable"
         },
     )
+
+
+# ============================================================
+# PUBLIC WEBSITE CONTACT FORM
+# ============================================================
+
+class ContactFormRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=150)
+    email: EmailStr
+    company: str = Field(default="", max_length=200)
+    phone: str = Field(default="", max_length=50)
+    message: str = Field(min_length=1, max_length=5000)
+    source: str = Field(default="contact", max_length=100)
+    ref: Optional[str] = Field(default=None, max_length=200)
+
+
+@router.post("/contact")
+def submit_contact(payload: ContactFormRequest):
+    subject = "New Website Enquiry - DigiCRM AI"
+    details = {
+        "Name": payload.name,
+        "Email": str(payload.email),
+        "Company": payload.company or "Not provided",
+        "Phone": payload.phone or "Not provided",
+        "Source": payload.source,
+        "Referral": payload.ref or "Direct",
+    }
+    rows = "".join(
+        f"<p><strong>{escape(label)}:</strong> {escape(value)}</p>"
+        for label, value in details.items()
+    )
+    html_body = f"""
+    <html><body style="font-family:Arial,sans-serif;max-width:650px;margin:auto;">
+      <div style="background:#4F46E5;color:white;padding:24px;border-radius:12px 12px 0 0;">
+        <h2 style="margin:0;">DigiCRM AI</h2>
+        <p>New Contact Form Submission</p>
+      </div>
+      <div style="padding:24px;border:1px solid #E5E7EB;">
+        <h3>Visitor Details</h3>
+        {rows}
+        <hr style="border:1px solid #E5E7EB;">
+        <h3>Message</h3>
+        <div style="background:#F9FAFB;padding:16px;border-radius:8px;white-space:pre-wrap;">{escape(payload.message)}</div>
+        <p style="color:#6B7280;font-size:12px;">Submitted through the DigiCRM AI website contact form.</p>
+      </div>
+    </body></html>
+    """
+    text_body = "New Website Enquiry - DigiCRM AI\n\n" + "\n".join(
+        f"{label}: {value}" for label, value in details.items()
+    ) + f"\n\nMessage:\n{payload.message}"
+
+    sent = send_email(
+        to_email=settings.CONTACT_RECIPIENT_EMAIL,
+        subject=subject,
+        html_body=html_body,
+        text_body=text_body,
+        reply_to=str(payload.email),
+    )
+    if not sent:
+        raise HTTPException(status_code=502, detail="Unable to send message. Please try again.")
+
+    return {"success": True, "message": "Message sent successfully"}

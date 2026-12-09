@@ -43,7 +43,9 @@ from app.services import (
     re_visit_service as visit_service,
 )
 
-router = APIRouter(prefix="/realestate", tags=["Real Estate CRM"])
+from app.services.industry_module_service import require_workspace_module
+
+router = APIRouter(prefix="/realestate", tags=["Real Estate CRM"], dependencies=[Depends(require_workspace_module("realestate_workspace"))])
 
 
 # ===========================================================================

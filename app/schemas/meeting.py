@@ -4,6 +4,7 @@ from datetime import datetime
 
 
 class MeetingCreate(BaseModel):
+    configured_fields: Optional[dict] = None
     title: str = Field(..., min_length=1, max_length=255)
     description: Optional[str] = None
     agenda: Optional[str] = None
@@ -19,6 +20,7 @@ class MeetingCreate(BaseModel):
 
 
 class MeetingUpdate(BaseModel):
+    configured_fields: Optional[dict] = None
     title: Optional[str] = None
     description: Optional[str] = None
     agenda: Optional[str] = None
@@ -34,6 +36,7 @@ class MeetingUpdate(BaseModel):
 
 
 class MeetingResponse(BaseModel):
+    custom_fields: Optional[dict] = None
     id: int
     tenant_id: int
     title: str

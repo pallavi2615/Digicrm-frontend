@@ -6,6 +6,7 @@ All endpoints require the tenant to be subscribed to 'it_company'.
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
+from app.services.custom_form_fields import create_custom_fields, apply_custom_fields_update
 from sqlalchemy import desc, func
 from typing import Optional, List
 from datetime import datetime
@@ -157,6 +158,7 @@ def create_it_project(
         raise HTTPException(400, "User has no tenant")
 
     project = ITProject(
+        custom_fields=create_custom_fields(db, user.tenant_id, "it_projects", payload.configured_fields),
         tenant_id=user.tenant_id,
         name=payload.name,
         client_name=payload.client_name,
@@ -202,6 +204,9 @@ def update_it_project(
         raise HTTPException(404, "Project not found")
 
     update_data = payload.model_dump(exclude_unset=True)
+    if payload.configured_fields is not None and user.tenant_id != project.tenant_id:
+        raise HTTPException(403, "Select the record tenant before editing custom fields")
+    apply_custom_fields_update(db, project, "it_projects", update_data)
     for key, value in update_data.items():
         setattr(project, key, value)
 

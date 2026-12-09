@@ -6,6 +6,7 @@ All endpoints require 'it_company' subscription.
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
+from app.services.custom_form_fields import create_custom_fields, apply_custom_fields_update
 from sqlalchemy import desc, func
 from typing import Optional
 from datetime import datetime
@@ -166,6 +167,7 @@ def create_it_ticket(
         raise HTTPException(400, "User has no tenant")
 
     ticket = ITTicket(
+        custom_fields=create_custom_fields(db, user.tenant_id, "it_tickets", payload.configured_fields),
         tenant_id=user.tenant_id,
         project_id=payload.project_id,
         title=payload.title,
@@ -218,6 +220,9 @@ def update_it_ticket(
         if new_status == "closed" and ticket.status != "closed":
             ticket.closed_at = datetime.utcnow()
 
+    if payload.configured_fields is not None and user.tenant_id != ticket.tenant_id:
+        raise HTTPException(403, "Select the record tenant before editing custom fields")
+    apply_custom_fields_update(db, ticket, "it_tickets", update_data)
     for key, value in update_data.items():
         setattr(ticket, key, value)
 

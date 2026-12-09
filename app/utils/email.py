@@ -1,4 +1,5 @@
 import smtplib
+import ssl
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from typing import Optional
@@ -11,25 +12,24 @@ def send_email(
     subject: str,
     html_body: str,
     text_body: Optional[str] = None,
+    reply_to: Optional[str] = None,
 ) -> bool:
-    """SMTP se email bhejo."""
+    """Send email via SMTP; optionally direct replies to the visitor."""
     try:
         msg = MIMEMultipart("alternative")
         msg["Subject"] = subject
         msg["From"] = f"{settings.SMTP_FROM_NAME} <{settings.SMTP_FROM_EMAIL}>"
         msg["To"] = to_email
+        if reply_to:
+            msg["Reply-To"] = reply_to
 
-        # Plain text version
         if text_body:
-            msg.attach(MIMEText(text_body, "plain"))
+            msg.attach(MIMEText(text_body, "plain", "utf-8"))
+        msg.attach(MIMEText(html_body, "html", "utf-8"))
 
-        # HTML version
-        msg.attach(MIMEText(html_body, "html"))
-
-        # Send
-        with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT) as server:
+        with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=30) as server:
             if settings.SMTP_USE_TLS:
-                server.starttls()
+                server.starttls(context=ssl.create_default_context())
             server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
             server.send_message(msg)
 

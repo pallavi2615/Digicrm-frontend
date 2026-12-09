@@ -7,6 +7,7 @@ for customer support).
 """
 
 from sqlalchemy import (
+    JSON,
     Column, Integer, String, Text, Date, DateTime,
     ForeignKey, Index,
 )
@@ -26,6 +27,7 @@ IT_TICKET_STATUSES = ["open", "in_progress", "blocked", "resolved", "closed"]
 
 class ITTicket(Base):
     __tablename__ = "it_tickets"
+    custom_fields = Column(JSON, default=dict)
     __table_args__ = {"info": {"skip_create": True}}
 
     id = Column(Integer, primary_key=True, index=True)

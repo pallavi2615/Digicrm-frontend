@@ -1,3 +1,4 @@
+from app.services.custom_form_fields import create_custom_fields, apply_custom_fields_update, parse_multipart_answers
 # from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Request
 # from sqlalchemy.orm import Session
 # from sqlalchemy import desc, or_
@@ -501,6 +502,7 @@ def create_contact(
             owner_id = user.id
 
     contact = Contact(
+        custom_fields=create_custom_fields(db, user.tenant_id, "contacts", payload.configured_fields),
         tenant_id=user.tenant_id,
         first_name=payload.first_name,
         last_name=payload.last_name,
@@ -546,6 +548,7 @@ def update_contact(
             raise HTTPException(403, "Executives cannot reassign")
 
     before = {c.name: getattr(contact, c.name) for c in contact.__table__.columns}
+    apply_custom_fields_update(db, contact, "contacts", update_data)
     for key, value in update_data.items():
         setattr(contact, key, value)
     db.flush()

@@ -38,11 +38,15 @@ def _tenant(db: Session, user: User) -> Tenant:
 
 
 def check_module_access(db: Session, user: User, module_key: str) -> None:
-    if module_key not in (_tenant(db, user).enabled_modules or []):
+    if user.role == "super_admin" and not getattr(user, "selected_tenant_id", None):
+        raise HTTPException(403, "Select a tenant to view industry data")
+    from app.services.industry_module_service import tenant_enabled_keys
+    if module_key not in tenant_enabled_keys(db, _tenant(db, user)):
         raise HTTPException(403, f"Module '{module_key}' not enabled for this tenant")
 
 
 def check_feature_access(db: Session, user: User, module_key: str, feature_key: str) -> None:
+    check_module_access(db, user, module_key)
     # ADMIN BYPASS: Agar user privileged hai (Admin/Manager), toh usko sab allow karo
     if is_privileged(user):
         return

@@ -1,3 +1,4 @@
+from app.services.custom_form_fields import create_custom_fields, apply_custom_fields_update
 # app/api/v1/fintech/lenders.py
 from typing import List, Optional
 
@@ -10,6 +11,8 @@ from app.routes.fintech_common_routes import (
 )
 from app.core.deps import get_current_user
 from app.db.database import get_db
+from app.models.bank_loan_policy import BankLoanPolicy
+from app.models.bank_login import BankLogin
 from app.models.fintech import Commission, Lender, LoanApplication, LoanStage
 from app.models.user import User
 from app.schemas.fintech import LenderCreate, LenderResponse, LenderUpdate
@@ -64,7 +67,10 @@ def create_lender(payload: LenderCreate, db: Session = Depends(get_db), user: Us
     check_feature_access(db, user, "lenders", "create")
     if payload.short_code and _dup_short_code(db, user.tenant_id, payload.short_code):
         raise HTTPException(400, f"Lender with short_code '{payload.short_code}' already exists")
-    lender = Lender(tenant_id=user.tenant_id, **payload.model_dump(exclude_none=True))
+    data = payload.model_dump(exclude_none=True)
+    answers = data.pop("configured_fields", None)
+    data["custom_fields"] = create_custom_fields(db, user.tenant_id, "fintech_lenders", answers)
+    lender = Lender(tenant_id=user.tenant_id, **data)
     db.add(lender)
     db.commit()
     db.refresh(lender)
@@ -84,6 +90,7 @@ def update_lender(lender_id: int, payload: LenderUpdate, db: Session = Depends(g
     code = data.get("short_code")
     if code and code != lender.short_code and _dup_short_code(db, user.tenant_id, code, lender_id):
         raise HTTPException(400, "short_code already used by another lender")
+    apply_custom_fields_update(db, lender, "fintech_lenders", data)
     for k, v in data.items():
         setattr(lender, k, v)
     db.commit()
@@ -110,6 +117,10 @@ def delete_lender(lender_id: int, hard: bool = Query(False), db: Session = Depen
         linked = db.query(LoanApplication).filter(LoanApplication.lender_id == lender_id).count()
         if linked:
             raise HTTPException(400, f"Cannot hard delete: {linked} loan(s) linked")
+        if db.query(BankLoanPolicy.id).filter(BankLoanPolicy.lender_id == lender_id, BankLoanPolicy.tenant_id == user.tenant_id).first():
+            raise HTTPException(409, "Cannot hard delete: lender has loan policy history; disable it instead")
+        if db.query(BankLogin.id).filter(BankLogin.lender_id == lender_id, BankLogin.tenant_id == user.tenant_id).first():
+            raise HTTPException(409, "Cannot hard delete: lender has bank login records; disable it instead")
         db.delete(lender)
         db.commit()
         return {"message": "Lender permanently deleted"}

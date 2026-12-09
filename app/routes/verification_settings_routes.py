@@ -19,6 +19,8 @@ class VerificationSettingsSchema(BaseModel):
 def get_settings(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     settings = db.query(VerificationSetting).filter_by(tenant_id=user.tenant_id).first()
     if not settings:
+        if user.role == "super_admin":
+            return VerificationSettingsSchema(**{key: False for key in VerificationSettingsSchema.model_fields})
         # Default settings agar nahi bani hain (sab OFF)
         settings = VerificationSetting(tenant_id=user.tenant_id)
         db.add(settings)

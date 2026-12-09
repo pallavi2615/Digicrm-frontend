@@ -1,3 +1,4 @@
+from sqlalchemy import JSON
 from sqlalchemy import (
     Column, Integer, String, Text, DateTime, ForeignKey,
     Boolean, Enum,
@@ -38,6 +39,7 @@ COMMON_ACTIVITY_TYPES = [
 
 class LeadSchedule(Base):
     __tablename__ = "lead_schedules"
+    custom_fields = Column(JSON, default=dict)
 
     id = Column(Integer, primary_key=True, index=True)
     tenant_id = Column(Integer, ForeignKey("tenants.id"), nullable=False, index=True)

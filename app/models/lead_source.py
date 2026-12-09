@@ -1,3 +1,4 @@
+from sqlalchemy import JSON
 """Lead Sources models — channels, campaigns, conversions."""
 
 import uuid
@@ -14,6 +15,7 @@ from app.db.database import Base
 
 class LeadChannel(Base):
     __tablename__ = "lead_channels"
+    custom_fields = Column(JSON, default=dict)
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=True, index=True)
@@ -30,6 +32,7 @@ class LeadChannel(Base):
 
 class LeadCampaign(Base):
     __tablename__ = "lead_campaigns"
+    custom_fields = Column(JSON, default=dict)
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=True, index=True)

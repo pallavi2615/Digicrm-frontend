@@ -36,10 +36,12 @@ class ProjectBase(BaseModel):
 
 
 class ProjectCreate(ProjectBase):
+    configured_fields: Optional[dict] = None
     pass
 
 
 class ProjectUpdate(BaseModel):
+    configured_fields: Optional[dict] = None
     name: Optional[str] = None
     developer: Optional[str] = None
     city: Optional[str] = None
@@ -58,6 +60,7 @@ class ProjectUpdate(BaseModel):
 
 
 class ProjectOut(ProjectBase):
+    custom_fields: Optional[dict] = None
     model_config = ConfigDict(from_attributes=True)
     id: int
     uuid: UUID
@@ -97,10 +100,12 @@ class PropertyBase(BaseModel):
 
 
 class PropertyCreate(PropertyBase):
+    configured_fields: Optional[dict] = None
     pass
 
 
 class PropertyUpdate(BaseModel):
+    configured_fields: Optional[dict] = None
     project_id: Optional[int] = None
     title: Optional[str] = None
     tower: Optional[str] = None
@@ -130,6 +135,7 @@ class PropertyUpdate(BaseModel):
 
 
 class PropertyOut(PropertyBase):
+    custom_fields: Optional[dict] = None
     model_config = ConfigDict(from_attributes=True)
     id: int
     uuid: UUID
@@ -173,10 +179,12 @@ class ClientBase(BaseModel):
 
 
 class ClientCreate(ClientBase):
+    configured_fields: Optional[dict] = None
     pass
 
 
 class ClientUpdate(BaseModel):
+    configured_fields: Optional[dict] = None
     full_name: Optional[str] = None
     phone: Optional[str] = None
     alt_phone: Optional[str] = None
@@ -212,6 +220,7 @@ class ClientUpdate(BaseModel):
 
 
 class ClientOut(ClientBase):
+    custom_fields: Optional[dict] = None
     model_config = ConfigDict(from_attributes=True)
     id: int
     uuid: UUID
@@ -247,10 +256,12 @@ class DealBase(BaseModel):
 
 
 class DealCreate(DealBase):
+    configured_fields: Optional[dict] = None
     pass
 
 
 class DealUpdate(BaseModel):
+    configured_fields: Optional[dict] = None
     client_id: Optional[int] = None
     property_id: Optional[int] = None
     project_id: Optional[int] = None
@@ -273,6 +284,7 @@ class DealUpdate(BaseModel):
 
 
 class DealOut(DealBase):
+    custom_fields: Optional[dict] = None
     model_config = ConfigDict(from_attributes=True)
     id: int
     uuid: UUID
@@ -330,10 +342,12 @@ class SiteVisitBase(BaseModel):
 
 
 class SiteVisitCreate(SiteVisitBase):
+    configured_fields: Optional[dict] = None
     pass
 
 
 class SiteVisitUpdate(BaseModel):
+    configured_fields: Optional[dict] = None
     scheduled_at: Optional[datetime] = None
     checkin_at: Optional[datetime] = None
     checkout_at: Optional[datetime] = None
@@ -349,6 +363,7 @@ class SiteVisitUpdate(BaseModel):
 
 
 class SiteVisitOut(SiteVisitBase):
+    custom_fields: Optional[dict] = None
     model_config = ConfigDict(from_attributes=True)
     id: int
     uuid: UUID

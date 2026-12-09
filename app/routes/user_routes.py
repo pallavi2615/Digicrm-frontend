@@ -1215,7 +1215,11 @@ def invite_user(
     - Manager: uses own tenant; can only invite executives; manager becomes self
     """
     # ── Resolve tenant ──
-    if current.role == SA_CONST:
+    if db.info.get("selected_tenant_id"):
+        target_tenant_id = current.tenant_id
+        if payload.tenant_id and payload.tenant_id != target_tenant_id:
+            raise HTTPException(403, "Tenant does not match selected tenant")
+    elif current.role == SA_CONST:
         if not payload.tenant_id:
             raise HTTPException(400, "SuperAdmin must provide 'tenant_id'")
         target_tenant_id = payload.tenant_id

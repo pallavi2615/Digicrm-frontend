@@ -180,7 +180,7 @@
 # #     loan_type: str = Field(..., min_length=2, max_length=50)
 # #     loan_amount: float = Field(..., gt=0)
 # #     tenure_months: int = Field(..., ge=1, le=360)
-# #     interest_rate: float = Field(..., ge=0, le=50)
+# #     interest_rate: Optional[float] = Field(None, ge=0, le=50)
 # #     applicant_name: str = Field(..., min_length=2, max_length=200)
 # #     applicant_phone: str = Field(..., min_length=10, max_length=20)
 
@@ -937,15 +937,18 @@ class LenderFields(BaseModel):
         return self
 
 class LenderUpdate(LenderFields):
+    configured_fields: Optional[dict] = None
     pass
 
 class LenderCreate(LenderFields):
+    configured_fields: Optional[dict] = None
     name: str = Field(..., min_length=2, max_length=100)
     bank_type: str = Field("Bank", max_length=50)
     payout_percentage: float = Field(..., gt=0, le=10)
     payout_cycle: str = Field("monthly", max_length=20)
 
 class LenderResponse(LenderFields):
+    custom_fields: Optional[dict] = None
     id: int
     tenant_id: int
     is_active: bool
@@ -993,6 +996,7 @@ class LoanFields(BaseModel):
     custom_fields: Optional[Dict[str, Any]] = None     # loan-type specific answers (property / business / vehicle / ...)
 
 class _LoanInput(LoanFields):
+    configured_fields: Optional[dict] = None
     @field_validator("custom_fields")
     @classmethod
     def _custom(cls, v):
@@ -1041,7 +1045,7 @@ class LoanCreate(_LoanInput):
     loan_type: str = Field(..., min_length=2, max_length=50)
     loan_amount: float = Field(..., gt=0)
     tenure_months: int = Field(..., ge=1, le=360)
-    interest_rate: float = Field(..., ge=0, le=50)
+    interest_rate: Optional[float] = Field(None, ge=0, le=50)
     applicant_name: str = Field(..., min_length=2, max_length=200)
     applicant_phone: str
 

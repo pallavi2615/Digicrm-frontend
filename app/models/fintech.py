@@ -812,6 +812,7 @@ class EmploymentType(str, enum.Enum):
 # ───────────────────────── 1. LENDER ─────────────────────────
 class Lender(Base):
     __tablename__ = "lenders"
+    custom_fields = Column(JSON, default=dict)
     __table_args__ = (UniqueConstraint("tenant_id", "short_code", name="uq_lender_tenant_shortcode"),)
 
     id = Column(Integer, primary_key=True, index=True)
@@ -1030,3 +1031,76 @@ class CreditCheck(Base):
     fetched_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     fetched_at = Column(DateTime, server_default=func.now())
     notes = Column(Text)
+
+class BankerEmail(Base):
+    """One audit entry per confirmed email request."""
+
+    __tablename__ = "loan_banker_emails"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "loan_id",
+            "request_id",
+            name="uq_loan_banker_email_request",
+        ),
+        Index(
+            "ix_banker_email_tenant_loan",
+            "tenant_id",
+            "loan_id",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True)
+
+    tenant_id = Column(
+        Integer,
+        ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    loan_id = Column(
+        Integer,
+        ForeignKey("loan_applications.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    lender_id = Column(
+        Integer,
+        ForeignKey("lenders.id", ondelete="SET NULL"),
+    )
+
+    lender_name = Column(String(100), nullable=False)
+
+    recipient = Column(String(254), nullable=False)
+
+    subject = Column(String(250), nullable=False)
+
+    body = Column(Text, nullable=False)
+
+    attachments = Column(JSON, nullable=False)
+
+    sender_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+    )
+
+    sender_name = Column(String(200), nullable=False)
+
+    status = Column(String(20), nullable=False)
+
+    request_id = Column(String(36), nullable=False)
+
+    query_id = Column(Integer, ForeignKey("loan_bank_login_queries.id", ondelete="SET NULL"), index=True)
+
+    message_id = Column(String(255), nullable=False)
+
+    error = Column(Text)
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    sent_at = Column(DateTime(timezone=True))

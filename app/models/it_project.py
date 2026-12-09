@@ -8,6 +8,7 @@ have moved past the sales stage and are being delivered.
 """
 
 from sqlalchemy import (
+    JSON,
     Column, Integer, String, Text, Date, DateTime, Numeric,
     ForeignKey, Index,
 )
@@ -35,6 +36,7 @@ IT_PROJECT_STAGES = [
 
 class ITProject(Base):
     __tablename__ = "it_projects"
+    custom_fields = Column(JSON, default=dict)
     __table_args__ = {"info": {"skip_create": True}}
 
     id = Column(Integer, primary_key=True, index=True)

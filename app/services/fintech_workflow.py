@@ -44,7 +44,7 @@
 # S = LoanStage
 # ALLOWED_TRANSITIONS: Dict[LoanStage, set] = {
 #     S.DOCS_PENDING:      {S.SUBMITTED_TO_BANK, S.REJECTED},
-#     S.SUBMITTED_TO_BANK: {S.UNDER_REVIEW, S.SANCTIONED, S.REJECTED, S.DOCS_PENDING},
+#     S.SUBMITTED_TO_BANK: {S.UNDER_REVIEW, S.REJECTED, S.DOCS_PENDING},
 #     S.UNDER_REVIEW:      {S.SANCTIONED, S.REJECTED, S.DOCS_PENDING},
 #     S.SANCTIONED:        {S.DISBURSED, S.REJECTED},
 #     S.DISBURSED:         set(),
@@ -635,7 +635,7 @@
 # S = LoanStage
 # ALLOWED_TRANSITIONS: Dict[LoanStage, set] = {
 #     S.DOCS_PENDING:      {S.SUBMITTED_TO_BANK, S.REJECTED},
-#     S.SUBMITTED_TO_BANK: {S.UNDER_REVIEW, S.SANCTIONED, S.REJECTED, S.DOCS_PENDING},
+#     S.SUBMITTED_TO_BANK: {S.UNDER_REVIEW, S.REJECTED, S.DOCS_PENDING},
 #     S.UNDER_REVIEW:      {S.SANCTIONED, S.REJECTED, S.DOCS_PENDING},
 #     S.SANCTIONED:        {S.DISBURSED, S.REJECTED},
 #     S.DISBURSED:         set(),
@@ -948,9 +948,9 @@ def new_application_number() -> str:
     return f"LA{datetime.now().strftime('%y%m%d')}{uuid.uuid4().hex[:6].upper()}"
 
 def calc_emi(principal: Optional[float], annual_rate: Optional[float], months: Optional[int]) -> Optional[float]:
-    if not principal or not months:
+    if not principal or not months or annual_rate is None:
         return None
-    r = (annual_rate or 0) / 12 / 100
+    r = annual_rate / 12 / 100
     if r == 0:
         return round(principal / months, 2)
     f = (1 + r) ** months
@@ -959,7 +959,7 @@ def calc_emi(principal: Optional[float], annual_rate: Optional[float], months: O
 S = LoanStage
 ALLOWED_TRANSITIONS: Dict[LoanStage, set] = {
     S.DOCS_PENDING:      {S.SUBMITTED_TO_BANK, S.REJECTED},
-    S.SUBMITTED_TO_BANK: {S.UNDER_REVIEW, S.SANCTIONED, S.REJECTED, S.DOCS_PENDING},
+    S.SUBMITTED_TO_BANK: {S.UNDER_REVIEW, S.REJECTED, S.DOCS_PENDING},
     S.UNDER_REVIEW:      {S.SANCTIONED, S.REJECTED, S.DOCS_PENDING},
     S.SANCTIONED:        {S.DISBURSED, S.REJECTED},
     S.DISBURSED:         set(),
@@ -1119,8 +1119,7 @@ def document_checklist(db: Session, loan: LoanApplication) -> List[dict]:
 
 CORE_FIELD_LABELS = {
     "loan_type": "Loan type", "loan_amount": "Loan amount", "tenure_months": "Tenure",
-    "interest_rate": "Interest rate", "applicant_name": "Applicant name",
-    "applicant_phone": "Applicant phone", "lender_id": "Lender",
+    "applicant_name": "Applicant name", "applicant_phone": "Applicant phone",
 }
 
 
@@ -1141,21 +1140,24 @@ def loan_criteria(db: Session, loan: LoanApplication) -> List[dict]:
     """Every eligibility rule of this loan's type evaluated on the application as it is now."""
     if not loan_products.normalize_loan_type(loan.loan_type):
         return []
-    lender = db.query(Lender).filter(Lender.id == loan.lender_id).first() if loan.lender_id else None
+    lender = db.query(Lender).filter(Lender.id == loan.lender_id).first() if loan.lender_id and loan.stage not in (LoanStage.DOCS_PENDING, LoanStage.SUBMITTED_TO_BANK) else None
+    getter = loan_products.getter_for_loan(loan)
+    if loan.stage in (LoanStage.DOCS_PENDING, LoanStage.SUBMITTED_TO_BANK):
+        original_getter = getter
+        getter = lambda key: None if key in ("interest_rate", "emi_amount") else original_getter(key)
     return loan_products.evaluate_criteria(
-        loan.loan_type, loan_products.getter_for_loan(loan),
+        loan.loan_type, getter,
         lender=lender, overrides=loan_criteria_overrides(db, loan),
     )
 
 
 CORE_FIELD_LABELS = {
     "loan_type": "Loan type", "loan_amount": "Loan amount", "tenure_months": "Tenure",
-    "interest_rate": "Interest rate", "applicant_name": "Applicant name",
-    "applicant_phone": "Applicant phone", "lender_id": "Lender",
+    "applicant_name": "Applicant name", "applicant_phone": "Applicant phone",
 }
 
 
-def submission_readiness(db: Session, loan: LoanApplication) -> dict:
+def submission_readiness(db: Session, loan: LoanApplication, *, require_submission: bool = True) -> dict:
     blockers = []
 
     # 1. core fields (every loan type) + the fields THIS loan type needs (property, business, vehicle, ...)
@@ -1199,7 +1201,18 @@ def submission_readiness(db: Session, loan: LoanApplication) -> dict:
             "message": "Run a credit bureau check first"
         })
 
+    # A master file becomes Submitted only after at least one real submission.
+    preparation_ready = not blockers
+    if require_submission:
+        from app.models.bank_login import BankLogin
+        submitted = db.query(BankLogin.id).filter(
+            BankLogin.tenant_id == loan.tenant_id, BankLogin.loan_id == loan.id,
+            BankLogin.status.in_(("logged_in", "under_review", "sanctioned", "rejected")),
+        ).first()
+        if not submitted:
+            blockers.append({"type": "bank_submission", "message": "Submit the verified file to at least one lender in Bank Applications first"})
     return {
+        "preparation_ready": preparation_ready,
         "ready": not blockers,
         "blockers": blockers,
         "checklist": checklist,
@@ -1367,7 +1380,7 @@ def apply_lead_data(loan: LoanApplication, lead: Any, answers: dict) -> bool:
         e = _employment_from_text(_pick(answers, "employment"))
         if e:
             loan.employment_type = e
-    for attr, concept in (("monthly_income", "income"), ("loan_amount", "amount"), ("interest_rate", "rate"), ("existing_emis", "emi")):
+    for attr, concept in (("monthly_income", "income"), ("loan_amount", "amount"), ("existing_emis", "emi")):
         if getattr(loan, attr, None) in (None, ""):
             n_ = _num(_pick(answers, concept))
             if n_ is not None:

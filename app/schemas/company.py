@@ -5,6 +5,7 @@ from decimal import Decimal
 
 
 class CompanyCreate(BaseModel):
+    configured_fields: Optional[dict] = None
     name: str = Field(..., min_length=1, max_length=255)
     industry: Optional[str] = None
     location: Optional[str] = None
@@ -21,6 +22,7 @@ class CompanyCreate(BaseModel):
 
 
 class CompanyUpdate(BaseModel):
+    configured_fields: Optional[dict] = None
     name: Optional[str] = None
     industry: Optional[str] = None
     location: Optional[str] = None
@@ -37,6 +39,7 @@ class CompanyUpdate(BaseModel):
 
 
 class CompanyResponse(BaseModel):
+    custom_fields: Optional[dict] = None
     id: int
     tenant_id: Optional[int] = None
     name: str

@@ -8,7 +8,9 @@ capture for property tours.
 from datetime import datetime
 from typing import Any, Optional
 
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
+from app.services.custom_form_fields import create_custom_fields, apply_custom_fields_update
 
 from app.core.re_scope import apply_user_scope
 from app.models.realestate import ReDeal, ReProperty, ReSiteVisit
@@ -63,6 +65,8 @@ def create_visit(db: Session, user: Any, payload: Any) -> ReSiteVisit:
     early pipeline stage.
     """
     data = payload.model_dump()
+    answers = data.pop("configured_fields", None)
+    data["custom_fields"] = create_custom_fields(db, user.tenant_id, "re_site_visits", answers)
 
     if data.get("property_id") and not data.get("project_id"):
         prop = (
@@ -111,7 +115,11 @@ def update_visit(db: Session, user: Any, visit_id: int, payload: Any) -> Optiona
     if not visit:
         return None
 
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    update_data = payload.model_dump(exclude_unset=True)
+    if update_data.get("configured_fields") is not None and user.tenant_id != visit.tenant_id:
+        raise HTTPException(403, "Select the record tenant before editing custom fields")
+    apply_custom_fields_update(db, visit, "re_site_visits", update_data)
+    for field, value in update_data.items():
         setattr(visit, field, value)
 
     db.commit()

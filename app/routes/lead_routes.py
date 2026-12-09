@@ -1,3 +1,4 @@
+from app.services.custom_form_fields import create_custom_fields, apply_custom_fields_update, parse_multipart_answers
 # from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile, File
 # from sqlalchemy.orm import Session
 # from sqlalchemy import desc, func
@@ -1899,7 +1900,7 @@ def create_lead(
         priority=payload.priority or "medium",
         estimated_value=payload.estimated_value or 0,
         assigned_to=assigned_to,
-        custom_fields=payload.custom_fields or {},
+        custom_fields=create_custom_fields(db, user.tenant_id, "leads", payload.configured_fields, payload.custom_fields),
     )
     db.add(lead)
     db.flush()
@@ -2347,6 +2348,7 @@ def update_lead(
             ):
                 raise HTTPException(403, "You can only assign leads to your team")
 
+    apply_custom_fields_update(db, lead, "leads", update_data)
     for key, value in update_data.items():
         setattr(lead, key, value)
     db.flush()

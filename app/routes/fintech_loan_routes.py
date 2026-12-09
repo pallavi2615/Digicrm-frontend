@@ -1,3 +1,4 @@
+from app.services.custom_form_fields import create_custom_fields, apply_custom_fields_update
 # app/api/v1/fintech/loans.py
 # Loan applications = the "applicant file". Flow:
 #   lead WON → draft loan (docs_pending) → KYC verified + credit check → submit →
@@ -21,6 +22,7 @@ from app.models.fintech import (
     Commission, CreditCheck, KYCDocument, Lender, LoanApplication, LoanStage, LoanStageHistory,
 )
 from app.models.user import User
+from app.models.bank_login import BankLogin
 from app.schemas.fintech import (
     BulkStageUpdate, LoanCreate, LoanDisburse, LoanReject, LoanResponse, LoanSanction,
     LoanStageUpdate, LoanSubmit, LoanTransition, LoanUpdate,
@@ -38,7 +40,7 @@ router = APIRouter()
 
 NON_NULLABLE_ON_UPDATE = {
     "loan_type", "loan_amount", "requested_amount", "tenure_months",
-    "interest_rate", "applicant_name", "applicant_phone",
+    "applicant_name", "applicant_phone",
 }
 
 
@@ -58,23 +60,40 @@ def _lender_of(db: Session, loan: LoanApplication) -> Optional[Lender]:
 
 
 def _apply_update(db: Session, user: User, loan: LoanApplication, payload: LoanUpdate) -> None:
-    if loan.stage == LoanStage.DISBURSED:
-        raise HTTPException(409, "Disbursed loan cannot be edited")
+    if loan.stage in (LoanStage.DISBURSED, LoanStage.SANCTIONED):
+        raise HTTPException(409, "Sanctioned or disbursed loan cannot be edited")
     data = payload.model_dump(exclude_unset=True)
+    answers = data.pop("configured_fields", None)
     custom = data.pop("custom_fields", None)
+    if custom is not None:
+        custom.pop("configured_forms", None)
     for k in NON_NULLABLE_ON_UPDATE:
         if k in data and data[k] is None:
             data.pop(k)
+    # Final lender and rate come from a sanctioned bank submission, never the edit form.
+    for key in ("lender_id", "interest_rate", "bank_reference_number", "bank_contact_person"):
+        if key in data and data[key] != getattr(loan, key):
+            raise HTTPException(409, "Select a sanctioned offer in Bank Applications to set lender details")
+        data.pop(key, None)
+    if loan.stage in (LoanStage.SUBMITTED_TO_BANK, LoanStage.UNDER_REVIEW):
+        for key in ("loan_type", "loan_amount", "requested_amount", "tenure_months"):
+            if key in data and data[key] != getattr(loan, key):
+                raise HTTPException(409, "Reopen the file before changing requested loan terms; reconfirm bank offers")
+    if loan.stage == LoanStage.DOCS_PENDING and "loan_amount" in data and "requested_amount" not in data:
+        data["requested_amount"] = data["loan_amount"]
     validate_refs(db, user, data)
     for k, v in data.items():
         setattr(loan, k, v)
     if custom is not None:                       # merge (send "" / null to clear a key)
         merged = {**(loan.custom_fields or {}), **custom}
         loan.custom_fields = {k: v for k, v in merged.items() if v not in (None, "")}
-    if {"loan_amount", "interest_rate", "tenure_months"} & data.keys() and loan.stage != LoanStage.SANCTIONED:
+    if answers is not None:
+        configured_update = {"configured_fields": answers}
+        apply_custom_fields_update(db, loan, "fintech_loan_application", configured_update)
+        loan.custom_fields = configured_update["custom_fields"]
+    if not loan.lender_id and {"loan_amount", "interest_rate", "tenure_months"} & data.keys() and loan.stage != LoanStage.SANCTIONED:
         loan.emi_amount = calc_emi(loan.loan_amount, loan.interest_rate, loan.tenure_months)
-    if {"loan_amount", "lender_id"} & data.keys() and loan.stage != LoanStage.SANCTIONED:
-        _set_processing_fee(db, loan)
+
 
 
 def _set_processing_fee(db: Session, loan: LoanApplication) -> None:
@@ -90,52 +109,58 @@ def _do_submit(db, loan, user, p: LoanSubmit):
     r = submission_readiness(db, loan)
     blockers = r["blockers"]
 
-    skipped_docs = False
-    if getattr(p, "manual_doc_override", False):
-        kept = [b for b in blockers if b.get("type") != "documents"]
-        skipped_docs = len(kept) != len(blockers)
-        blockers = kept
+    # Verification must be recorded on the server; client flags cannot bypass it.
 
     if blockers:
         raise HTTPException(409, {"message": "Loan is not ready to be submitted", "blockers": blockers})
 
-    if p.bank_reference_number:
-        loan.bank_reference_number = p.bank_reference_number
-    if p.bank_contact_person:
-        loan.bank_contact_person = p.bank_contact_person
-    loan.submitted_at = loan.submitted_at or utc_now()
+    # A previously assigned legacy lender is not a final selection at this stage.
+    loan.lender_id = None
+    loan.interest_rate = None
+    loan.emi_amount = None
+    loan.processing_fee = None
+    loan.bank_reference_number = None
+    loan.bank_contact_person = None
+    loan.submitted_at = utc_now()
+    _move(db, loan, LoanStage.SUBMITTED_TO_BANK, user, p.remarks)
 
-    remarks = p.remarks
-    if skipped_docs:  # leave an audit trail in the timeline
-        note = "Documents marked verified manually (server verification skipped)"
-        remarks = f"{remarks} | {note}" if remarks else note
-    _move(db, loan, LoanStage.SUBMITTED_TO_BANK, user, remarks)
+
+def _selected_offer(db, loan):
+    if not loan.lender_id:
+        raise HTTPException(409, "Select a sanctioned lender in Bank Applications first")
+    bank = db.query(BankLogin).filter_by(tenant_id=loan.tenant_id, loan_id=loan.id, lender_id=loan.lender_id).first()
+    if not bank or bank.status != "sanctioned":
+        raise HTTPException(409, "The selected lender must have a recorded sanction offer")
+    if any(v is None for v in (bank.sanctioned_amount, bank.interest_rate, bank.tenure_months)):
+        raise HTTPException(409, "Complete the selected bank's sanction terms first")
+    return bank
 
 
 def _do_review(db, loan, user, remarks=None, bank_ref=None):
     assert_transition(loan.stage, LoanStage.UNDER_REVIEW)
-    if bank_ref:
-        loan.bank_reference_number = bank_ref
+    bank = _selected_offer(db, loan)
+    loan.bank_reference_number = bank.bank_application_number
+    loan.bank_contact_person = bank.banker_name
     _move(db, loan, LoanStage.UNDER_REVIEW, user, remarks)
 
 
 def _do_sanction(db, loan, user, p: LoanSanction):
     assert_transition(loan.stage, LoanStage.SANCTIONED)
-    loan.approved_amount = p.approved_amount
-    loan.approved_tenure_months = p.approved_tenure_months or loan.tenure_months
-    loan.approved_interest_rate = (
-        p.approved_interest_rate if p.approved_interest_rate is not None else loan.interest_rate
-    )
+    bank = _selected_offer(db, loan)
+    if (abs(p.approved_amount - bank.sanctioned_amount) > 0.01
+        or (p.approved_tenure_months is not None and p.approved_tenure_months != bank.tenure_months)
+        or (p.approved_interest_rate is not None and abs(p.approved_interest_rate - bank.interest_rate) > 0.00001)):
+        raise HTTPException(409, "Approved terms must match the selected bank offer; update the bank record first")
+    loan.approved_amount = bank.sanctioned_amount
+    loan.approved_tenure_months = bank.tenure_months
+    loan.approved_interest_rate = bank.interest_rate
+    loan.processing_fee = bank.processing_fee
     loan.emi_amount = calc_emi(loan.approved_amount, loan.approved_interest_rate, loan.approved_tenure_months)
     if p.sanction_letter_url:
         loan.sanction_letter_url = p.sanction_letter_url
     if p.sanction_conditions:
         loan.sanction_conditions = p.sanction_conditions
-    if p.bank_reference_number:
-        loan.bank_reference_number = p.bank_reference_number
-    lender = _lender_of(db, loan)
-    if lender and lender.processing_fee_pct and loan.processing_fee is None:
-        loan.processing_fee = round(p.approved_amount * lender.processing_fee_pct / 100, 2)
+    loan.bank_reference_number = bank.bank_application_number
     loan.sanctioned_at = loan.sanctioned_at or utc_now()
     _move(db, loan, LoanStage.SANCTIONED, user, p.remarks)
 
@@ -163,6 +188,19 @@ def _do_reject(db, loan, user, reason: str):
 
 def _do_back_to_docs(db, loan, user, remarks=None):
     was_rejected = loan.stage == LoanStage.REJECTED
+    loan.lender_id = None
+    loan.interest_rate = None
+    loan.emi_amount = None
+    loan.processing_fee = None
+    loan.bank_reference_number = None
+    loan.bank_contact_person = None
+    loan.submitted_at = None
+    loan.approved_amount = None
+    loan.approved_tenure_months = None
+    loan.approved_interest_rate = None
+    loan.sanctioned_at = None
+    loan.sanction_letter_url = None
+    loan.sanction_conditions = None
     _move(db, loan, LoanStage.DOCS_PENDING, user, remarks or ("Reopened" if was_rejected else "Sent back for documents"))
     if was_rejected:
         loan.rejected_at = None
@@ -239,7 +277,12 @@ def list_loans(
 def create_loan(payload: LoanCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     check_feature_access(db, user, "loans", "create")
     data = payload.model_dump(exclude_none=True)
+    answers = data.pop("configured_fields", None)
     validate_refs(db, user, data)
+    data["custom_fields"] = create_custom_fields(db, user.tenant_id, "fintech_loan_application", answers, data.get("custom_fields"))
+    if data.get("lender_id") is not None:
+        raise HTTPException(409, "Create the master file without a lender; choose a sanctioned offer later")
+    data.pop("interest_rate", None)
     loan = LoanApplication(
         tenant_id=user.tenant_id, application_number=new_application_number(), agent_id=user.id,
         stage=LoanStage.DOCS_PENDING, stage_updated_at=utc_now(),
@@ -586,7 +629,7 @@ def preview_required_documents(key: str, values: dict = Body(default={}),
 def get_loan_360(loan_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     check_module_access(db, user, "loans")
     loan = get_tenant_loan_or_404(db, loan_id, user)
-    if loan.lead_id and not (loan.custom_fields or {}).get("_lead_synced") and loan.stage == LoanStage.DOCS_PENDING:
+    if user.role != "super_admin" and loan.lead_id and not (loan.custom_fields or {}).get("_lead_synced") and loan.stage == LoanStage.DOCS_PENDING:
         try:                                            # one-time: older applications get the lead's qualification data
             if sync_loan_from_lead(db, loan, get_tenant_lead_or_404(db, loan.lead_id, user.tenant_id)):
                 db.commit(); db.refresh(loan)
