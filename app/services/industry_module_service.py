@@ -142,7 +142,8 @@ def resolve_keys(modules, template, requested, *, strict=True):
                 raise HTTPException(400, f"Module '{raw}' is not available for this industry")
             continue
         selected.add(key)
-    selected.update(k for k, m in modules.items() if m.is_core or m.is_always_on)
+    # Only explicit always-on flags lock a module; is_core is classification.
+    selected.update(k for k, m in modules.items() if m.is_always_on)
     # Ancestors, descendants and dependencies must all be eligible.
     while True:
         before = set(selected)
@@ -160,9 +161,24 @@ def resolve_keys(modules, template, requested, *, strict=True):
             return [k for k in modules if k in selected]
 
 
+def template_default_keys(modules, template):
+    """Direct industry defaults, separate from locked modules and dependencies."""
+    mapped = {canonical_key(m.module_key, modules, template)
+              for m in template.modules if m.is_default}
+    return [key for key in modules if key in mapped]
+
+
 def defaults(modules, template):
-    mapped = [m.module_key for m in template.modules if m.is_default]
-    return resolve_keys(modules, template, mapped, strict=False)
+    return resolve_keys(modules, template, template_default_keys(modules, template), strict=False)
+
+
+def navigation_category_order(category):
+    """All eligible industry categories occupy the same slot after Sales."""
+    order = {"core": 0, "sales": 1, "marketing": 3, "support": 4,
+             "ops": 5, "analytics": 6, "system": 7, "admin": 8, "cms": 9,
+             "other": 999}
+    # Navigation is already scoped to common/platform + the selected industry.
+    return order.get(category, 2)
 
 
 def clean_stages(stages):
@@ -238,6 +254,8 @@ def configure_launch(db, tenant, config):
     save_enabled_modules(db, tenant, keys)
     tenant.settings = {**(tenant.settings or {}), "pipeline_stages": stages}
     sync_workspace(db, tenant, template, keys, stages, create=True)
+    from app.services.dynamic_entities import provision
+    provision(db, tenant, template, keys)
     industry = db.query(Industry).filter(Industry.key == template.key, Industry.is_active == True).first()
     if industry:
         link = db.query(TenantIndustry).filter(TenantIndustry.tenant_id == tenant.id,

@@ -1,3 +1,4 @@
+from app.services.dynamic_entities import validate_standard, detail_fields
 from app.services.custom_form_fields import create_custom_fields, apply_custom_fields_update, parse_multipart_answers
 # from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile, File
 # from sqlalchemy.orm import Session
@@ -1888,19 +1889,26 @@ def create_lead(
     else:
         assigned_to = None
 
+    submitted_version = validate_standard(db, user.tenant_id, "leads", payload.model_dump(), payload.form_version)
     lead = Lead(
+        form_version_id=submitted_version,
         tenant_id=user.tenant_id,
         name=payload.name,
         email=payload.email,
         phone=payload.phone,
-        company_name=payload.company_name if hasattr(payload, 'company_name') else payload.company,
+        company_name=payload.company_name or payload.company,
+        designation=payload.designation or (payload.custom_fields or {}).get("designation"),
+        industry=payload.industry or (payload.custom_fields or {}).get("industry"),
+        city=payload.city or (payload.custom_fields or {}).get("city"),
+        country=payload.country or (payload.custom_fields or {}).get("country"),
+        website=payload.website,
         message=payload.message,
         source=payload.source or "manual",
         status="new",
         priority=payload.priority or "medium",
         estimated_value=payload.estimated_value or 0,
         assigned_to=assigned_to,
-        custom_fields=create_custom_fields(db, user.tenant_id, "leads", payload.configured_fields, payload.custom_fields),
+        custom_fields=create_custom_fields(db, user.tenant_id, "leads", payload.configured_fields if payload.configured_fields is not None else {}, payload.custom_fields),
     )
     db.add(lead)
     db.flush()
@@ -1951,6 +1959,10 @@ def get_lead_360(
     now = datetime.now(timezone.utc)
     cf = lead.custom_fields or {}
 
+    from app.models.tenant import Tenant
+    tenant = db.query(Tenant).filter(Tenant.id == lead.tenant_id).first()
+    configured_detail = detail_fields(db, "leads", tenant, cf)
+
     profile = {
         "id": lead.id,
         "name": lead.name,
@@ -1961,6 +1973,7 @@ def get_lead_360(
         "industry": cf.get("industry") or getattr(lead, "industry", None),
         "city": cf.get("city") or getattr(lead, "city", None),
         "country": cf.get("country") or getattr(lead, "country", None),
+        "state": cf.get("state"),
         "source": getattr(lead, "source", None),
         "status": getattr(lead, "status", None),
         "priority": getattr(lead, "priority", None),
@@ -2195,7 +2208,7 @@ def get_lead_360(
     }
 
     return {
-        "profile": profile,
+        "profile": {**profile, "custom_fields": cf, "configured_fields": configured_detail},
         "company": company,
         "contact": contact,
         "schedules": {
@@ -2330,6 +2343,12 @@ def update_lead(
     old_assigned_to = lead.assigned_to
 
     update_data = payload.model_dump(exclude_unset=True)
+    form_version = update_data.pop("form_version", None)
+    if form_version is not None or "configured_fields" in update_data:
+        submitted_version = validate_standard(db, lead.tenant_id, "leads", {**{c.name: getattr(lead, c.name) for c in lead.__table__.columns}, **update_data}, form_version)
+        if update_data.get("configured_fields") is None:
+            update_data["configured_fields"] = {}
+        update_data["form_version_id"] = submitted_version
 
     if user.role == EXECUTIVE_ROLE and "assigned_to" in update_data:
         if update_data["assigned_to"] not in (user.id, None):

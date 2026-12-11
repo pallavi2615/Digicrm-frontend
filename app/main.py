@@ -206,6 +206,8 @@ app.include_router(verification_settings_routes.router, prefix=settings.API_V1_P
 app.include_router(b2c_integration_routes.router, prefix=settings.API_V1_PREFIX)
 from app.routes import custom_form_routes
 app.include_router(custom_form_routes.router, prefix=settings.API_V1_PREFIX)
+from app.routes import column_preference_routes
+app.include_router(column_preference_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(lead_qualification_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(banxx_lenders_routes.router, prefix=settings.API_V1_PREFIX)
 

@@ -1,3 +1,4 @@
+from app.services.dynamic_entities import validate_standard, detail_fields
 from app.services.custom_form_fields import create_custom_fields, apply_custom_fields_update, parse_multipart_answers
 # from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Request
 # from sqlalchemy.orm import Session
@@ -479,8 +480,10 @@ def create_company(
     elif user.role == MANAGER_ROLE and not payload.owner_id:
         owner_id = user.id
 
+    submitted_version = validate_standard(db, user.tenant_id, "companies", payload.model_dump(), payload.form_version)
     company = Company(
-        custom_fields=create_custom_fields(db, user.tenant_id, "companies", payload.configured_fields),
+        form_version_id=submitted_version,
+        custom_fields=create_custom_fields(db, user.tenant_id, "companies", payload.configured_fields if payload.configured_fields is not None else {}),
         tenant_id=user.tenant_id,
         name=payload.name,
         industry=payload.industry,
@@ -522,6 +525,12 @@ def update_company(
     company = _get_company_or_404(db, company_id, user)
 
     update_data = payload.model_dump(exclude_unset=True)
+    form_version = update_data.pop("form_version", None)
+    if form_version is not None or "configured_fields" in update_data:
+        submitted_version = validate_standard(db, company.tenant_id, "companies", {**{c.name: getattr(company, c.name) for c in company.__table__.columns}, **update_data}, form_version)
+        if update_data.get("configured_fields") is None:
+            update_data["configured_fields"] = {}
+        update_data["form_version_id"] = submitted_version
 
     # Keep numeric fields non-null because CompanyResponse expects values.
     # This also prevents an update payload containing null from reintroducing

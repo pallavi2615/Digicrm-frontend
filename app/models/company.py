@@ -1,8 +1,8 @@
 from sqlalchemy import (
-    Column, Integer, String, Text, DateTime,
+    Column, BigInteger, Integer, String, Text, DateTime,
     Numeric, ForeignKey, JSON
 )
-from sqlalchemy.dialects.postgresql import UUID   
+from sqlalchemy.dialects.postgresql import JSONB, UUID   
 from sqlalchemy.sql import func
 import uuid                                        
 
@@ -17,7 +17,8 @@ class Company(Base):
     one or more contacts or leads within a tenant.
     """
     __tablename__ = "companies"
-    custom_fields = Column(JSON, default=dict)
+    form_version_id = Column(BigInteger, nullable=True)
+    custom_fields = Column(JSONB, default=dict)
 
     id = Column(Integer, primary_key=True, index=True)
     tenant_id = Column(

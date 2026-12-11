@@ -1,3 +1,4 @@
+from app.services.dynamic_entities import validate_standard, detail_fields
 from app.services.custom_form_fields import create_custom_fields, apply_custom_fields_update, parse_multipart_answers
 # from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Request
 # from sqlalchemy.orm import Session
@@ -501,8 +502,10 @@ def create_contact(
         else:
             owner_id = user.id
 
+    submitted_version = validate_standard(db, user.tenant_id, "contacts", payload.model_dump(), payload.form_version)
     contact = Contact(
-        custom_fields=create_custom_fields(db, user.tenant_id, "contacts", payload.configured_fields),
+        form_version_id=submitted_version,
+        custom_fields=create_custom_fields(db, user.tenant_id, "contacts", payload.configured_fields if payload.configured_fields is not None else {}),
         tenant_id=user.tenant_id,
         first_name=payload.first_name,
         last_name=payload.last_name,
@@ -543,6 +546,12 @@ def update_contact(
     contact = _get_contact_or_404(db, contact_id, user)
 
     update_data = payload.model_dump(exclude_unset=True)
+    form_version = update_data.pop("form_version", None)
+    if form_version is not None or "configured_fields" in update_data:
+        submitted_version = validate_standard(db, contact.tenant_id, "contacts", {**{c.name: getattr(contact, c.name) for c in contact.__table__.columns}, **update_data}, form_version)
+        if update_data.get("configured_fields") is None:
+            update_data["configured_fields"] = {}
+        update_data["form_version_id"] = submitted_version
     if user.role == EXECUTIVE_ROLE and "owner_id" in update_data:
         if update_data["owner_id"] not in (user.id, None):
             raise HTTPException(403, "Executives cannot reassign")

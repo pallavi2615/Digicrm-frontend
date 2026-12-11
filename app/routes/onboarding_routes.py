@@ -1387,8 +1387,6 @@ def get_my_modules(request: Request, db: Session = Depends(get_db), current_user
         "marketing": "Megaphone", "support": "Headphones", "ops": "Zap",
         "analytics": "BarChart3", "system": "Settings", "admin": "Crown",
     }
-    CATEGORY_ORDER = ["core", "sales", "fintech", "marketing", "support", "ops", "analytics", "system", "admin"]
-
     groups = {}
     for node in top_level:
         cat = (node["category"] or "other").lower()
@@ -1403,7 +1401,7 @@ def get_my_modules(request: Request, db: Session = Depends(get_db), current_user
 
     sorted_groups = sorted(
         groups.values(),
-        key=lambda g: CATEGORY_ORDER.index(g["key"]) if g["key"] in CATEGORY_ORDER else 999
+        key=lambda g: ims.navigation_category_order(g["key"])
     )
 
     print(f"✅ Returning {len(sorted_groups)} groups with {sum(len(g['items']) for g in sorted_groups)} modules")
@@ -1423,6 +1421,11 @@ def get_industry_template(industry_key: str, db: Session = Depends(get_db)):
     template = ims.find_template(db, industry_key)
     allowed = ims.allowed_modules(db, template)
     default_modules = ims.defaults(allowed, template)
+    available_modules = get_modules(industry_key, db)
+    # Match the canonical dependency keys used by the backend resolver.
+    for module in available_modules:
+        module["dependencies"] = [ims.canonical_key(key, allowed, template)
+                                  for key in module["dependencies"]]
     pipeline_stages = ims.template_stages(template)
 
     # ⭐ Business Types fetch karo
@@ -1431,7 +1434,9 @@ def get_industry_template(industry_key: str, db: Session = Depends(get_db)):
     return {
         "modules": default_modules,
         "module_category": template.module_category,
-        "available_modules": get_modules(industry_key, db),
+        "available_modules": available_modules,
+        "template_default_modules": ims.template_default_keys(allowed, template),
+        "mandatory_modules": ims.resolve_keys(allowed, template, []),
         "pipeline_stages": pipeline_stages,
         "business_types": business_types   # ⭐ Frontend ko bhejo
     }

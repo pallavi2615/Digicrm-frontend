@@ -159,8 +159,6 @@ def get_my_modules(request: Request, db: Session = Depends(get_db), current_user
         "marketing": "Megaphone", "support": "Headphones", "ops": "Zap",
         "analytics": "BarChart3", "system": "Settings", "admin": "Crown",
     }
-    CATEGORY_ORDER = ["core", "sales", "fintech", "marketing", "support", "ops", "analytics", "system", "admin"]
-
     groups = {}
     for node in top_level:
         cat = (node["category"] or "other").lower()
@@ -175,7 +173,7 @@ def get_my_modules(request: Request, db: Session = Depends(get_db), current_user
 
     sorted_groups = sorted(
         groups.values(),
-        key=lambda g: CATEGORY_ORDER.index(g["key"]) if g["key"] in CATEGORY_ORDER else 999
+        key=lambda g: ims.navigation_category_order(g["key"])
     )
 
     print(f"✅ Returning {len(sorted_groups)} groups with {sum(len(g['items']) for g in sorted_groups)} modules")

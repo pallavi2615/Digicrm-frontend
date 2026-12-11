@@ -54,8 +54,18 @@ class CustomFieldDefinition(BaseModel):
         return self
 
 
+class StandardFieldDefinition(BaseModel):
+    key: str = Field(min_length=1, max_length=80)
+    label: str = Field(min_length=1, max_length=120)
+    type: FieldType
+    required: bool = False
+    visible: bool = True
+    options: list[str] = Field(default_factory=list)
+
+
 class CustomFormConfiguration(BaseModel):
     version: int = Field(ge=0)
+    standard_fields: list[StandardFieldDefinition] | None = None
     fields: list[CustomFieldDefinition] = Field(default_factory=list, max_length=50)
 
     @model_validator(mode="after")
@@ -82,8 +92,12 @@ def get_form_tenant(db: Session, tenant_id: int, *, lock: bool = False) -> Tenan
     return tenant
 
 
-def read_configuration(tenant: Tenant, form_key: str) -> CustomFormConfiguration:
+def read_configuration(tenant: Tenant, form_key: str, db: Session | None = None) -> CustomFormConfiguration:
     check_form_key(form_key)
+    if db is not None:
+        from app.services.dynamic_entities import registered, resolved
+        if registered(db, form_key):
+            return CustomFormConfiguration.model_validate(resolved(db, tenant, form_key))
     settings = tenant.settings or {}
     return CustomFormConfiguration.model_validate(
         (settings.get(SETTINGS_KEY) or {}).get(form_key, {"version": 0, "fields": []})
@@ -92,7 +106,7 @@ def read_configuration(tenant: Tenant, form_key: str) -> CustomFormConfiguration
 
 def validate_answers(db: Session, tenant_id: int, form_key: str, answers: dict[str, Any]) -> dict[str, Any]:
     """Validate a submitted form against current definitions, not client-supplied definitions."""
-    config = read_configuration(get_form_tenant(db, tenant_id), form_key)
+    config = read_configuration(get_form_tenant(db, tenant_id), form_key, db)
     definitions = {f.key: f for f in config.fields}
     if not isinstance(answers, dict) or set(answers) - set(definitions):
         raise HTTPException(422, "Unknown custom fields; reopen the form to refresh its configuration")

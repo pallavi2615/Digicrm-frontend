@@ -7,6 +7,7 @@ from decimal import Decimal
 # ============ CREATE ============
 class LeadCreate(BaseModel):
     configured_fields: Optional[dict] = None
+    form_version: Optional[int] = None
     name: Optional[str] = None
     email: EmailStr   
     phone: Optional[str] = None
@@ -35,6 +36,7 @@ class LeadCreate(BaseModel):
 # ============ UPDATE ============
 class LeadUpdate(BaseModel):
     configured_fields: Optional[dict] = None
+    form_version: Optional[int] = None
     name: Optional[str] = None
     email: Optional[EmailStr] = None
     phone: Optional[str] = None

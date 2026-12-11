@@ -5,6 +5,7 @@ from datetime import datetime
 
 class ContactCreate(BaseModel):
     configured_fields: Optional[dict] = None
+    form_version: Optional[int] = None
     first_name: str = Field(..., min_length=1, max_length=100)
     last_name: Optional[str] = None
     designation: Optional[str] = None
@@ -21,6 +22,7 @@ class ContactCreate(BaseModel):
 
 class ContactUpdate(BaseModel):
     configured_fields: Optional[dict] = None
+    form_version: Optional[int] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     designation: Optional[str] = None

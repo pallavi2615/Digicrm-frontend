@@ -25,7 +25,10 @@ def tenant_id_for(user: User) -> int:
 def get_configuration(form_key: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     check_form_key(form_key)
     tenant = get_form_tenant(db, tenant_id_for(user))
-    config = read_configuration(tenant, form_key)
+    from app.services.dynamic_entities import registered, check_access
+    if registered(db, form_key):
+        check_access(db, user, form_key, tenant)
+    config = read_configuration(tenant, form_key, db)
     return {**config.model_dump(), "can_configure": user.role == ADMIN_ROLE}
 
 
@@ -37,7 +40,13 @@ def save_configuration(form_key: str, payload: CustomFormConfiguration,
         raise HTTPException(403, "Only tenant admins can configure forms")
     check_form_key(form_key)
     tenant = get_form_tenant(db, tenant_id_for(user), lock=True)
-    current = read_configuration(tenant, form_key)
+    from app.services.dynamic_entities import registered, check_access, publish
+    if registered(db, form_key):
+        check_access(db, user, form_key, tenant)
+        config = publish(db, tenant, form_key, payload.model_dump(), user.id)
+        db.commit()
+        return {**config, "can_configure": True}
+    current = read_configuration(tenant, form_key, db)
     if current.version != payload.version:
         raise HTTPException(409, "Configuration changed; close and reopen the form before saving")
     old_types = {f.key: f.type for f in current.fields}

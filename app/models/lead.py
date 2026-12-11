@@ -1,8 +1,8 @@
 from sqlalchemy import (
-    Column, Integer, String, Text, DateTime, Date,
+    Column, BigInteger, Integer, String, Text, DateTime, Date,
     ForeignKey, JSON, Numeric
 )
-from sqlalchemy.dialects.postgresql import UUID   # ← ⭐ ADD THIS LINE
+from sqlalchemy.dialects.postgresql import JSONB, UUID   # ← ⭐ ADD THIS LINE
 from sqlalchemy.sql import func
 
 from app.db.database import Base
@@ -65,6 +65,7 @@ class Lead(Base):
 
     # Meta
     score = Column(Integer, default=0)
-    custom_fields = Column(JSON, default={})
+    form_version_id = Column(BigInteger, nullable=True)
+    custom_fields = Column(JSONB, default={})
     created_at = Column(DateTime, server_default=func.now(), index=True)
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
