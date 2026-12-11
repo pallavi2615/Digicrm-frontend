@@ -294,6 +294,7 @@ export function useAuth(): AuthState & {
   isAdmin: boolean;
   isManager: boolean;
   isExecutive: boolean;
+  canManageTenantData: boolean;
   isAdminOrAbove: boolean;      // ⭐ ADDED
   canAssignManager: boolean;    // ⭐ ADDED
   hasRole: (r: AppRole) => boolean;
@@ -360,6 +361,7 @@ export function useAuth(): AuthState & {
     isAdmin,
     isManager,
     isExecutive,
+    canManageTenantData: !state.loading && !!state.user && !isSuperAdmin,
     isAdminOrAbove,      // ⭐
     canAssignManager,    // ⭐
     hasRole: (r) => state.roles.includes(r),

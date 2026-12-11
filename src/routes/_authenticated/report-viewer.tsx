@@ -328,6 +328,7 @@
 
 
 
+import { SearchableNativeSelect } from "@/components/ui/searchable-select";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@/lib/react-data-client";
 import { apiFetch, apiDownloadPost } from "@/lib/api";
@@ -787,7 +788,7 @@ export function ReportViewer({
           <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4 dark:border-slate-800 sm:grid-cols-2 lg:grid-cols-5">
             <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
               Date range
-              <select
+              <SearchableNativeSelect
                 value={draft.date_preset}
                 onChange={(e) =>
                   setDraft({ ...draft, date_preset: e.target.value })
@@ -799,7 +800,7 @@ export function ReportViewer({
                     {l}
                   </option>
                 ))}
-              </select>
+              </SearchableNativeSelect>
             </label>
 
             {draft.date_preset === "custom" && (
@@ -1104,7 +1105,7 @@ export function ReportViewer({
             <div className="flex items-center gap-2">
               <label className="flex items-center gap-1">
                 Rows
-                <select
+                <SearchableNativeSelect
                   value={pageSize}
                   onChange={(e) => {
                     setPageSize(Number(e.target.value));
@@ -1117,7 +1118,7 @@ export function ReportViewer({
                       {n}
                     </option>
                   ))}
-                </select>
+                </SearchableNativeSelect>
               </label>
 
               <button

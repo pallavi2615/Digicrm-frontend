@@ -8,15 +8,16 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { useActiveTenant } from "@/lib/queries/tenants";
 import { useState } from "react";
+import { activeTenantId } from "@/lib/tenant-context";
 import { Link } from "@/lib/router-compat";
 
 export function TenantSwitcher() {
-  const { active, tenants, setActive, loading } = useActiveTenant();
+  const { active, tenants, setActive, loading, listError } = useActiveTenant();
   const [open, setOpen] = useState(false);
 
   if (loading) return null;
 
-  if (!tenants.length) {
+  if (!tenants.length && !listError && !activeTenantId()) {
     return (
       <Button variant="outline" size="sm" asChild>
         <Link to="/settings-tenants">
@@ -34,12 +35,13 @@ export function TenantSwitcher() {
           variant="outline"
           size="sm"
           className="min-w-50 justify-between"
+          title="Filter CRM data by tenant (view only)"
         >
           <div className="flex items-center gap-2 truncate">
             <Building2 className="h-4 w-4 shrink-0" />
 
             <span className="truncate">
-              {active?.name ?? "Select tenant"}
+              {active?.name ?? (activeTenantId() ? `Tenant #${activeTenantId()}` : "All tenants")}
             </span>
 
             {active?.status && (
@@ -57,7 +59,18 @@ export function TenantSwitcher() {
       </PopoverTrigger>
 
       <PopoverContent className="w-70 p-1" align="end">
+        <div className="px-2 py-1 text-xs text-muted-foreground">Filter data · View only</div>
         <div className="max-h-80 overflow-y-auto">
+          <button
+            type="button"
+            onClick={() => { setActive(null); setOpen(false); }}
+            className="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-sm hover:bg-muted"
+          >
+            <Check className={`h-4 w-4 ${!activeTenantId() ? "opacity-100" : "opacity-0"}`} />
+            <Building2 className="h-4 w-4 text-muted-foreground" />
+            All tenants
+          </button>
+          {listError && <div className="px-2 py-2 text-xs text-destructive">Unable to load tenants. Try refreshing.</div>}
           {tenants.map((t) => (
             <button
               key={t.id}
@@ -69,7 +82,7 @@ export function TenantSwitcher() {
             >
               <Check
                 className={`h-4 w-4 ${
-                  active?.id === t.id ? "opacity-100" : "opacity-0"
+                  activeTenantId() === String(t.id) ? "opacity-100" : "opacity-0"
                 }`}
               />
 

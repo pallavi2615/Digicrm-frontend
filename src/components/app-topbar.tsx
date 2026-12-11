@@ -14,7 +14,6 @@ import { useQueryClient } from "@/lib/react-data-client";
 import { toast } from "sonner";
 import { GlobalSearch } from "@/components/global-search";
 import { TenantSwitcher } from "@/components/tenant-switcher";
-import { CrmSwitcher } from "@/components/crm-switcher";
 import { NotificationsButton } from "@/components/notifications-button";
 import { useScheduleReminderAlerts } from "@/hooks/use-schedule-reminders";
 
@@ -33,7 +32,7 @@ export function AppTopbar() {
   // Lead-schedule reminders: pop-up alert when due (the bell lists them too)
   useScheduleReminderAlerts(() => navigate({ to: "/notifications" }));
 
-  // Only the platform SuperAdmin may switch between CRMs.
+  // Only the platform SuperAdmin may switch between tenants.
   const isSuperAdmin = roles.some(isSuperAdminRole);
 
   useEffect(() => {
@@ -99,12 +98,7 @@ export function AppTopbar() {
       </button>
       <GlobalSearch open={searchOpen} onOpenChange={setSearchOpen} />
       <div className="ml-auto flex items-center gap-2">
-        {isSuperAdmin && (
-          <>
-            <CrmSwitcher />
-            <TenantSwitcher />
-          </>
-        )}
+        {isSuperAdmin && <><span className="hidden sm:inline text-xs text-muted-foreground">CRM view only</span><TenantSwitcher /></>}
         <Button variant="ghost" size="icon" onClick={toggleTheme}>
           {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
         </Button>

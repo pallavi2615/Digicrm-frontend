@@ -261,7 +261,7 @@ function PackCms() {
           >
             <Copy className="mr-2 h-4 w-4" />Duplicate
           </Button>
-          <Button onClick={() => save.mutate()} disabled={save.isPending}>
+          <Button intent="primary" onClick={() => save.mutate()} disabled={save.isPending}>
             {save.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Save pack
           </Button>
         </div>
@@ -403,7 +403,7 @@ function PackCms() {
                     <Input value={s} onChange={(e) => renameStage(i, e.target.value)} />
                     <Button variant="ghost" size="icon" onClick={() => moveStage(i, -1)} disabled={i === 0}><ArrowUp className="h-4 w-4" /></Button>
                     <Button variant="ghost" size="icon" onClick={() => moveStage(i, 1)} disabled={i === draft.stages.length - 1}><ArrowDown className="h-4 w-4" /></Button>
-                    <Button variant="ghost" size="icon" onClick={() => removeStage(i)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                    <Button intent="delete" variant="ghost" size="icon" onClick={() => removeStage(i)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
                   </div>
                 ))}
                 <Button
@@ -468,7 +468,7 @@ function PackCms() {
                   />
                 </div>
                 <div className="flex items-end">
-                  <Button variant="ghost" size="icon" onClick={() => setDraft((d) => ({ ...d, fields: d.fields.filter((_, idx) => idx !== i) }))}>
+                  <Button intent="delete" variant="ghost" size="icon" onClick={() => setDraft((d) => ({ ...d, fields: d.fields.filter((_, idx) => idx !== i) }))}>
                     <Trash2 className="h-4 w-4 text-destructive" />
                   </Button>
                 </div>
@@ -497,7 +497,7 @@ function PackCms() {
                     <Input value={a.label} onChange={(e) => patchAgent(i, { label: e.target.value })} />
                   </div>
                   <div className="flex items-end">
-                    <Button variant="ghost" size="icon" onClick={() => setDraft((d) => ({ ...d, agents: d.agents.filter((_, idx) => idx !== i) }))}>
+                    <Button intent="delete" variant="ghost" size="icon" onClick={() => setDraft((d) => ({ ...d, agents: d.agents.filter((_, idx) => idx !== i) }))}>
                       <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
                   </div>
@@ -513,7 +513,7 @@ function PackCms() {
               </CardContent>
             </Card>
           ))}
-          <Button
+          <Button intent="primary"
             variant="outline"
             onClick={() =>
               setDraft((d) => ({
@@ -558,9 +558,9 @@ function NewPackDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline"><Wand2 className="mr-2 h-4 w-4" />New pack</Button>
+        <Button intent="primary" variant="outline"><Wand2 className="mr-2 h-4 w-4" />New pack</Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent formLayout>
         <DialogHeader>
           <DialogTitle>Create an industry pack</DialogTitle>
           <DialogDescription>Start blank or copy an existing pack, then tune stages, fields and AI agents.</DialogDescription>
@@ -600,7 +600,7 @@ function NewPackDialog({
           </div>
         </div>
         <DialogFooter>
-          <Button onClick={submit} disabled={pending || !slugify(name)}>
+          <Button intent="primary" onClick={submit} disabled={pending || !slugify(name)}>
             {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}Create pack
           </Button>
         </DialogFooter>

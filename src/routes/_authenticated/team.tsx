@@ -893,7 +893,7 @@ interface InviteResponse {
 }
 
 function TeamPage() {
-  const { roles, isAdmin } = useAuth();
+  const { roles, isAdmin, canManageTenantData } = useAuth();
   const qc = useQueryClient();
 
   /* ---------------- Current user (GET /users/me) ---------------- */
@@ -1056,7 +1056,7 @@ function TeamPage() {
                           to: v,
                         })
                       }
-                      disabled={isSelf || targetIsSuperAdmin || updateRole.isPending}
+                      disabled={!canManageTenantData || isSelf || targetIsSuperAdmin || updateRole.isPending}
                     >
                       <SelectTrigger className="w-44">
                         <SelectValue>
@@ -1078,7 +1078,7 @@ function TeamPage() {
                     </Select>
 
                     {/* Reports To dropdown — only for executives */}
-                    {current === "sales_executive" && (isAdmin || isSuperAdmin) && (
+                    {current === "sales_executive" && canManageTenantData && (isAdmin || isSuperAdmin) && (
                       <ManagerSelectCell
                         member={m}
                         managers={managers}
@@ -1106,7 +1106,7 @@ function TeamPage() {
                           ? "The SuperAdmin cannot be deleted"
                           : "Delete user"
                       }
-                      disabled={isSelf || targetIsSuperAdmin || deleteUser.isPending}
+                      disabled={!canManageTenantData || isSelf || targetIsSuperAdmin || deleteUser.isPending}
                       onClick={() => setPendingDelete({ id: m.id, name: memberName })}
                     >
                       <Trash2 className="h-4 w-4" />
@@ -1124,11 +1124,11 @@ function TeamPage() {
           </Card>
 
           {/* ================= RIGHT: INVITE FORM ================= */}
-          <InviteUserCard
+          {canManageTenantData && <InviteUserCard
             isSuperAdmin={isSuperAdmin}
             myLevel={myLevel}
             customRoles={customRoles}
-          />
+          />}
         </div>
       ) : (
         <Card className="shadow-card max-w-4xl">
@@ -1291,6 +1291,8 @@ function ManagerSelectCell({
 
 const CUSTOM_ROLE_SENTINEL = "__custom__";
 
+import { activeTenantId } from "@/lib/tenant-context";
+
 function InviteUserCard({
   isSuperAdmin,
   myLevel,
@@ -1301,6 +1303,8 @@ function InviteUserCard({
   customRoles: CustomRole[];
 }) {
   const qc = useQueryClient();
+  const selectedTenant = activeTenantId();
+  const requiresTenantInput = isSuperAdmin && !selectedTenant;
 
   const [inviteName, setInviteName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
@@ -1342,7 +1346,7 @@ function InviteUserCard({
           email: inviteEmail.trim(),
           role: toApiRole(inviteRole),
           send_welcome_email: sendEmail,
-          ...(isSuperAdmin ? { tenant_id: Number(tenantId) } : {}),
+          ...(requiresTenantInput ? { tenant_id: Number(tenantId) } : {}),
           ...(inviteRole === "sales_executive" && managerId !== "none"
             ? { manager_id: Number(managerId) }
             : {}),
@@ -1366,7 +1370,7 @@ function InviteUserCard({
   const canSubmit =
     inviteName.trim().length > 0 &&
     /\S+@\S+\.\S+/.test(inviteEmail.trim()) &&
-    (!isSuperAdmin || Number(tenantId) > 0);
+    (!requiresTenantInput || Number(tenantId) > 0);
 
   return (
     <Card className="shadow-card">
@@ -1445,7 +1449,7 @@ function InviteUserCard({
           </div>
         )}
 
-        {isSuperAdmin && (
+        {requiresTenantInput && (
           <div className="space-y-1.5">
             <Label>Tenant ID</Label>
             <Input

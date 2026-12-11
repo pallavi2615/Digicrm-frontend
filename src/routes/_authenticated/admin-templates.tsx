@@ -321,7 +321,7 @@ function AdminTemplates() {
 
       {/* Edit dialog */}
       <Dialog open={!!edit} onOpenChange={(o) => !o && setEdit(null)}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+        <DialogContent formLayout formSize="wide">
           <DialogHeader>
             <DialogTitle>
               {edit?.row || edit?.based_on === edit?.slug ? "Edit" : "Create"} template
@@ -510,7 +510,7 @@ function Editor({
                 <SelectItem value="lost">Lost</SelectItem>
               </SelectContent>
             </Select>
-            <Button
+            <Button intent="delete"
               size="icon"
               variant="ghost"
               onClick={() =>
@@ -611,7 +611,7 @@ function Editor({
                 })
               }
             />
-            <Button
+            <Button intent="delete"
               size="icon"
               variant="ghost"
               onClick={() => up({ fields: d.fields.filter((_, j) => j !== i) })}
@@ -672,7 +672,7 @@ function Editor({
                   })
                 }
               />
-              <Button
+              <Button intent="delete"
                 size="icon"
                 variant="ghost"
                 onClick={() => up({ agents: d.agents.filter((_, j) => j !== i) })}
@@ -705,7 +705,7 @@ function Editor({
             />
           </div>
         ))}
-        <Button
+        <Button intent="primary"
           size="sm"
           variant="outline"
           onClick={() =>

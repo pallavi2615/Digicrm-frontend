@@ -2,10 +2,11 @@
 // Moves a loan to the next stage using the dedicated workflow endpoints
 // (submit / under-review / sanction / disburse / reject / reopen).
 // Only stages allowed by the backend state machine are offered.
+import { SearchableNativeSelect } from "@/components/ui/searchable-select";
 import { useEffect, useState } from "react";
 import { api, ALLOWED_NEXT, STAGES, LoanStage, Loan, Readiness, inr, label } from "@/lib/fintech-api";
 import { Modal, Field, inputCls, btnPrimary, btnGhost, ErrorBox, Notice, Loading, StatusBadge } from "./ui";
-import { applyManualVerification, readVerifiedCats } from "@/lib/manual-doc-verify";
+
 
 export function StageModal({
   loan, initialStage, onClose, onDone,
@@ -16,6 +17,18 @@ export function StageModal({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [ready, setReady] = useState<Readiness | null>(null);
+  const [offer, setOffer] = useState<{ lender_name: string; sanctioned_amount: number; interest_rate: number; tenure_months: number } | null>(null);
+  useEffect(() => {
+    setOffer(null);
+    if (!loan || !["under_review", "sanctioned"].includes(stage)) return;
+    let active = true;
+    api<{records: (NonNullable<typeof offer> & {lender_id:number; status:string})[]}>(`/loans/${loan.id}/bank-logins`).then(r=>{
+      if (!active) return;
+      const b = r.records.find(b=>b.lender_id === loan.lender_id && b.status === "sanctioned");
+      if (b) { setOffer(b); setF(p=>({...p, approved_amount:String(b.sanctioned_amount),approved_tenure_months:String(b.tenure_months),approved_interest_rate:String(b.interest_rate)})); }
+    }).catch(e=>{if(active)setErr(e.message);});
+    return ()=>{active=false;};
+  }, [loan?.id, loan?.lender_id, stage]);
 
   useEffect(() => {
     if (!loan) return;
@@ -35,7 +48,7 @@ export function StageModal({
     if (!loan || stage !== "submitted_to_bank") return;
     setReady(null);
     api<Readiness>(`/loans/${loan.id}/readiness`)
-      .then((r) => setReady(applyManualVerification(loan.id, r)))
+      .then(setReady)
       .catch((e) => setErr(e.message));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loan?.id, stage]);
@@ -56,11 +69,11 @@ export function StageModal({
         if (ready && !ready.ready) throw new Error("Resolve the blockers listed above before submitting");
         updated = await api<Loan>(`/loans/${id}/submit`, {
           method: "POST",
-          body: { bank_reference_number: text(f.bank_reference_number), bank_contact_person: text(f.bank_contact_person), remarks,  manual_doc_override: readVerifiedCats(id).length > 0, },
+          body: { remarks },
         });
       } else if (stage === "under_review") {
         updated = await api<Loan>(`/loans/${id}/under-review`, {
-          method: "PATCH", body: { remarks, bank_reference_number: text(f.bank_reference_number) },
+          method: "PATCH", body: { remarks },
         });
       } else if (stage === "sanctioned") {
         const amt = num(f.approved_amount);
@@ -96,10 +109,10 @@ export function StageModal({
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   }
 
-  const blocked = stage === "submitted_to_bank" && (!ready || !ready.ready);
+  const blocked = (stage === "submitted_to_bank" && (!ready || !ready.ready)) || (["under_review", "sanctioned"].includes(stage) && !offer);
 
   return (
-    <Modal
+    <Modal formLayout
       open onClose={onClose} title={`Move ${loan.application_number}`}
       footer={<>
         <button className={btnGhost} onClick={onClose}>Cancel</button>
@@ -111,15 +124,15 @@ export function StageModal({
         <Notice tone="info">This application is <b>{label(loan.stage)}</b> — no further stage changes are possible.</Notice>
       ) : (<>
         <Field label={`Current: ${label(loan.stage)} → move to`}>
-          <select className={inputCls} value={stage} onChange={(e) => { setStage(e.target.value as LoanStage); setErr(""); }}>
+          <SearchableNativeSelect className={inputCls} value={stage} onChange={(e) => { setStage(e.target.value as LoanStage); setErr(""); }}>
             {next.map((s) => <option key={s} value={s}>{STAGES.find((x) => x.value === s)?.label ?? s}</option>)}
-          </select>
+          </SearchableNativeSelect>
         </Field>
 
         {stage === "submitted_to_bank" && (
           <>
             {!ready ? <Loading /> : ready.ready ? (
-              <Notice tone="success">All checks passed — this application is ready to be submitted.</Notice>
+              <Notice tone="success">All checks passed — at least one bank submission is recorded. No final lender is needed.</Notice>
             ) : (
               <Notice tone="warn">
                 <p className="font-medium mb-1">Not ready to submit yet:</p>
@@ -138,20 +151,21 @@ export function StageModal({
                 ))}
               </div>
             )}
-            <Field label="Bank reference number"><input className={inputCls} value={f.bank_reference_number ?? ""} onChange={set("bank_reference_number")} /></Field>
-            <Field label="Bank contact person"><input className={inputCls} value={f.bank_contact_person ?? ""} onChange={set("bank_contact_person")} /></Field>
+            <p className="text-xs text-muted-foreground">Bank references and contact details are tracked separately in Bank Applications.</p>
           </>
         )}
 
         {stage === "under_review" && (
-          <Field label="Bank reference number"><input className={inputCls} value={f.bank_reference_number ?? ""} onChange={set("bank_reference_number")} /></Field>
+          offer ? <Notice tone="success">Selected lender: {offer.lender_name}. Confirm the offer before moving to Under Review.</Notice> : <Notice tone="warn">Select a sanctioned offer in Bank Applications first.</Notice>
         )}
 
         {stage === "sanctioned" && (<>
-          <Field label="Approved amount (₹) *"><input type="number" className={inputCls} value={f.approved_amount ?? ""} onChange={set("approved_amount")} /></Field>
+          {!offer && <Notice tone="warn">A selected sanctioned bank offer is required.</Notice>}
+          {offer && <Notice tone="success">Terms copied from {offer.lender_name}. Change the bank offer if corrections are needed.</Notice>}
+          <Field label="Approved amount (₹) *"><input type="number" className={inputCls} value={f.approved_amount ?? ""} readOnly /></Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Approved tenure (months)"><input type="number" className={inputCls} value={f.approved_tenure_months ?? ""} onChange={set("approved_tenure_months")} /></Field>
-            <Field label="Approved rate (% p.a.)"><input type="number" step="0.01" className={inputCls} value={f.approved_interest_rate ?? ""} onChange={set("approved_interest_rate")} /></Field>
+            <Field label="Approved tenure (months)"><input type="number" className={inputCls} value={f.approved_tenure_months ?? ""} readOnly /></Field>
+            <Field label="Approved rate (% p.a.)"><input type="number" step="0.01" className={inputCls} value={f.approved_interest_rate ?? ""} readOnly /></Field>
           </div>
           <Field label="Sanction conditions"><textarea className={inputCls + " h-20 py-2"} value={f.sanction_conditions ?? ""} onChange={set("sanction_conditions")} /></Field>
           <Field label="Sanction letter URL (optional)"><input className={inputCls} value={f.sanction_letter_url ?? ""} onChange={set("sanction_letter_url")} placeholder="or upload the file from the application panel" /></Field>

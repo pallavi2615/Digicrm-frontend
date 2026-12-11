@@ -150,7 +150,7 @@ function PostsAdmin() {
             Create, edit, publish or unpublish articles. Slugs power /blog/&lt;slug&gt; URLs and SEO.
           </p>
         </div>
-        <Button size="sm" onClick={newPost}>
+        <Button intent="primary" size="sm" onClick={newPost}>
           <Plus className="h-4 w-4 mr-1" /> New post
         </Button>
       </div>
@@ -252,7 +252,7 @@ function PostEditor({ post, onClose, onSaved }: { post: Post; onClose: () => voi
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+      <DialogContent formLayout>
         <DialogHeader>
           <DialogTitle>{isNew ? "New post" : "Edit post"}</DialogTitle>
         </DialogHeader>
@@ -320,8 +320,8 @@ function PostEditor({ post, onClose, onSaved }: { post: Post; onClose: () => voi
           </div>
         </div>
         <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button variant="outline" disabled={save.isPending} onClick={() => save.mutate("draft")}>
+          <Button intent="secondary" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button intent="primary" variant="outline" disabled={save.isPending} onClick={() => save.mutate("draft")}>
             Save draft
           </Button>
           <Button disabled={save.isPending} onClick={() => save.mutate("published")}>
@@ -368,7 +368,7 @@ function SlidesAdmin() {
           <h2 className="text-lg font-semibold">Home hero slides</h2>
           <p className="text-xs text-muted-foreground">Rotating slides at the top of the home page.</p>
         </div>
-        <Button size="sm" onClick={() => upsert.mutate({ headline: "New slide", sort_order: slides.length + 1, active: true })}>
+        <Button intent="primary" size="sm" onClick={() => upsert.mutate({ headline: "New slide", sort_order: slides.length + 1, active: true })}>
           <Plus className="h-4 w-4 mr-1" /> New slide
         </Button>
       </div>
@@ -487,7 +487,7 @@ function CampaignsAdmin() {
 
   return (
     <Card className="p-6 space-y-3">
-      <Button size="sm" onClick={() => upsert.mutate({ slug: `camp-${Date.now()}`, headline: "New campaign", cta_label: "Get started" })}>
+      <Button intent="primary" size="sm" onClick={() => upsert.mutate({ slug: `camp-${Date.now()}`, headline: "New campaign", cta_label: "Get started" })}>
         <Plus className="h-4 w-4 mr-1" /> New campaign
       </Button>
       {campaigns.map((c: any) => (

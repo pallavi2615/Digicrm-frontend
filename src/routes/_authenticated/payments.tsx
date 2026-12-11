@@ -1,3 +1,6 @@
+import { SearchableNativeSelect } from "@/components/ui/searchable-select";
+import { useCustomForm } from "@/hooks/use-custom-form";
+import { CustomFormFields } from "@/components/forms/CustomFormFields";
 import { defineRoute } from "@/lib/router-compat";
 import { useQuery, useMutation, useQueryClient } from "@/lib/react-data-client";
 import { useState } from "react";
@@ -32,6 +35,7 @@ function PaymentsPage() {
 
   const canView = permissions.payments?.includes("view") ?? false;
   const canCreate = permissions.payments?.includes("create") ?? false;
+  const fields = useCustomForm({ formKey: "payment_entries", open: canCreate });
   const canEdit = permissions.payments?.includes("edit") ?? false;
   
 
@@ -71,6 +75,7 @@ function PaymentsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...payload,
+          ...fields.getPayload(),
           amount: Number(payload.amount),
           bank_account_id: payload.bank_account_id
             ? Number(payload.bank_account_id)
@@ -79,6 +84,7 @@ function PaymentsPage() {
       }),
     onSuccess: () => {
       toast.success("Entry posted");
+      fields.resetValues();
       queryClient.invalidateQueries({ queryKey: ["payments-entries"] });
       queryClient.invalidateQueries({ queryKey: ["payments-stats"] });
       setForm({
@@ -119,10 +125,10 @@ function PaymentsPage() {
             Fee payments, royalties, property payments and payouts post here automatically once marked paid.
           </p>
         </div>
-        <select className="border rounded-md px-3 py-2 text-sm">
+        <SearchableNativeSelect className="border rounded-md px-3 py-2 text-sm">
           <option>Everything I can see</option>
           <option>My entries only</option>
-        </select>
+        </SearchableNativeSelect>
       </div>
 
       {/* KPI Cards */}
@@ -177,16 +183,16 @@ function PaymentsPage() {
           </CardHeader>
           <CardContent>
             <div className="flex flex-wrap gap-2 items-center">
-              <select
+              <SearchableNativeSelect
                 value={form.direction}
                 onChange={(e) => setForm({ ...form, direction: e.target.value })}
                 className="border rounded-md px-3 py-2 text-sm"
               >
                 <option value="in">Money in</option>
                 <option value="out">Money out</option>
-              </select>
+              </SearchableNativeSelect>
 
-              <select
+              <SearchableNativeSelect
                 value={form.category}
                 onChange={(e) => setForm({ ...form, category: e.target.value })}
                 className="border rounded-md px-3 py-2 text-sm"
@@ -197,17 +203,19 @@ function PaymentsPage() {
                 <option value="salary">Salary</option>
                 <option value="gym">Gym</option>
                 <option value="salon">Salon</option>
-              </select>
+              </SearchableNativeSelect>
 
               <Input
                 type="number"
-                placeholder="Amount ₹"
+                placeholder="Amount ₹ *"
+                aria-label="Amount (required)"
                 value={form.amount}
                 onChange={(e) => setForm({ ...form, amount: e.target.value })}
                 className="w-40"
               />
               <Input
-                placeholder="Party"
+                placeholder="Party *"
+                aria-label="Party (required)"
                 value={form.party}
                 onChange={(e) => setForm({ ...form, party: e.target.value })}
                 className="w-48"
@@ -219,7 +227,7 @@ function PaymentsPage() {
                 className="w-36"
               />
 
-              <select
+              <SearchableNativeSelect
                 value={form.bank_account_id}
                 onChange={(e) => setForm({ ...form, bank_account_id: e.target.value })}
                 className="border rounded-md px-3 py-2 text-sm"
@@ -228,7 +236,7 @@ function PaymentsPage() {
                 {(bankAccounts || []).map((b: any) => (
                   <option key={b.id} value={b.id}>{b.name}</option>
                 ))}
-              </select>
+              </SearchableNativeSelect>
 
               <Button
                 onClick={() => createEntry.mutate(form)}
@@ -239,6 +247,7 @@ function PaymentsPage() {
                 Post
               </Button>
             </div>
+            <CustomFormFields controller={fields} title="Payment entry" />
           </CardContent>
         </Card>
       )}
@@ -263,7 +272,7 @@ function PaymentsPage() {
           ) : entries?.data?.length === 0 ? (
             <div className="p-8 text-center text-slate-400 text-sm">No entries yet</div>
           ) : (
-            <table className="w-full text-sm">
+            <table className="crm-table w-full text-sm">
               <thead className="bg-slate-50 text-slate-500 text-left">
                 <tr>
                   <th className="px-4 py-3 font-medium">Date</th>

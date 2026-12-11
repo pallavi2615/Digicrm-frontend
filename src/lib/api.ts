@@ -1,7 +1,8 @@
+import { tenantHeaders, resetTenantSelection, isStoredSuperAdmin } from "@/lib/tenant-context";
 import axios, { AxiosError, type AxiosRequestConfig, type Method } from "axios";
 
-const API_URL = "https://api.digicrmai.com/".replace(/\/+$/, "");
-// const API_URL = "http://192.168.0.103:8000/".replace(/\/+$/, "");
+// const API_URL = "https://api.digicrmai.com/".replace(/\/+$/, "");
+const API_URL = "http://192.168.0.108:8000/".replace(/\/+$/, "");
 let refreshPromise: Promise<string | null> | null = null;
 
 const AUTH_ENDPOINTS = [
@@ -67,12 +68,21 @@ function logoutAndRedirect() {
   localStorage.removeItem("access_token");
   localStorage.removeItem("refresh_token");
   localStorage.removeItem("user");
+  resetTenantSelection();
+  localStorage.removeItem("permissions");
   window.location.href = "/auth";
 }
 
 async function requestApi<T>(config: ApiRequestConfig, isRetry = false): Promise<T> {
+  const endpointPath = String(config.url ?? "").split("?")[0].replace(/\/$/, "");
+  const method = String(config.method ?? "GET").toUpperCase();
+  if (isStoredSuperAdmin() && !["GET", "HEAD", "OPTIONS"].includes(method)) {
+    const platform = /^\/api\/v1\/(?:auth(?:\/|$)|users\/me(?:\/|$)|cms(?:\/|$)|workspace-templates(?:\/|$)|tenant-documents(?:\/|$)|tenant\/with-admin$|tenant\/\d+\/(?:draft|step-\d+|final-launch|resend-welcome)$)/.test(endpointPath);
+    const readPost = method === "POST" && (endpointPath === "/api/v1/reports-module/run" || /^\/api\/v1\/fintech\/loan-products\/[^/]+\/(?:check|documents)$/.test(endpointPath));
+    if (!platform && !readPost) throw new Error("SuperAdmin has view-only access to CRM data");
+  }
   const token = localStorage.getItem("access_token");
-  const headers: Record<string, string> = { ...(config.headers as Record<string, string> | undefined), "ngrok-skip-browser-warning": "true" };
+  const headers: Record<string, string> = { ...tenantHeaders(), ...(config.headers as Record<string, string> | undefined), "ngrok-skip-browser-warning": "true" };
   if (token) headers.Authorization = `Bearer ${token}`;
   const contentTypeExists = Object.keys(headers).some((key) => key.toLowerCase() === "content-type");
   if (config.data !== undefined && !(config.data instanceof FormData) && !contentTypeExists) headers["Content-Type"] = "application/json";
@@ -86,7 +96,7 @@ async function requestApi<T>(config: ApiRequestConfig, isRetry = false): Promise
     if (error.response?.status === 401 && !isRetry && !isAuthEndpoint && !(config as ApiRequestConfig)._retried) {
       if (!refreshPromise) refreshPromise = refreshAccessToken().finally(() => { refreshPromise = null; });
       const newToken = await refreshPromise;
-      if (newToken) return requestApi<T>({ ...config, _retried: true, headers: { ...(config.headers as object), Authorization: `Bearer ${newToken}` } }, true);
+      if (newToken) return requestApi<T>({ ...config, _retried: true, headers: { ...headers, Authorization: `Bearer ${newToken}` } }, true);
       logoutAndRedirect();
       throw new Error("Session expired. Please log in again.");
     }
@@ -119,7 +129,7 @@ export async function apiDownload(endpoint: string, filename: string, isRetry = 
   try {
     const response = await http.get<Blob>(endpoint, {
       responseType: "blob",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      headers: { ...tenantHeaders(), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     });
     const url = window.URL.createObjectURL(response.data);
     const a = document.createElement("a");
@@ -155,6 +165,7 @@ export async function apiDownload(endpoint: string, filename: string, isRetry = 
         responseType: "blob",
         headers: {
           "Content-Type": "application/json",
+          ...tenantHeaders(),
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
       });

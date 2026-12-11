@@ -1,3 +1,5 @@
+import { useCustomForm } from "@/hooks/use-custom-form";
+import { CustomFormFields } from "@/components/forms/CustomFormFields";
 import { usePermissions } from "@/hooks/use-permissions";
 import { notifyPermissionDenied } from "@/components/permission-denied";
 import { defineRoute } from "@/lib/router-compat";
@@ -147,6 +149,7 @@ function MeetingsPage() {
   const canDelete = perms.canDelete("meetings");
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  const meetingFields = useCustomForm({ formKey: "meetings", open });
   const [form, setForm] = useState(empty);
   const [detail, setDetail] = useState<Meeting | null>(null);
 
@@ -164,6 +167,7 @@ function MeetingsPage() {
       return apiFetch<Meeting>("/api/v1/meetings", {
         method: "POST",
         body: JSON.stringify({
+          ...meetingFields.getPayload(),
           title: form.title,
           description: form.description || null,
           agenda: form.agenda || null,
@@ -269,7 +273,7 @@ function MeetingsPage() {
         </div>
 
         <div className="flex items-center gap-1.5 sm:justify-end">
-          <Button
+          <Button intent="view"
             variant="ghost"
             size="icon"
             className="h-8 w-8 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 hover:text-blue-700 dark:bg-blue-500/20 dark:text-blue-300 dark:hover:bg-blue-500/30"
@@ -437,7 +441,7 @@ function MeetingsPage() {
 
       {/* ───────── Schedule dialog ───────── */}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl border-slate-200 dark:border-slate-800">
+        <DialogContent formLayout>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2.5">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-100 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300">
@@ -447,12 +451,12 @@ function MeetingsPage() {
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
-            <div className="space-y-1.5"><Label className={FIELD_LABEL}>Title *</Label><Input className={FIELD} value={form.title} onChange={(e) => setForm({...form, title: e.target.value})} /></div>
+            <div className="space-y-1.5"><Label className={FIELD_LABEL}>Title <span className="text-destructive" aria-hidden="true">*</span></Label><Input className={FIELD} value={form.title} onChange={(e) => setForm({...form, title: e.target.value})} /></div>
             <div className="space-y-1.5"><Label className={FIELD_LABEL}>Description</Label><Textarea className={AREA} rows={2} value={form.description} onChange={(e) => setForm({...form, description: e.target.value})} /></div>
             <div className="space-y-1.5"><Label className={FIELD_LABEL}>Agenda</Label><Textarea className={AREA} rows={2} value={form.agenda} onChange={(e) => setForm({...form, agenda: e.target.value})} /></div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label className={FIELD_LABEL}>Scheduled at</Label>
+                <Label className={FIELD_LABEL}>Scheduled at <span className="text-destructive" aria-hidden="true">*</span></Label>
                 <DateTimePicker
                   value={form.scheduled_at}
                   onChange={(val) => setForm({ ...form, scheduled_at: val })}
@@ -474,8 +478,9 @@ function MeetingsPage() {
             <div className="space-y-1.5"><Label className={FIELD_LABEL}>Location</Label><Input className={FIELD} value={form.location} onChange={(e) => setForm({...form, location: e.target.value})} /></div>
             <div className="space-y-1.5"><Label className={FIELD_LABEL}>Meeting URL</Label><Input className={FIELD} placeholder="https://meet.google.com/..." value={form.meeting_link} onChange={(e) => setForm({...form, meeting_link: e.target.value})} /></div>
           </div>
+          <CustomFormFields controller={meetingFields} title="Meeting" />
           <DialogFooter className="gap-2">
-            <Button variant="outline" className="rounded-lg" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button intent="secondary" variant="outline" className="rounded-lg" onClick={() => setOpen(false)}>Cancel</Button>
             <Button className="rounded-lg bg-blue-600 text-white hover:bg-blue-700" onClick={() => create.mutate()} disabled={create.isPending}>
               {create.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Schedule
             </Button>

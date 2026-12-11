@@ -1318,7 +1318,7 @@ function SettingsTenants() {
           <h1 className="text-2xl font-semibold flex items-center gap-2"><Building2 className="h-6 w-6" /> Tenants & White-Labeling</h1>
           <p className="text-sm text-muted-foreground mt-1">Multi-tenant workspaces, plans and branded portals.</p>
         </div>
-        <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4 mr-2" /> New Tenant</Button>
+        <Button intent="primary" onClick={() => setCreating(true)}><Plus className="h-4 w-4 mr-2" /> New Tenant</Button>
       </div>
 
       <div className="flex gap-3">
@@ -1473,7 +1473,7 @@ function DocumentRow({ def, doc, busy, uploading, onUpload, onVerify, onReject, 
             <div className="flex gap-2">
               <Input placeholder="Rejection reason (required)" value={reason} onChange={(e) => setReason(e.target.value)} />
               <Button size="sm" variant="destructive" disabled={!reason.trim() || busy} onClick={() => { onReject(reason.trim()); setRejecting(false); setReason(""); }}>Confirm</Button>
-              <Button size="sm" variant="outline" onClick={() => setRejecting(false)}>Cancel</Button>
+              <Button intent="secondary" size="sm" variant="outline" onClick={() => setRejecting(false)}>Cancel</Button>
             </div>
           )}
 
@@ -1481,7 +1481,7 @@ function DocumentRow({ def, doc, busy, uploading, onUpload, onVerify, onReject, 
             <div className="flex gap-2">
               {doc.status !== "verified" && <Button size="sm" variant="outline" disabled={busy} onClick={onVerify}><CheckCircle2 className="h-3 w-3 mr-1 text-green-600" /> Verify</Button>}
               {doc.status !== "rejected" && <Button size="sm" variant="outline" disabled={busy} onClick={() => setRejecting(true)}><XCircle className="h-3 w-3 mr-1 text-destructive" /> Reject</Button>}
-              <Button size="sm" variant="ghost" disabled={busy} onClick={onDelete}><Trash2 className="h-3 w-3 mr-1" /> Delete</Button>
+              <Button intent="danger" size="sm" variant="ghost" disabled={busy} onClick={onDelete}><Trash2 className="h-3 w-3 mr-1" /> Delete</Button>
             </div>
           )}
         </div>
@@ -1541,7 +1541,7 @@ function CreateTenantDialog({ onClose, onSaved }: { onClose: () => void; onSaved
 
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent formLayout formSize="wide" style={{ maxWidth: "42rem" }}>
         <DialogHeader>
           <DialogTitle>New Tenant — {step === 1 ? "Step 1 of 2: Details" : "Step 2 of 2: Documents (Optional)"}</DialogTitle>
         </DialogHeader>
@@ -1617,19 +1617,19 @@ function CreateTenantDialog({ onClose, onSaved }: { onClose: () => void; onSaved
         <DialogFooter>
           {step === 1 ? (
             <>
-              <Button variant="outline" onClick={onClose}>Cancel</Button>
+              <Button intent="secondary" variant="outline" onClick={onClose}>Cancel</Button>
               <Button onClick={() => setStep(2)} disabled={!detailsValid}>Next: Documents</Button>
             </>
           ) : (
             <>
-              <Button variant="outline" onClick={() => setStep(1)} disabled={create.isPending}>Back</Button>
+              <Button intent="secondary" variant="outline" onClick={() => setStep(1)} disabled={create.isPending}>Back</Button>
               {!hasDocuments && (
                 <Button onClick={() => create.mutate()} disabled={create.isPending} className="gap-2">
                   {create.isPending && <Loader2 className="h-4 w-4 animate-spin" />} Skip & Create Tenant
                 </Button>
               )}
               {hasDocuments && (
-                <Button onClick={() => create.mutate()} disabled={create.isPending || !docsReady}>
+                <Button intent="primary" onClick={() => create.mutate()} disabled={create.isPending || !docsReady}>
                   {create.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />} Create Tenant
                   {hasDocuments && ` (${docs.filter((d) => d.status === "verified").length}/${docs.length} verified)`}
                 </Button>

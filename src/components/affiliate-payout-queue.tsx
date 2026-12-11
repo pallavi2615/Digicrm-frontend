@@ -403,7 +403,7 @@ export function AffiliatePayoutQueue() {
       </CardContent>
 
       <Dialog open={!!rejecting} onOpenChange={(o) => { if (!o) setRejecting(null); }}>
-        <DialogContent>
+        <DialogContent formLayout>
           <DialogHeader>
             <DialogTitle>Reject payout request</DialogTitle>
             <DialogDescription>
@@ -424,7 +424,7 @@ export function AffiliatePayoutQueue() {
             />
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRejecting(null)}>
+            <Button intent="secondary" variant="outline" onClick={() => setRejecting(null)}>
               Cancel
             </Button>
             <Button

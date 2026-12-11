@@ -334,6 +334,7 @@
 
 
 // src/routes/_authenticated/fintech.kyc.tsx
+import { SearchableNativeSelect } from "@/components/ui/searchable-select";
 import { useCallback, useEffect, useState } from "react";
 import { defineRoute } from "@/lib/router-compat";
 import { Download, Check, Ban, ChevronDown, Eye, Trash2, X } from "lucide-react";
@@ -419,14 +420,14 @@ function KycQueuePage() {
 
       <Card>
         <div className="p-4 border-b flex flex-wrap gap-2">
-          <select className={inputCls + " !w-auto"} value={status} onChange={(e) => setStatus(e.target.value)}>
+          <SearchableNativeSelect className={inputCls + " !w-auto"} value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">All statuses</option>
             <option value="pending">Pending</option>
             <option value="verified">Verified</option>
             <option value="rejected">Rejected</option>
-          </select>
+          </SearchableNativeSelect>
           
-          <select className={inputCls + " !w-auto"} value={docType} onChange={(e) => setDocType(e.target.value)}>
+          <SearchableNativeSelect className={inputCls + " !w-auto"} value={docType} onChange={(e) => setDocType(e.target.value)}>
             <option value="">All document types</option>
             {INDIAN_DOCUMENT_CATEGORIES.map((cat) => (
               <optgroup key={cat.key} label={cat.category}>
@@ -435,13 +436,13 @@ function KycQueuePage() {
                 ))}
               </optgroup>
             ))}
-          </select>
+          </SearchableNativeSelect>
         </div>
 
         {err && <div className="p-4"><ErrorBox message={err} /></div>}
 
         <div className="overflow-x-auto">
-          <table className="w-full">
+          <table className="crm-table w-full">
             <thead className="bg-muted/40">
               <tr>
                 <th className={th}>Applicant</th>

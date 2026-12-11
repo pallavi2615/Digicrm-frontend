@@ -924,6 +924,10 @@
 
 
 
+import { useCustomForm } from "@/hooks/use-custom-form";
+import { useColumnPreferences } from "@/hooks/use-column-preferences";
+import { ColumnCustomizer, ExtraColumnHeaders, ExtraColumnCells } from "@/components/dynamic/ColumnCustomizer";
+import { CustomFormFields } from "@/components/forms/CustomFormFields";
 import { usePermissions } from "@/hooks/use-permissions";
 import { notifyPermissionDenied } from "@/components/permission-denied";
 import { defineRoute } from "@/lib/router-compat";
@@ -931,8 +935,8 @@ import { useMutation, useQuery, useQueryClient, keepPreviousData } from "@/lib/r
 import { apiFetch, apiUpload, apiDownload } from "@/lib/api";
 import { useAuth } from "@/hooks/use-auth";
 import { useCurrency } from "@/hooks/use-currency";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Country, State } from "country-state-city";
+import { useEffect, useRef, useState } from "react";
+import { CountrySelect, StateSelect, CitySelect } from "@/components/forms/LocationSelect";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -966,6 +970,7 @@ export const Route = defineRoute("/_authenticated/companies")({
 const BASE = "/api/v1/companies";
 
 interface Company {
+  custom_fields?: Record<string, unknown> | null;
   id: number;
   tenant_id?: number;
   name: string;
@@ -1157,24 +1162,20 @@ function CompaniesPage() {
   const { hasRole, loading: authLoading } = useAuth();
   // super admins get read-only access here; also stay read-only until auth has loaded
   const isSuperAdmin = authLoading || hasRole("super_admin");
-  const canCreate = true;
-  const canEdit = true;
-  const canDelete = true;
+  const canCreate = !isSuperAdmin;
+  const canEdit = !isSuperAdmin;
+  const canDelete = !isSuperAdmin;
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Company | null>(null);
+  const columnPrefs = useColumnPreferences("companies", ["name","industry","location","employee_count","annual_revenue"]);
+  const companyFields = useCustomForm({ formKey: "companies", open: open, recordId: editing?.id, stored: editing?.custom_fields });
   const [viewing, setViewing] = useState<Company | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Company | null>(null);
   const [form, setForm] = useState(empty);
-  const countries = useMemo(() => Country.getAllCountries(), []);
-  const selectedCountry = countries.find((country) => country.name === form.country);
-  const states = useMemo(
-    () => (selectedCountry ? State.getStatesOfCountry(selectedCountry.isoCode) : []),
-    [selectedCountry],
-  );
   const [page, setPage] = useState(1); // 1-based, same as the API
   const [tileFilter, setTileFilter] = useState<"all" | "active" | "employees" | "revenue">("all");
   const [pageSize, setPageSize] = useState(10);
@@ -1251,7 +1252,7 @@ function CompaniesPage() {
   const save = useMutation({
     mutationFn: async () => {
       if (!form.name.trim()) throw new Error("Name is required");
-      const payload = toPayload(form);
+      const payload = { ...toPayload(form), ...companyFields.getPayload() };
       if (editing) {
         return apiFetch<Company>(`${BASE}/${editing.id}`, {
           method: "PUT",
@@ -1345,7 +1346,7 @@ function CompaniesPage() {
             }}
           />
           {canCreate && (
-            <Button
+            <Button intent="import"
               variant="outline"
               className="h-9 rounded-lg border-0 bg-violet-600 text-white shadow-sm hover:bg-violet-700 hover:text-white dark:border dark:border-violet-400/50 dark:bg-violet-600/30 dark:hover:bg-violet-600/50"
               onClick={() => fileRef.current?.click()}
@@ -1354,7 +1355,7 @@ function CompaniesPage() {
               {importCsv.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />} Import
             </Button>
           )}
-          <Button
+          <Button intent="export"
             variant="outline"
             className="h-9 rounded-lg border-emerald-200 bg-emerald-50 text-emerald-700 shadow-sm hover:bg-emerald-100 hover:text-emerald-800 dark:border-emerald-500/50 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25 dark:hover:text-emerald-200"
             onClick={() => exportCsv.mutate()}
@@ -1363,7 +1364,7 @@ function CompaniesPage() {
             {exportCsv.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />} Export
           </Button>
           {canCreate && (
-            <Button
+            <Button intent="primary"
               className="h-9 rounded-lg bg-blue-600 text-white shadow-sm hover:bg-blue-700"
               onClick={() => { setEditing(null); setForm(empty); setOpen(true); }}
             >
@@ -1390,7 +1391,7 @@ function CompaniesPage() {
       {/* ───────── Search + table ───────── */}
       <Card className="rounded-2xl border-slate-200/70 shadow-sm dark:border-slate-800 dark:bg-[#0b1226]">
         <CardContent className="p-3 sm:p-4">
-          <div className="relative mb-4">
+          <div className="flex items-center gap-2 mb-4"><div className="min-w-0 flex-1"><div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             {isFetching && !isLoading && (
               <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-slate-400" />
@@ -1401,31 +1402,32 @@ function CompaniesPage() {
               onChange={(e) => setSearch(e.target.value)}
               className="h-9 rounded-lg border-slate-200 bg-slate-50/60 pl-9 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder:text-slate-500"
             />
-          </div>
+          </div></div><ColumnCustomizer controller={columnPrefs} /></div>
 
           <div className="rounded-xl border border-slate-200/70 overflow-hidden dark:border-slate-800">
-            <Table className="min-w-215">
+            <Table className="w-full">
               <TableHeader>
                 <TableRow className="bg-slate-50 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60 dark:hover:bg-slate-900/60">
-                  <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">Company</TableHead>
-                  <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">Industry</TableHead>
-                  <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">Location</TableHead>
-                  <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">Employees</TableHead>
-                  <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">Revenue</TableHead>
-                  <TableHead className="w-32 text-left font-medium text-slate-500 dark:text-slate-300">Actions</TableHead>
+                  {columnPrefs.has("name") && <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">{columnPrefs.label("name", "Company")}</TableHead>}
+                  {columnPrefs.has("industry") && <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">{columnPrefs.label("industry", "Industry")}</TableHead>}
+                  {columnPrefs.has("location") && <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">{columnPrefs.label("location", "Location")}</TableHead>}
+                  {columnPrefs.has("employee_count") && <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">{columnPrefs.label("employee_count", "Employees")}</TableHead>}
+                  {columnPrefs.has("annual_revenue") && <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">{columnPrefs.label("annual_revenue", "Revenue")}</TableHead>}
+                  <ExtraColumnHeaders controller={columnPrefs} fixed={["name","industry","location","employee_count","annual_revenue"]} />
+                      <TableHead className="w-32 text-left font-medium text-slate-500 dark:text-slate-300 crm-table-action">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {isLoading && (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-10">
+                    <TableCell colSpan={columnPrefs.visible.length + 1} className="text-center py-10">
                       <Loader2 className="h-5 w-5 animate-spin mx-auto text-muted-foreground" />
                     </TableCell>
                   </TableRow>
                 )}
                 {!isLoading && companies.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-16">
+                    <TableCell colSpan={columnPrefs.visible.length + 1} className="text-center py-16">
                       <Building2 className="h-9 w-10 mx-auto text-muted-foreground mb-2" />
                       <p className="text-sm text-muted-foreground">
                         {debouncedSearch ? "No companies match your search." : "No companies yet."}
@@ -1439,7 +1441,7 @@ function CompaniesPage() {
                     className="cursor-pointer border-slate-100 transition-colors hover:bg-blue-50/40 dark:border-slate-800/80 dark:hover:bg-slate-800/40"
                     onClick={() => setViewing(c)}
                   >
-                    <TableCell className="text-left">
+                    {columnPrefs.has("name") && <TableCell className="text-left">
                       <div className="flex items-center justify-start gap-3">
                         <div
                           className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${avatarColors[c.id % avatarColors.length]}`}
@@ -1456,8 +1458,8 @@ function CompaniesPage() {
                           )}
                         </div>
                       </div>
-                    </TableCell>
-                    <TableCell className="text-left">
+                    </TableCell>}
+                    {columnPrefs.has("industry") && <TableCell className="text-left">
                       {c.industry ? (
                         <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${industryPill(c.industry)}`}>
                           {c.industry}
@@ -1465,24 +1467,25 @@ function CompaniesPage() {
                       ) : (
                         <span className="text-muted-foreground">—</span>
                       )}
-                    </TableCell>
-                    <TableCell className="text-left text-sm text-slate-700 dark:text-slate-200">
+                    </TableCell>}
+                    {columnPrefs.has("location") && <TableCell className="text-left text-sm text-slate-700 dark:text-slate-200">
                       {[c.city, c.country].filter(Boolean).length > 0 ? (
                         <span className="flex items-center gap-1.5">
                           <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                           {[c.city, c.country].filter(Boolean).join(", ")}
                         </span>
                       ) : "—"}
-                    </TableCell>
-                    <TableCell className="text-left text-sm text-slate-700 dark:text-slate-200">
+                    </TableCell>}
+                    {columnPrefs.has("employee_count") && <TableCell className="text-left text-sm text-slate-700 dark:text-slate-200">
                       {c.employee_count ? Number(c.employee_count).toLocaleString("en-IN") : "—"}
-                    </TableCell>
-                    <TableCell className="text-left text-sm font-semibold text-slate-800 dark:text-white">
+                    </TableCell>}
+                    {columnPrefs.has("annual_revenue") && <TableCell className="text-left text-sm font-semibold text-slate-800 dark:text-white">
                       {formatRevenue(c.annual_revenue) ?? "—"}
-                    </TableCell>
-                    <TableCell className="text-left" onClick={(e) => e.stopPropagation()}>
+                    </TableCell>}
+                    <ExtraColumnCells controller={columnPrefs} fixed={["name","industry","location","employee_count","annual_revenue"]} record={c} />
+                      <TableCell className="text-left crm-table-action" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-start gap-1.5">
-                        <Button
+                        <Button intent="view"
                           variant="ghost"
                           size="icon"
                           className="h-7 w-7 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 hover:text-blue-700 dark:bg-blue-500/20 dark:text-blue-300 dark:hover:bg-blue-500/30 dark:hover:text-blue-200"
@@ -1493,7 +1496,7 @@ function CompaniesPage() {
                           <Eye className="h-3.5 w-3.5" />
                         </Button>
                         {canEdit && (
-                          <Button
+                          <Button intent="edit"
                             variant="ghost"
                             size="icon"
                             className="h-7 w-7 rounded-lg bg-slate-50 text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
@@ -1505,7 +1508,7 @@ function CompaniesPage() {
                           </Button>
                         )}
                         {canDelete && (
-                          <Button
+                          <Button intent="delete"
                             variant="ghost"
                             size="icon"
                             className="h-7 w-7 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 hover:text-rose-700 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25"
@@ -1606,61 +1609,41 @@ function CompaniesPage() {
 
       {/* ───────── Create / Edit Company Dialog ───────── */}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto rounded-2xl border-slate-200 dark:border-slate-800">
+        <DialogContent formLayout>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-100 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300">
+              <span className="crm-form-icon">
                 <Building2 className="h-4 w-4" />
               </span>
               {editing ? "Edit company" : "New company"}
             </DialogTitle>
           </DialogHeader>
-          <div className="grid min-w-0 grid-cols-1 gap-4 py-2 sm:grid-cols-2">
-            <div className="space-y-1.5 sm:col-span-2"><Label className={FIELD_LABEL}>Name *</Label><Input className={FIELD} value={form.name} onChange={(e) => setForm({...form, name: e.target.value})} /></div>
-            <div className="space-y-1.5"><Label className={FIELD_LABEL}>Industry</Label><Input className={FIELD} value={form.industry} onChange={(e) => setForm({...form, industry: e.target.value})} /></div>
-            <div className="space-y-1.5"><Label className={FIELD_LABEL}>Website</Label><Input className={FIELD} value={form.website} onChange={(e) => setForm({...form, website: e.target.value})} /></div>
-            <div className="space-y-1.5"><Label className={FIELD_LABEL}>Email</Label><Input className={FIELD} value={form.email} onChange={(e) => setForm({...form, email: e.target.value})} /></div>
-            <div className="space-y-1.5"><Label className={FIELD_LABEL}>Phone</Label><Input className={FIELD} value={form.phone} onChange={(e) => setForm({...form, phone: e.target.value})} /></div>
-            <div className="space-y-1.5">
-              <Label className={FIELD_LABEL}>Country</Label>
-              <Select
-                value={form.country}
-                onValueChange={(value) => setForm({ ...form, country: value, state: "", city: "" })}
-              >
-                <SelectTrigger className={FIELD}><SelectValue placeholder="Select country" /></SelectTrigger>
-                <SelectContent>
-                  {countries.map((country) => (
-                    <SelectItem key={country.isoCode} value={country.name}>{country.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label className={FIELD_LABEL}>State</Label>
-              <Select
-                value={form.state}
-                onValueChange={(value) => setForm({ ...form, state: value, city: "" })}
-                disabled={!selectedCountry || states.length === 0}
-              >
-                <SelectTrigger className={FIELD}><SelectValue placeholder={selectedCountry ? "Select state" : "Select country first"} /></SelectTrigger>
-                <SelectContent>
-                  {states.map((state) => (
-                    <SelectItem key={state.isoCode} value={state.name}>{state.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label className={FIELD_LABEL}>City</Label>
-              <Input className={FIELD} placeholder="Enter city" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
-            </div>
-            <div className="space-y-1.5"><Label className={FIELD_LABEL}>Employees</Label><Input className={FIELD} type="text" inputMode="numeric" pattern="[0-9]*" value={form.employee_count} onChange={(e) => setForm({...form, employee_count: Number(e.target.value.replace(/\D/g, "")) || 0})} /></div>
-            <div className="space-y-1.5"><Label className={FIELD_LABEL}>Annual Revenue </Label><Input className={FIELD} type="text" inputMode="numeric" pattern="[0-9]*" value={form.annual_revenue} onChange={(e) => setForm({...form, annual_revenue: Number(e.target.value.replace(/\D/g, "")) || 0})} /></div>
-            <div className="space-y-1.5 sm:col-span-2"><Label className={FIELD_LABEL}>Notes</Label><Textarea className="rounded-lg border-slate-200 dark:border-slate-700 dark:bg-slate-900/70" rows={3} value={form.notes} onChange={(e) => setForm({...form, notes: e.target.value})} /></div>
+          <div className="crm-form-grid">
+            {companyFields.standardVisible("name") && <div className="space-y-1.5"><Label className={FIELD_LABEL}>{companyFields.standardLabel("name", "Name")}{companyFields.standardRequired("name") && <span className="text-destructive"> *</span>}</Label><Input className={FIELD} value={form.name} onChange={(e) => setForm({...form, name: e.target.value})} /></div>}
+            {companyFields.standardVisible("industry") && <div className="space-y-1.5"><Label className={FIELD_LABEL}>{companyFields.standardLabel("industry", "Industry")}{companyFields.standardRequired("industry") && <span className="text-destructive"> *</span>}</Label><Input className={FIELD} value={form.industry} onChange={(e) => setForm({...form, industry: e.target.value})} /></div>}
+            {companyFields.standardVisible("website") && <div className="space-y-1.5"><Label className={FIELD_LABEL}>{companyFields.standardLabel("website", "Website")}{companyFields.standardRequired("website") && <span className="text-destructive"> *</span>}</Label><Input className={FIELD} value={form.website} onChange={(e) => setForm({...form, website: e.target.value})} /></div>}
+            {companyFields.standardVisible("email") && <div className="space-y-1.5"><Label className={FIELD_LABEL}>{companyFields.standardLabel("email", "Email")}{companyFields.standardRequired("email") && <span className="text-destructive"> *</span>}</Label><Input className={FIELD} value={form.email} onChange={(e) => setForm({...form, email: e.target.value})} /></div>}
+            {companyFields.standardVisible("phone") && <div className="space-y-1.5"><Label className={FIELD_LABEL}>{companyFields.standardLabel("phone", "Phone")}{companyFields.standardRequired("phone") && <span className="text-destructive"> *</span>}</Label><Input className={FIELD} value={form.phone} onChange={(e) => setForm({...form, phone: e.target.value})} /></div>}
+            {companyFields.standardVisible("country") && <div className="space-y-1.5">
+              <Label className={FIELD_LABEL}>{companyFields.standardLabel("country", "Country")}{companyFields.standardRequired("country") && <span className="text-destructive"> *</span>}</Label>
+              <CountrySelect className={FIELD} value={form.country} required={companyFields.standardRequired("country")} onValueChange={(value) => setForm((f) => ({ ...f, country: value, state: "", city: "" }))} />
+            </div>}
+            {companyFields.standardVisible("state") && <div className="space-y-1.5">
+              <Label className={FIELD_LABEL}>{companyFields.standardLabel("state", "State")}{companyFields.standardRequired("state") && <span className="text-destructive"> *</span>}</Label>
+              <StateSelect className={FIELD} value={form.state} country={form.country} disabled={!form.country} required={companyFields.standardRequired("state")} onValueChange={(value) => setForm((f) => ({ ...f, state: value, city: "" }))} />
+            </div>}
+            {companyFields.standardVisible("city") && <div className="space-y-1.5">
+              <Label className={FIELD_LABEL}>{companyFields.standardLabel("city", "City")}{companyFields.standardRequired("city") && <span className="text-destructive"> *</span>}</Label>
+              <CitySelect className={FIELD} country={form.country} state={form.state} value={form.city} required={companyFields.standardRequired("city")} onValueChange={(value) => setForm((f) => ({ ...f, city: value }))} onLocationChange={(location) => setForm((f) => ({ ...f, ...location }))} />
+            </div>}
+            {companyFields.standardVisible("employee_count") && <div className="space-y-1.5"><Label className={FIELD_LABEL}>{companyFields.standardLabel("employee_count", "Employees")}{companyFields.standardRequired("employee_count") && <span className="text-destructive"> *</span>}</Label><Input className={FIELD} type="text" inputMode="numeric" pattern="[0-9]*" value={form.employee_count} onChange={(e) => setForm({...form, employee_count: Number(e.target.value.replace(/\D/g, "")) || 0})} /></div>}
+            {companyFields.standardVisible("annual_revenue") && <div className="space-y-1.5"><Label className={FIELD_LABEL}>{companyFields.standardLabel("annual_revenue", "Annual Revenue")}{companyFields.standardRequired("annual_revenue") && <span className="text-destructive"> *</span>}</Label><Input className={FIELD} type="text" inputMode="numeric" pattern="[0-9]*" value={form.annual_revenue} onChange={(e) => setForm({...form, annual_revenue: Number(e.target.value.replace(/\D/g, "")) || 0})} /></div>}
+            {companyFields.standardVisible("notes") && <div className="space-y-1.5 crm-form-field-wide"><Label className={FIELD_LABEL}>{companyFields.standardLabel("notes", "Notes")}{companyFields.standardRequired("notes") && <span className="text-destructive"> *</span>}</Label><Textarea className="rounded-lg border-slate-200 dark:border-slate-700 dark:bg-slate-900/70" rows={3} value={form.notes} onChange={(e) => setForm({...form, notes: e.target.value})} /></div>}
           </div>
+          <CustomFormFields controller={companyFields} title="Company" />
           <DialogFooter className="gap-2">
-            <Button variant="outline" className="rounded-lg" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button className="rounded-lg bg-blue-600 text-white hover:bg-blue-700" onClick={() => save.mutate()} disabled={save.isPending}>
+            <Button intent="secondary" variant="outline" className="rounded-lg" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button intent="primary" className="rounded-lg bg-blue-600 text-white hover:bg-blue-700" onClick={() => save.mutate()} disabled={save.isPending}>
               {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{editing ? "Save" : "Create"}
             </Button>
           </DialogFooter>

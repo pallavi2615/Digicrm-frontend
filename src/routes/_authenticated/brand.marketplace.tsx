@@ -108,7 +108,7 @@ function BriefDialog({ creator, onClose }: { creator: Creator | null; onClose: (
   };
   return (
     <Dialog open={!!creator} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent formLayout>
         <DialogHeader><DialogTitle>Campaign brief for {creator?.display_name}</DialogTitle><DialogDescription>The creator gets this in their CRM and can reply from there.</DialogDescription></DialogHeader>
         <form onSubmit={submit} className="space-y-3">
           <div className="space-y-1"><Label>Campaign name *</Label><Input required value={f.campaign} onChange={(e) => setF({ ...f, campaign: e.target.value })} /></div>

@@ -1,12 +1,19 @@
 
 // src/routes/_authenticated/fintech.applications.tsx — Applications + persistent Loan 360 panel
+import { SearchableNativeSelect } from "@/components/ui/searchable-select";
+import { useCustomForm } from "@/hooks/use-custom-form";
+import { CustomFormFields } from "@/components/forms/CustomFormFields";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { defineRoute } from "@/lib/router-compat";
 import { useCurrency } from "@/hooks/use-currency";
 import { useAuth } from "@/hooks/use-auth";
 import { API_URL } from "@/lib/api";
+import { tenantHeaders } from "@/lib/tenant-context";
 import { usePermissions } from "@/contexts/PermissionsContext"; // ⭐ Dynamic Permissions
 import { saveVerifiedCats } from "@/lib/manual-doc-verify";
+import { BankLoginTab } from "@/components/fintech/bank-login-tab";
+import { BankerQueryTab } from "@/components/fintech/banker-query-tab";
+import { BankerEmailTab } from "@/components/fintech/banker-email-tab";
 import {
   Search, Plus, X, FileStack, Clock, CheckCircle2, Banknote, Upload, Download, Trash2,
   Check, Ban, ArrowRightLeft, ChevronDown, Pencil, UserPlus, FileText, Eye, ChevronRight, ScanLine, Loader2,
@@ -15,8 +22,8 @@ import {
   api, downloadKyc, downloadSanctionLetter, useApi, useLoanStats, STAGES, LOAN_TYPES,
   DOC_TYPES, PAN_RE, Loan, Lender, Loan360, LoanStage, EligibleLender, BulkResult, detailText,
   fmtDate, fmtDateTime, label, INDIAN_DOCUMENT_CATEGORIES, OCR_DOC_TYPES, OcrSummary,
-  inr, calcEmi, fieldVisible, productKeyOf, useLoanProducts, ChecklistItem,
-  LoanProduct, ProductField, ProductDocGroup, LenderOption, CriteriaRule,
+  inr, fieldVisible, productKeyOf, useLoanProducts, ChecklistItem,
+  LoanProduct, ProductField, ProductDocGroup, CriteriaRule,
 } from "@/lib/fintech-api";
 import {
   PageHeader, StatCard, Card, StageBadge, StatusBadge, Modal, Field, Tabs, Loading, Empty, ErrorBox, Notice,
@@ -175,18 +182,18 @@ function ApplicationsPage() {
               <input className={inputCls + " pl-9"} placeholder="Search by name, phone, email, PAN, application no…" value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
             <div className="flex flex-wrap gap-2 items-center">
-              <select className={inputCls + " w-auto!"} value={stage} onChange={(e) => setStage(e.target.value)}>
+              <SearchableNativeSelect className={inputCls + " w-auto!"} value={stage} onChange={(e) => setStage(e.target.value)}>
                 <option value="">All stages</option>
                 {STAGES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-              </select>
-              <select className={inputCls + " w-auto!"} value={loanType} onChange={(e) => setLoanType(e.target.value)}>
+              </SearchableNativeSelect>
+              <SearchableNativeSelect className={inputCls + " w-auto!"} value={loanType} onChange={(e) => setLoanType(e.target.value)}>
                 <option value="">All loan types</option>
                 {LOAN_TYPES.map((t) => <option key={t}>{t}</option>)}
-              </select>
-              <select className={inputCls + " w-auto!"} value={lenderId} onChange={(e) => setLenderId(e.target.value)}>
+              </SearchableNativeSelect>
+              <SearchableNativeSelect className={inputCls + " w-auto!"} value={lenderId} onChange={(e) => setLenderId(e.target.value)}>
                 <option value="">All lenders</option>
                 {(lenders.data ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
+              </SearchableNativeSelect>
               <input className={inputCls + " w-28!"} type="number" placeholder="Agent ID" value={agentId} onChange={(e) => setAgentId(e.target.value)} />
               <input type="date" className={inputCls + " w-auto!"} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} title="Created from" />
               <span className="text-muted-foreground text-sm">to</span>
@@ -196,10 +203,10 @@ function ApplicationsPage() {
             {selected.length > 0 && canEdit && (
               <div className="flex items-center gap-2 rounded-lg bg-primary/5 border border-primary/20 px-3 py-2 text-sm flex-wrap">
                 <span className="font-medium">{selected.length} selected</span>
-                <select className={inputCls + " w-auto! h-8!"} value={bulkStage} onChange={(e) => setBulkStage(e.target.value as LoanStage)}>
+                <SearchableNativeSelect className={inputCls + " w-auto! h-8!"} value={bulkStage} onChange={(e) => setBulkStage(e.target.value as LoanStage)}>
                   <option value="">Move to stage…</option>
                   {BULK_STAGES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-                </select>
+                </SearchableNativeSelect>
                 <button className={btnPrimary + " h-8!"} onClick={applyBulk} disabled={!bulkStage}>Apply</button>
                 <span className="text-xs text-muted-foreground">Sanction / disburse need amounts — open the application and use Move Stage.</span>
                 <button className="ml-auto text-muted-foreground hover:text-foreground" onClick={() => setSelected([])}>Clear selection</button>
@@ -210,7 +217,7 @@ function ApplicationsPage() {
           {error && <div className="p-4"><ErrorBox message={error} /></div>}
 
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <table className="crm-table w-full">
               <thead className="bg-muted/40">
                 <tr>
                   {canEdit && <th className={th}><input type="checkbox" checked={allChecked} onChange={() => setSelected(allChecked ? [] : rows.map((r) => r.id))} /></th>}
@@ -242,7 +249,7 @@ function ApplicationsPage() {
                       </div>
                     </td>
                     <td className={td + " font-mono text-xs"}>{r.application_number}</td>
-                    <td className={td}>{r.lender_id ? lenderName[r.lender_id] ?? `#${r.lender_id}` : "—"}</td>
+                    <td className={td}>{r.lender_id && r.stage !== "docs_pending" ? lenderName[r.lender_id] ?? `#${r.lender_id}` : "Not selected"}</td>
                     <td className={td}>{r.loan_type ?? "—"}</td>
                     <td className={td + " font-medium"}>{formatCompact(r.loan_amount)}</td>
                     <td className={td}><StageBadge stage={r.stage} /></td>
@@ -301,7 +308,7 @@ function ApplicationsPage() {
 }
 
 // ═══════════════════════════ 360 PANEL ═══════════════════════════
-type PTab = "overview" | "documents" | "timeline" | "commission" | "credit";
+type PTab = "overview" | "documents" | "timeline" | "commission" | "credit" | "emails" | "bank-logins" | "banker-queries";
 
 function Loan360Panel({
   loanId, lenderName, reloadKey, onClose, onChanged, onDeleted, onMove, onEdit,
@@ -321,11 +328,12 @@ function Loan360Panel({
   const { data, loading, error, reload } = useApi<Loan360>(`/loans/${loanId}/360`);
   const d = data && data.loan.id === loanId ? data : null;
   const [tab, setTab] = useState<PTab>("overview");
+  const [emailLender, setEmailLender] = useState<number | undefined>();
   const [err, setErr] = useState("");
   const [, setTick] = useState(0);
   const first = useRef(true);
 
-  useEffect(() => { setTab("overview"); setErr(""); }, [loanId]);
+  useEffect(() => { setTab("overview"); setEmailLender(undefined); setErr(""); }, [loanId]);
   useEffect(() => { if (first.current) { first.current = false; return; } reload(); }, [reloadKey]);
   useEffect(() => { if (d?.loan) onChanged(d.loan); }, [d?.loan]);
 
@@ -336,10 +344,10 @@ function Loan360Panel({
 
   const loan = d?.loan;
   const canDelete = loan && !["sanctioned", "disbursed"].includes(loan.stage) && canDeleteLoan;
-  const canEdit = loan && loan.stage !== "disbursed" && canEditLoan;
+  const canEdit = loan && !["sanctioned", "disbursed"].includes(loan.stage) && canEditLoan;
 
   return (
-    <aside className="w-100 shrink-0 border-l bg-card flex flex-col h-full">
+    <aside className="w-100 shrink-0 border-l bg-card flex flex-col h-full max-w-full">
       <div className="p-4 border-b">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-3 min-w-0">
@@ -366,10 +374,20 @@ function Loan360Panel({
         )}
       </div>
 
-      <Tabs<PTab> value={tab} onChange={setTab} tabs={[
-        { key: "overview", label: "Overview" }, { key: "documents", label: "Docs" }, { key: "timeline", label: "Timeline" },
-        { key: "commission", label: "Payout" }, { key: "credit", label: "Credit" },
-      ]} />
+      <Tabs<PTab>
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { key: "overview", label: "Overview" },
+          { key: "documents", label: "Docs" },
+          { key: "credit", label: "Credit" },
+          { key: "bank-logins", label: "Bank Applications" },
+          { key: "emails", label: "Emails" },
+          { key: "banker-queries", label: "Banker Queries" },
+          { key: "timeline", label: "Timeline" },
+          { key: "commission", label: "Payout" },
+        ]}
+      />
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {error && <ErrorBox message={error} />}
@@ -379,7 +397,17 @@ function Loan360Panel({
         {d && tab === "documents" && (
           <DocumentsTab d={d} onChange={reload} canDeleteKyc={checkPerm("kyc", "delete")} onManualChange={() => setTick((t) => t + 1)} />
         )}
+        {d && tab === "bank-logins" && <BankLoginTab key={loanId} d={d} onDocuments={() => setTab("documents")} onCredit={() => setTab("credit")} onChange={reload} onQueries={() => setTab("banker-queries")} onEmail={(id) => { setEmailLender(id); setTab("emails"); }} />}
+        {d && tab === "banker-queries" && <BankerQueryTab key={loanId} loanId={loanId} />}
         {d && tab === "timeline" && <TimelineTab d={d} />}
+        {tab === "emails" && (
+          <BankerEmailTab
+            key={loanId}
+            loanId={loanId}
+            initialLenderId={emailLender}
+            onSent={reload}
+          />
+        )}
         {d && tab === "commission" && <CommissionTab d={d} />}
         {d && tab === "credit" && <CreditTab d={d} onChange={reload} canManageCredit={checkPerm("credit_checks", "create")} />}
       </div>
@@ -431,7 +459,7 @@ function EligibilityCard({ rules }: { rules?: CriteriaRule[] }) {
           <li key={r.id} className="flex items-start gap-2 text-xs">
             {r.ok === true ? <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
               : r.ok === false ? <X className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600" />
-              : <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+                : <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
             <span className={r.ok === false ? "text-red-600" : r.ok === null ? "text-muted-foreground" : ""}>{r.message}</span>
           </li>
         ))}
@@ -491,7 +519,7 @@ function OverviewTab({ d, lenderName, onChange }: { d: Loan360; lenderName: Reco
     <>
       {l.stage === "docs_pending" && (
         rd.ready
-          ? <Notice tone="success">Ready to submit to the bank. Use <b>Move Stage</b>.</Notice>
+          ? <Notice tone="success">At least one bank submission recorded and all checks passed. Use <b>Move Stage</b> to mark Submitted.</Notice>
           : (
             <Notice tone="warn">
               <p className="font-medium mb-1">Before you can submit:</p>
@@ -511,7 +539,7 @@ function OverviewTab({ d, lenderName, onChange }: { d: Loan360; lenderName: Reco
           <InfoRow k="Requested" v={format(l.loan_amount)} />
           <InfoRow k="Tenure / rate" v={l.tenure_months ? `${l.tenure_months} mo @ ${l.interest_rate ?? "—"}%` : null} />
           <InfoRow k="EMI" v={l.emi_amount ? format(l.emi_amount) : null} />
-          <InfoRow k="Lender" v={d.lender?.name ?? (l.lender_id ? lenderName[l.lender_id] : null)} />
+          <InfoRow k="Final lender" v={l.stage === "docs_pending" ? "Not selected yet" : d.lender?.name ?? (l.lender_id ? lenderName[l.lender_id] : "Not selected yet")} />
           <InfoRow k="Bank ref" v={l.bank_reference_number} />
           <InfoRow k="Bank contact" v={l.bank_contact_person} />
         </dl>
@@ -547,7 +575,7 @@ function OverviewTab({ d, lenderName, onChange }: { d: Loan360; lenderName: Reco
         </dl>
       </Card>
 
-      {l.stage === "docs_pending" && <EligibleLenders loan={l} onChange={onChange} />}
+      {l.stage === "docs_pending" && <EligibleLenders loan={l} />}
 
       {d.lender?.rm_name && (
         <Card className="p-4">
@@ -595,17 +623,12 @@ function SanctionLetterCard({ loan, onChange }: { loan: Loan; onChange: () => vo
   );
 }
 
-function EligibleLenders({ loan, onChange }: { loan: Loan; onChange: () => void }) {
+function EligibleLenders({ loan }: { loan: Loan }) {
   const { data, loading, error } = useApi<EligibleLender[]>(`/loans/${loan.id}/eligible-lenders`);
-  const [err, setErr] = useState("");
-  async function pick(id: number) {
-    setErr("");
-    try { await api(`/loans/${loan.id}`, { method: "PUT", body: { lender_id: id } }); onChange(); } catch (e: any) { setErr(e.message); }
-  }
   return (
     <Card className="p-4 space-y-2">
-      <h4 className="font-semibold text-sm">Suggested lenders <span className="text-xs font-normal text-muted-foreground">(best payout first)</span></h4>
-      {(error || err) && <ErrorBox message={error || err} />}
+      <h4 className="font-semibold text-sm">Suggested lenders <span className="text-xs font-normal text-muted-foreground">(indicative only)</span></h4>
+      {error && <ErrorBox message={error} />}
       {loading && <Loading />}
       {data && data.length === 0 && <p className="text-sm text-muted-foreground">No lender matches this product / ticket size / tenure.</p>}
       {data?.slice(0, 5).map((l) => (
@@ -616,9 +639,7 @@ function EligibleLenders({ loan, onChange }: { loan: Loan; onChange: () => void 
               Payout {l.payout_percentage}% · Rate {l.interest_rate_min ?? "?"}–{l.interest_rate_max ?? "?"}% · {l.expected_sanction_days ?? "?"}d sanction
             </p>
           </div>
-          {loan.lender_id === l.id
-            ? <span className="text-xs text-emerald-600 font-medium">Selected</span>
-            : <button className={btnGhost + " h-8! px-2.5! text-xs"} onClick={() => pick(l.id)}>Select</button>}
+          <span className="text-xs text-muted-foreground">Shortlist</span>
         </div>
       ))}
     </Card>
@@ -714,13 +735,13 @@ function namingFor(doc: DocOption): { display: string; accept: string[] } {
 
 function DocTypeSelect({ value, onChange, className }: { value: string; onChange: (v: string) => void; className?: string }) {
   return (
-    <select className={className ?? inputCls} value={value} onChange={(e) => onChange(e.target.value)}>
+    <SearchableNativeSelect className={className ?? inputCls} value={value} onChange={(e) => onChange(e.target.value)}>
       {CATEGORIES.map((cat) => (
         <optgroup key={cat.key} label={cat.category}>
           {cat.documents.map((doc) => <option key={doc.value} value={doc.value}>{doc.label}</option>)}
         </optgroup>
       ))}
-    </select>
+    </SearchableNativeSelect>
   );
 }
 
@@ -739,12 +760,12 @@ function buildCategories(checklist?: ChecklistItem[] | null): DocCategory[] {
 
 // ── OCR / auto-verification result shown under each ID document ──
 const OCR_STYLE: Record<OcrSummary["status"], { title: string; box: string }> = {
-  verified:    { title: "Auto-verified from the image", box: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" },
-  mismatch:    { title: "Needs review — details do not match", box: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300" },
-  unreadable:  { title: "Could not read the image", box: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300" },
-  failed:      { title: "Auto-check did not complete", box: "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300" },
-  extracted:   { title: "Details read — verify manually", box: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300" },
-  skipped:     { title: "Not auto-checked", box: "border-border bg-muted/40 text-muted-foreground" },
+  verified: { title: "Auto-verified from the image", box: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" },
+  mismatch: { title: "Needs review — details do not match", box: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300" },
+  unreadable: { title: "Could not read the image", box: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300" },
+  failed: { title: "Auto-check did not complete", box: "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300" },
+  extracted: { title: "Details read — verify manually", box: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300" },
+  skipped: { title: "Not auto-checked", box: "border-border bg-muted/40 text-muted-foreground" },
   unsupported: { title: "Manual check needed", box: "border-border bg-muted/40 text-muted-foreground" },
 };
 
@@ -770,7 +791,7 @@ function OcrPanel({ ocr }: { ocr: OcrSummary }) {
           CIBIL: {ocr.cibil.error
             ? <span className="text-red-600">{ocr.cibil.error}</span>
             : ocr.cibil.note ? <span>{ocr.cibil.note}</span>
-            : <span className="font-semibold">{ocr.cibil.score}{ocr.cibil.band ? ` (${ocr.cibil.band})` : ""}</span>}
+              : <span className="font-semibold">{ocr.cibil.score}{ocr.cibil.band ? ` (${ocr.cibil.band})` : ""}</span>}
         </p>
       )}
     </div>
@@ -983,6 +1004,7 @@ function DocumentsTab({ d, onChange, canDeleteKyc, onManualChange }: { d: Loan36
         `${API_URL}/api/v1/fintech/kyc/${docId}/download?inline=true`,
         {
           headers: {
+            ...tenantHeaders(),
             Authorization: `Bearer ${token}`,
           },
         }
@@ -1137,7 +1159,7 @@ function DocumentsTab({ d, onChange, canDeleteKyc, onManualChange }: { d: Loan36
                     </p>
                   )}
                   <div className="flex gap-1.5">
-                    <select
+                    <SearchableNativeSelect
                       className={inputCls + " !h-8 text-xs"} value={val} disabled={f.state === "uploading" || uploadingAll}
                       onChange={(e) => setBfiles((p) => p.map((x) => (x.id === f.id ? { ...x, assign: e.target.value, auto: false } : x)))}
                     >
@@ -1147,7 +1169,7 @@ function DocumentsTab({ d, onChange, canDeleteKyc, onManualChange }: { d: Loan36
                           {s.catLabel} → {s.label}
                         </option>
                       ))}
-                    </select>
+                    </SearchableNativeSelect>
                     <button
                       className={btnGhost + " !h-8 !px-2"} disabled={f.state === "uploading" || uploadingAll}
                       onClick={() => setBfiles((p) => p.filter((x) => x.id !== f.id))}
@@ -1206,14 +1228,14 @@ function DocumentsTab({ d, onChange, canDeleteKyc, onManualChange }: { d: Loan36
                     {/* Dropdown only while the category has no document. Delete the doc → dropdown returns. */}
                     {!locked && docs.length === 0 && (
                       <div className="flex gap-2 items-center">
-                        <select
+                        <SearchableNativeSelect
                           className={inputCls + " !h-8 text-xs"}
                           value={catChoice[cat.key] ?? ""}
                           onChange={(e) => setCatChoice((p) => ({ ...p, [cat.key]: e.target.value }))}
                         >
                           <option value="">Select document…</option>
                           {cat.documents.map((doc) => <option key={doc.value} value={doc.value}>{doc.label}</option>)}
-                        </select>
+                        </SearchableNativeSelect>
                         <button
                           className={btnPrimary + " !h-8 !px-3 text-xs"}
                           disabled={busy || !catChoice[cat.key]}
@@ -1371,9 +1393,9 @@ function CreditTab({ d, onChange, canManageCredit }: { d: Loan360; onChange: () 
           <span>Applicant has given consent to pull their credit report</span>
         </label>
         <div className="flex gap-2">
-          <select className={inputCls} value={bureau} onChange={(e) => setBureau(e.target.value)}>
+          <SearchableNativeSelect className={inputCls} value={bureau} onChange={(e) => setBureau(e.target.value)}>
             {["CIBIL", "Experian", "Equifax", "CRIF"].map((b) => <option key={b}>{b}</option>)}
-          </select>
+          </SearchableNativeSelect>
           <button
             className={btnPrimary}
             onClick={request}
@@ -1425,12 +1447,11 @@ function LoanFormModal({
   open: boolean; loan: Loan | null; lenders: Lender[]; onClose: () => void;
   onSaved: (l: Loan, wasEdit: boolean) => void; onSynced?: (l: Loan) => void;
 }) {
+  const loanFields = useCustomForm({ formKey: "fintech_loan_application", open, recordId: loan?.id, stored: loan?.custom_fields });
   const { products, loading: productsLoading, error: productsError } = useLoanProducts();
   const [f, setF] = useState(EMPTY_CORE);
   const [typeKey, setTypeKey] = useState("");
   const [v, setV] = useState<FormVals>({});
-  const [options, setOptions] = useState<LenderOption[]>([]);
-  const [lenderBusy, setLenderBusy] = useState(false);
   const [docs, setDocs] = useState<ProductDocGroup[]>([]);
   const [rateAuto, setRateAuto] = useState(true);       // rate was pre-filled from the lender (not typed by the agent)
   const [busy, setBusy] = useState(false);
@@ -1488,21 +1509,6 @@ function LoanFormModal({
     });
   }, [typeKey, product?.key]);
 
-  // ── lenders for THIS loan type / amount / tenure ──
-  useEffect(() => {
-    if (!open || !product) return;
-    const t = setTimeout(async () => {
-      setLenderBusy(true);
-      try {
-        const query: Record<string, any> = { loan_type: product.label, include_excluded: true };
-        if (Number(f.loan_amount) > 0) query.loan_amount = Number(f.loan_amount);
-        if (Number(f.tenure_months) > 0) query.tenure_months = Number(f.tenure_months);
-        setOptions(await api<LenderOption[]>("/loan-products/lenders", { query }));
-      } catch { setOptions([]); } finally { setLenderBusy(false); }
-    }, 350);
-    return () => clearTimeout(t);
-  }, [open, product?.key, f.loan_amount, f.tenure_months]);
-
   // ── documents that will be required for what is entered so far ──
   const valuesKey = JSON.stringify(v);
   useEffect(() => {
@@ -1524,8 +1530,8 @@ function LoanFormModal({
         body: {
           ...v,
           loan_amount: Number(f.loan_amount) || 0, tenure_months: Number(f.tenure_months) || 0,
-          interest_rate: f.interest_rate === "" ? null : Number(f.interest_rate),
-          applicant_dob: f.applicant_dob || null, lender_id: f.lender_id ? Number(f.lender_id) : null,
+          interest_rate: loan?.stage !== "docs_pending" && loan?.lender_id ? loan.interest_rate : null,
+          applicant_dob: f.applicant_dob || null, lender_id: loan?.stage !== "docs_pending" ? loan?.lender_id ?? null : null,
           cibil_score: loan?.cibil_score ?? null,
         },
       }).then((r) => setCriteria(r.rules)).catch(() => setCriteria([]));
@@ -1535,26 +1541,9 @@ function LoanFormModal({
 
   const set = (k: keyof typeof EMPTY_CORE) => (e: any) => setF((p) => ({ ...p, [k]: e.target.value }));
   const setVal = (k: string, val: string | boolean) => setV((p) => ({ ...p, [k]: val }));
-  const n = (x: string) => (x === "" ? undefined : Number(x));
   const get = (k: string) => v[k];
 
-  const selected = options.find((o) => String(o.id) === f.lender_id);
-  const selectedName = selected?.name ?? lenders.find((l) => String(l.id) === f.lender_id)?.name;
-  const eligible = options.filter((o) => o.eligible);
-  const excluded = options.filter((o) => !o.eligible);
-
-  function pickLender(o: LenderOption) {
-    setF((p) => ({
-      ...p, lender_id: String(o.id),
-      interest_rate: (rateAuto || p.interest_rate === "") && o.suggested_rate != null ? String(o.suggested_rate) : p.interest_rate,
-    }));
-    if (f.interest_rate === "") setRateAuto(true);
-  }
-
-  // ── numbers shown to the agent ──
-  const amt = Number(f.loan_amount) || 0, months = Number(f.tenure_months) || 0, rate = f.interest_rate === "" ? NaN : Number(f.interest_rate);
-  const emi = calcEmi(amt, rate, months);
-  const fee = selected?.processing_fee_pct && amt ? (amt * selected.processing_fee_pct) / 100 : null;
+  const amt = Number(f.loan_amount) || 0, months = Number(f.tenure_months) || 0;
 
   function validate(): string {
     if (!product) return "Select a loan type";
@@ -1566,12 +1555,7 @@ function LoanFormModal({
     if (aad && !/^X{8}\d{4}$/.test(aad) && aad.replace(/\D/g, "").length !== 12) return "Aadhaar must be 12 digits";
     if (!(amt > 0)) return "Loan amount is required";
     if (!(months >= 1 && months <= 360)) return "Tenure must be between 1 and 360 months";
-    if (!(rate >= 0 && rate <= 50)) return "Interest rate must be between 0 and 50%";
-    if (selected) {
-      if (!selected.eligible) return `${selected.name} is not available for this application: ${selected.reason}`;
-      if (selected.interest_rate_min != null && selected.interest_rate_max != null && (rate < selected.interest_rate_min || rate > selected.interest_rate_max))
-        return `${selected.name} offers ${product.label} at ${selected.interest_rate_min}% – ${selected.interest_rate_max}%. Enter a rate in that range.`;
-    }
+
     for (const fl of product.fields) {
       if (!fieldVisible(fl, get)) continue;
       const val = v[fl.key];
@@ -1598,6 +1582,7 @@ function LoanFormModal({
     try {
       const keepType = isEdit && loan && productKeyOf(products, loan.loan_type) === product.key;
       const body: Record<string, any> = {
+        ...loanFields.getPayload(),
         applicant_name: f.applicant_name.trim(), applicant_phone: f.applicant_phone.trim(),
         applicant_email: f.applicant_email.trim() || undefined,
         applicant_pan: f.applicant_pan.trim().toUpperCase() || undefined,
@@ -1605,7 +1590,6 @@ function LoanFormModal({
         applicant_dob: f.applicant_dob ? new Date(f.applicant_dob).toISOString() : undefined,
         loan_type: keepType ? loan!.loan_type : product.label,
         loan_amount: Number(f.loan_amount), tenure_months: Number(f.tenure_months),
-        interest_rate: Number(f.interest_rate), lender_id: n(f.lender_id),
       };
       const custom: Record<string, any> = {};
       product.fields.forEach((fl) => {
@@ -1645,10 +1629,10 @@ function LoanFormModal({
     let input: ReactNode;
     if (fl.type === "select") {
       input = (
-        <select className={inputCls} value={String(val ?? "")} onChange={(e) => setVal(fl.key, e.target.value)}>
+        <SearchableNativeSelect className={inputCls} value={String(val ?? "")} onChange={(e) => setVal(fl.key, e.target.value)}>
           <option value="">— Select —</option>
           {fl.options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </select>
+        </SearchableNativeSelect>
       );
     } else if (fl.type === "textarea") {
       input = <textarea rows={2} className={inputCls + " !h-auto py-2"} value={String(val ?? "")} onChange={(e) => setVal(fl.key, e.target.value)} />;
@@ -1679,7 +1663,7 @@ function LoanFormModal({
     : product?.co_applicant === "recommended" ? "A co-applicant is recommended and improves eligibility." : "";
 
   return (
-    <Modal open={open} onClose={onClose} width="max-w-3xl"
+    <Modal formLayout open={open} onClose={onClose} width="max-w-3xl"
       title={isEdit ? `Edit ${loan!.application_number}` : "New loan application"}
       footer={<>
         <button className={btnGhost} onClick={onClose}>Cancel</button>
@@ -1711,9 +1695,9 @@ function LoanFormModal({
           {/* ───── 2. what is being financed ───── */}
           <SectionTitle>Loan requirement</SectionTitle>
           <Field label="Loan type *" className="col-span-2">
-            <select className={inputCls} value={typeKey} onChange={(e) => { setTypeKey(e.target.value); setF((p) => ({ ...p, lender_id: "", interest_rate: rateAuto ? "" : p.interest_rate })); }}>
+            <SearchableNativeSelect className={inputCls} value={typeKey} onChange={(e) => { setTypeKey(e.target.value); setF((p) => ({ ...p, lender_id: "", interest_rate: rateAuto ? "" : p.interest_rate })); }}>
               {products.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
-            </select>
+            </SearchableNativeSelect>
             <p className="mt-0.5 text-[11px] text-muted-foreground">{product.description}</p>
           </Field>
           <Field label="Loan amount (₹) *">
@@ -1736,65 +1720,11 @@ function LoanFormModal({
             );
           })}
 
-          {/* ───── 4. lenders & interest ───── */}
-          <SectionTitle>Lender &amp; interest rate</SectionTitle>
-          <div className="col-span-2 space-y-2">
-            <p className="text-xs text-muted-foreground">
-              {lenderBusy ? "Finding lenders…" : `${eligible.length} lender${eligible.length === 1 ? "" : "s"} available for ${product.label}${amt ? ` of ${inr(amt)}` : ""}${months ? ` over ${months} months` : ""}. Pick one to fill the interest rate.`}
-            </p>
-            {eligible.length === 0 && !lenderBusy && (
-              <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-300">
-                No active lender offers this combination. Check the Lender Master (products, ticket size, tenure) or change the amount / tenure.
-              </p>
-            )}
-            <div className="grid gap-2 sm:grid-cols-2">
-              {eligible.map((o) => {
-                const active = String(o.id) === f.lender_id;
-                const lo = o.interest_rate_min, hi = o.interest_rate_max;
-                return (
-                  <button key={o.id} type="button" onClick={() => pickLender(o)}
-                    className={cn("rounded-lg border p-2.5 text-left text-xs transition", active ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:bg-muted/50")}>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold">{o.name}</span>
-                      {active && <Check className="h-4 w-4 text-primary" />}
-                    </div>
-                    <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 text-muted-foreground">
-                      <span>Interest: <b className="text-foreground">{lo != null && hi != null ? `${lo}% – ${hi}%` : lo != null ? `from ${lo}%` : "—"}</b></span>
-                      <span>Proc. fee: <b className="text-foreground">{o.processing_fee_pct != null ? `${o.processing_fee_pct}%` : "—"}</b></span>
-                      <span>Ticket: <b className="text-foreground">{o.min_ticket_size != null ? inr(o.min_ticket_size) : "—"} – {o.max_ticket_size != null ? inr(o.max_ticket_size) : "—"}</b></span>
-                      <span>Tenure: <b className="text-foreground">{o.min_tenure_months ?? "—"}–{o.max_tenure_months ?? "—"} mo</b></span>
-                      <span>Sanction: <b className="text-foreground">{o.expected_sanction_days != null ? `${o.expected_sanction_days} days` : "—"}</b></span>
-                      <span>Payout: <b className="text-foreground">{o.payout_percentage}%</b></span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-            {excluded.length > 0 && (
-              <details className="text-xs text-muted-foreground">
-                <summary className="cursor-pointer">{excluded.length} lender{excluded.length === 1 ? "" : "s"} not available for this application</summary>
-                <ul className="mt-1 list-disc space-y-0.5 pl-5">{excluded.map((o) => <li key={o.id}><b>{o.name}</b> — {o.reason}</li>)}</ul>
-              </details>
-            )}
-            {f.lender_id && !selected && selectedName && <p className="text-xs text-amber-600">Selected lender: {selectedName} (not in the available list)</p>}
-          </div>
-          <Field label="Interest rate (% p.a.) *">
-            <input type="number" step="0.01" className={inputCls} value={f.interest_rate}
-              onChange={(e) => { setRateAuto(false); setF((p) => ({ ...p, interest_rate: e.target.value })); }} />
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
-              {selected && selected.interest_rate_min != null
-                ? `${selected.name}: ${selected.interest_rate_min}%${selected.interest_rate_max != null ? ` – ${selected.interest_rate_max}%` : ""}`
-                : `Typical ${product.label} rate: ${product.rate.min}% – ${product.rate.max}%`}
-            </p>
-          </Field>
-          <div className="rounded-lg border bg-muted/30 p-2.5 text-xs">
-            <p className="text-muted-foreground">EMI (calculated)</p>
-            <p className="text-lg font-semibold">{emi ? inr(Math.round(emi)) : "—"}<span className="text-xs font-normal text-muted-foreground"> / month</span></p>
-            {emi && months > 0 && (
-              <p className="text-muted-foreground">
-                Total interest {inr(Math.round(emi * months - amt))}{fee ? ` · Processing fee ${inr(Math.round(fee))}` : ""}
-              </p>
-            )}
+          <SectionTitle>Final lender &amp; sanctioned terms</SectionTitle>
+          <div className="col-span-2 rounded-lg border border-indigo-500/25 bg-indigo-500/5 p-3 text-xs space-y-1">
+            <p className="font-semibold">{loan?.lender_id && loan.stage !== "docs_pending" ? (lenders.find(x => x.id === loan.lender_id)?.name ?? "Selected lender") : "Lender not selected"}</p>
+            <p className="text-muted-foreground">Complete KYC and credit check, submit to multiple lenders, then select an actual sanctioned offer in Bank Applications. The rate and fee are copied from that offer.</p>
+            {loan?.lender_id && loan.stage !== "docs_pending" && <p>Selected ROI: {loan.interest_rate ?? "—"}%</p>}
           </div>
 
           {/* ───── eligibility criteria ───── */}
@@ -1805,7 +1735,7 @@ function LoanFormModal({
               <div key={r.id} className="flex items-start gap-2 text-xs">
                 {r.ok === true ? <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
                   : r.ok === false ? <X className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600" />
-                  : <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+                    : <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
                 <span className={r.ok === false ? "text-red-600" : r.ok === null ? "text-muted-foreground" : ""}>{r.message}</span>
               </div>
             ))}
@@ -1830,7 +1760,8 @@ function LoanFormModal({
           </ul>
         </div>
       )}
-      <p className="text-xs text-muted-foreground">EMI and processing fee are calculated automatically. Required documents and fields change with the loan type and your answers.</p>
+      <p className="text-xs text-muted-foreground">EMI and processing fee are calculated from the selected bank offer. Required documents and fields change with the loan type and your answers.</p>
+      <CustomFormFields controller={loanFields} title="Loan application" />
     </Modal>
   );
 }
@@ -1847,7 +1778,7 @@ function FromLeadModal({ open, onClose, onCreated }: { open: boolean; onClose: (
     catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   }
   return (
-    <Modal open={open} onClose={onClose} title="Create application from a won lead"
+    <Modal formLayout open={open} onClose={onClose} title="Create application from a won lead"
       footer={<><button className={btnGhost} onClick={onClose}>Cancel</button><button className={btnPrimary} onClick={go} disabled={busy}>{busy ? "Creating…" : "Create"}</button></>}>
       {err && <ErrorBox message={err} />}
       <Field label="Lead ID"><input type="number" className={inputCls} value={leadId} onChange={(e) => setLeadId(e.target.value)} autoFocus /></Field>

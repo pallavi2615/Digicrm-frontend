@@ -1,3 +1,5 @@
+import { useCustomForm } from "@/hooks/use-custom-form";
+import { CustomFormFields } from "@/components/forms/CustomFormFields";
 import { defineRoute } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@/lib/react-data-client";
 import { useMemo, useState } from "react";
@@ -222,7 +224,7 @@ function FollowupsPage() {
             Automate lead follow-ups with sequences and tasks.
           </p>
         </div>
-        <Button onClick={() => setCreateOpen(true)}>
+        <Button intent="primary" onClick={() => setCreateOpen(true)}>
           <Plus className="mr-2 h-4 w-4" />
           Create Sequence
         </Button>
@@ -403,7 +405,7 @@ function FollowupsPage() {
                 <p className="text-sm text-muted-foreground mb-4">
                   No sequences yet. Create your first follow-up sequence.
                 </p>
-                <Button onClick={() => setCreateOpen(true)}>
+                <Button intent="primary" onClick={() => setCreateOpen(true)}>
                   <Plus className="mr-2 h-4 w-4" />
                   Create Sequence
                 </Button>
@@ -501,6 +503,7 @@ function CreateSequenceDialog({
   onSaved: () => void;
 }) {
   const [name, setName] = useState("");
+  const fields = useCustomForm({ formKey: "followup_sequences", open: true });
   const [description, setDescription] = useState("");
   const [steps, setSteps] = useState<TaskForm[]>([{ ...emptyStep }]);
 
@@ -509,6 +512,7 @@ function CreateSequenceDialog({
       apiFetch("/api/v1/followups/sequences", {
         method: "POST",
         body: JSON.stringify({
+          ...fields.getPayload(),
           name,
           description,
           is_active: true,
@@ -560,7 +564,7 @@ function CreateSequenceDialog({
 
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent formLayout>
         <DialogHeader>
           <DialogTitle>Create Follow-up Sequence</DialogTitle>
           <DialogDescription>
@@ -571,7 +575,7 @@ function CreateSequenceDialog({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid gap-2">
-            <Label>Sequence Name *</Label>
+            <Label>Sequence Name <span className="text-destructive" aria-hidden="true">*</span></Label>
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -631,7 +635,9 @@ function CreateSequenceDialog({
 
                   <Input
                     className="flex-1"
-                    placeholder="Step title"
+                    placeholder="Step title *"
+                    required
+                    aria-label="Step title (required)"
                     value={step.title}
                     onChange={(e) =>
                       updateStep(i, { title: e.target.value })
@@ -676,11 +682,12 @@ function CreateSequenceDialog({
             ))}
           </div>
 
+          <CustomFormFields controller={fields} title="Follow-up sequence" />
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button intent="secondary" type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={createMutation.isPending}>
+            <Button intent="primary" type="submit" disabled={createMutation.isPending}>
               {createMutation.isPending && (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               )}

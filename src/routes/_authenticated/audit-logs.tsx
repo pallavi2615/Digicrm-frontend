@@ -365,7 +365,7 @@ function AuditLogsPage() {
               </p>
               <div className="flex items-center gap-2">
                 {exportError && <span className="text-xs text-destructive">{exportError}</span>}
-                <Button
+                <Button intent="export"
                   variant="outline"
                   size="sm"
                   data-testid="audit-export-btn"

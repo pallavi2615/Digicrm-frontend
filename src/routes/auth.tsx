@@ -590,6 +590,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { Sparkles, Eye, EyeOff, Loader2 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { resetTenantSelection } from "@/lib/tenant-context";
 import { clearAuthStorage, notifyAuthChanged } from "@/hooks/use-auth";
 
 export const Route = defineRoute("/auth")({
@@ -664,6 +665,7 @@ function saveSession(raw: any): string {
   const refresh = t?.refresh_token ?? t?.refreshToken;
   if (!access) throw new Error("Login response did not contain an access token");
   clearPermissionsStorage();
+  resetTenantSelection();
   localStorage.setItem("access_token", access);
   if (refresh) localStorage.setItem("refresh_token", refresh);
   if (data.user) localStorage.setItem("user", JSON.stringify(data.user));

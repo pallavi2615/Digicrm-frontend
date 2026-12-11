@@ -304,7 +304,7 @@ function NotificationsPage() {
                       Mark read
                     </Button>
                   )}
-                  <Button
+                  <Button intent="delete"
                     variant="ghost"
                     size="icon"
                     aria-label="Delete notification"

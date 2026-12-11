@@ -1,4 +1,5 @@
 
+import { SearchableNativeSelect } from "@/components/ui/searchable-select";
 import { useState } from "react";
 import { RoleGuard, SUPER_ONLY } from "@/components/role-guard";
 import { defineRoute } from "@/lib/router-compat";
@@ -351,7 +352,7 @@ function SeoManagement() {
           </p>
         </div>
 
-        <Button size="sm" onClick={openCreateDialog}>
+        <Button intent="primary" size="sm" onClick={openCreateDialog}>
           <Plus className="h-4 w-4" />
           Create New SEO Data
         </Button>
@@ -373,7 +374,7 @@ function SeoManagement() {
             />
           </div>
 
-          <select
+          <SearchableNativeSelect
             className="h-9 rounded-md border border-input bg-background px-3 text-sm"
             value={statusFilter}
             onChange={(event) => {
@@ -384,7 +385,7 @@ function SeoManagement() {
             <option value="">All statuses</option>
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
-          </select>
+          </SearchableNativeSelect>
 
           <Input
             className="lg:max-w-52"
@@ -484,7 +485,7 @@ function SeoManagement() {
 
                   <TableCell>
                     <div className="flex justify-end gap-1">
-                      <Button
+                      <Button intent="edit"
                         size="icon"
                         variant="ghost"
                         title="Edit SEO data"
@@ -493,7 +494,7 @@ function SeoManagement() {
                         <Pencil className="h-4 w-4" />
                       </Button>
 
-                      <Button
+                      <Button intent="delete"
                         size="icon"
                         variant="ghost"
                         title="Delete SEO data"
@@ -549,7 +550,7 @@ function SeoManagement() {
           }
         }}
       >
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+        <DialogContent formLayout>
           <DialogHeader>
             <DialogTitle>
               {editing ? "Edit SEO Data" : "Create New SEO Data"}
@@ -710,7 +711,7 @@ function SeoManagement() {
             </div>
 
             <DialogFooter>
-              <Button
+              <Button intent="secondary"
                 type="button"
                 variant="outline"
                 onClick={() => setDialogOpen(false)}
@@ -719,7 +720,7 @@ function SeoManagement() {
                 Cancel
               </Button>
 
-              <Button
+              <Button intent="primary"
                 type="submit"
                 disabled={saveMutation.isPending || !routeIsValid}
               >

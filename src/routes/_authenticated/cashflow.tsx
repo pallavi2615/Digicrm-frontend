@@ -73,7 +73,7 @@ function CashflowPage() {
           </p>
         </div>
         {canCreate && (
-          <Button>
+          <Button intent="primary">
             <Plus size={16} className="mr-2" />
             New Entry
           </Button>
@@ -166,7 +166,7 @@ function CashflowPage() {
               No pending fees yet
             </div>
           ) : (
-            <table className="w-full text-sm">
+            <table className="crm-table w-full text-sm">
               <thead className="bg-slate-50 text-slate-500 text-left">
                 <tr>
                   <th className="px-4 py-3 font-medium">Type</th>

@@ -1,3 +1,4 @@
+import { CitySelect } from "@/components/forms/LocationSelect";
 import { defineRoute, Link } from "@/lib/router-compat";
 import { useQuery, useQueryClient } from "@/lib/react-data-client";
 import { useMemo, useState } from "react";
@@ -225,7 +226,7 @@ function PackWorkspace({ pack }: { pack: IndustryPack }) {
                       <TableCell className="text-sm text-muted-foreground">{r.city ?? "—"}</TableCell>
                       <TableCell className="text-right">
                         {canDelete && (
-                          <Button
+                          <Button intent="delete"
                             variant="ghost" size="icon"
                             onClick={async () => {
                               const { error } = await supabase.from("pack_records").update({ deleted_at: new Date().toISOString() }).eq("id", r.id);
@@ -322,9 +323,9 @@ function RecordDialog({ pack, userId, onSaved }: { pack: IndustryPack; userId: s
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button><Plus className="mr-2 h-4 w-4" />New {pack.recordLabel.toLowerCase()}</Button>
+        <Button intent="primary"><Plus className="mr-2 h-4 w-4" />New {pack.recordLabel.toLowerCase()}</Button>
       </DialogTrigger>
-      <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+      <DialogContent formLayout>
         <DialogHeader><DialogTitle>New {pack.recordLabel.toLowerCase()}</DialogTitle></DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2 space-y-1">
@@ -345,7 +346,7 @@ function RecordDialog({ pack, userId, onSaved }: { pack: IndustryPack; userId: s
           <div className="space-y-1"><Label>Email</Label><Input type="email" value={form.contact_email} onChange={(e) => setForm({ ...form, contact_email: e.target.value })} /></div>
           <div className="space-y-1"><Label>Phone</Label><Input value={form.contact_phone} onChange={(e) => setForm({ ...form, contact_phone: e.target.value })} /></div>
           <div className="space-y-1"><Label>{pack.valueLabel}</Label><Input type="number" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} /></div>
-          <div className="space-y-1"><Label>City</Label><Input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} /></div>
+          <div className="space-y-1"><Label>City</Label><CitySelect value={form.city} onValueChange={(value) => setForm((f) => ({ ...f, city: value }))} /></div>
           <div className="space-y-1"><Label>Source</Label><Input value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} /></div>
           {pack.fields.map((f) => (
             <div key={f.key} className="space-y-1">
@@ -359,7 +360,7 @@ function RecordDialog({ pack, userId, onSaved }: { pack: IndustryPack; userId: s
           </div>
         </div>
         <DialogFooter>
-          <Button onClick={save} disabled={saving}>{saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Create</Button>
+          <Button intent="primary" onClick={save} disabled={saving}>{saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Create</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

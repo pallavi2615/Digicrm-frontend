@@ -7,8 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Mail, MessageSquare, MapPin } from "lucide-react";
-import { submitContact } from "@/lib/cms.functions";
+import { Mail, MapPin, Phone } from "lucide-react";
 import { getReferral } from "@/lib/referral";
 import { buildRouteMeta } from "@/lib/seo";
 
@@ -22,24 +21,41 @@ export const Route = defineRoute("/contact")({
 });
 
 function ContactPage() {
-  const send = submitContact;
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (loading) return;
     const fd = new FormData(e.currentTarget);
     setLoading(true);
     try {
-      await send({ data: {
-        name: String(fd.get("name") ?? ""),
-        email: String(fd.get("email") ?? ""),
-        company: String(fd.get("company") ?? ""),
-        phone: String(fd.get("phone") ?? ""),
-        message: String(fd.get("message") ?? ""),
-        source: "contact",
-        ref: getReferral() ?? undefined,
-      }});
+      const apiUrl = (import.meta.env.VITE_API_URL || "")
+        .replace(/\/+$/, "")
+        .replace(/\/api\/v1$/, "");
+      const response = await fetch(`${apiUrl}/api/v1/cms/contact`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: String(fd.get("name") ?? "").trim(),
+          email: String(fd.get("email") ?? "").trim(),
+          company: String(fd.get("company") ?? "").trim(),
+          phone: String(fd.get("phone") ?? "").trim(),
+          message: String(fd.get("message") ?? "").trim(),
+          source: "contact",
+          ref: getReferral() ?? undefined,
+        }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.success) {
+        throw new Error(
+          typeof data?.detail === "string"
+            ? data.detail
+            : Array.isArray(data?.detail)
+              ? data.detail.map((item: { msg?: string }) => item.msg).filter(Boolean).join("; ") || "Invalid form details"
+              : "Failed to send message"
+        );
+      }
       setDone(true);
       toast.success("Message sent — we'll be in touch shortly.");
     } catch (err) {
@@ -63,7 +79,7 @@ function ContactPage() {
           <div className="mt-8 space-y-4">
             {[
               { i: Mail, l: "Email", v: "hello@digicrm.ai" },
-              { i: MessageSquare, l: "Sales", v: "sales@digicrm.ai" },
+              { i: Phone, l: "Phone", v: "+91 98995 72326" },
               { i: MapPin, l: "HQ", v: "Remote-first · Global" },
             ].map(x => (
               <div key={x.l} className="flex items-center gap-3">
@@ -93,14 +109,14 @@ function ContactPage() {
           ) : (
             <form onSubmit={onSubmit} className="space-y-4">
               <div className="grid sm:grid-cols-2 gap-4">
-                <div><Label htmlFor="name">Name*</Label><Input id="name" name="name" required /></div>
+                <div><Label htmlFor="name">Name*</Label><Input id="name" name="name" maxLength={150} required /></div>
                 <div><Label htmlFor="email">Email*</Label><Input id="email" name="email" type="email" required /></div>
               </div>
               <div className="grid sm:grid-cols-2 gap-4">
-                <div><Label htmlFor="company">Company</Label><Input id="company" name="company" /></div>
-                <div><Label htmlFor="phone">Phone</Label><Input id="phone" name="phone" /></div>
+                <div><Label htmlFor="company">Company</Label><Input id="company" name="company" maxLength={200} /></div>
+                <div><Label htmlFor="phone">Phone</Label><Input id="phone" name="phone" maxLength={50} /></div>
               </div>
-              <div><Label htmlFor="message">Message</Label><Textarea id="message" name="message" rows={5} /></div>
+              <div><Label htmlFor="message">Message*</Label><Textarea id="message" name="message" rows={5} maxLength={5000} required /></div>
               <Button type="submit" className="w-full" disabled={loading}>{loading ? "Sending..." : "Send message"}</Button>
             </form>
           )}

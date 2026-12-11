@@ -579,6 +579,8 @@
 
 
 // src/routes/_authenticated/lead-sources.tsx
+import { useCustomForm } from "@/hooks/use-custom-form";
+import { CustomFormFields } from "@/components/forms/CustomFormFields";
 import { defineRoute } from "@/lib/router-compat";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@/lib/react-data-client";
@@ -1002,6 +1004,7 @@ function Kpi({
 
 function NewChannelDialog({ onDone }: { onDone: () => void }) {
   const [open, setOpen] = useState(false);
+  const fields = useCustomForm({ formKey: "lead_channels", open });
   const [name, setName] = useState("");
   const [kind, setKind] = useState("manual");
   const [group, setGroup] = useState<string>("none");
@@ -1016,6 +1019,7 @@ function NewChannelDialog({ onDone }: { onDone: () => void }) {
       await apiFetch("/api/v1/lead-sources/channels", {
         method: "POST",
         body: JSON.stringify({
+          ...fields.getPayload(),
           name,
           slug,
           kind,
@@ -1032,14 +1036,14 @@ function NewChannelDialog({ onDone }: { onDone: () => void }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="h-10 rounded-xl bg-blue-600 text-white shadow-sm hover:bg-blue-700">
+        <Button intent="primary" className="h-10 rounded-xl bg-blue-600 text-white shadow-sm hover:bg-blue-700">
           <Plus className="mr-2 h-4 w-4" /> New channel
         </Button>
       </DialogTrigger>
-      <DialogContent className={`${DETAIL_DIALOG} sm:max-w-lg`}>
+      <DialogContent formLayout>
         <DialogHeader className="px-8 pt-7 pb-4 space-y-0">
           <div className="flex items-center gap-4">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-500/10 text-blue-500 border border-blue-500/20">
+            <div className="crm-form-icon">
               <Radio className="h-6 w-6" />
             </div>
             <div>
@@ -1048,8 +1052,8 @@ function NewChannelDialog({ onDone }: { onDone: () => void }) {
             </div>
           </div>
         </DialogHeader>
-        <div className="flex-1 overflow-y-auto px-8 py-2 space-y-4">
-          <div className="space-y-1.5"><Label>Name</Label><Input className={DETAIL_INPUT} value={name} onChange={(e) => setName(e.target.value)} placeholder="Facebook Lead Ads" /></div>
+        <div className="crm-form-body space-y-4">
+          <div className="space-y-1.5"><Label>Name <span className="text-destructive" aria-hidden="true">*</span></Label><Input className={DETAIL_INPUT} value={name} onChange={(e) => setName(e.target.value)} placeholder="Facebook Lead Ads" /></div>
           <div className="space-y-1.5">
             <Label>Type</Label>
             <Select value={kind} onValueChange={setKind}>
@@ -1080,12 +1084,13 @@ function NewChannelDialog({ onDone }: { onDone: () => void }) {
             </div>
           </div>
           <div className="space-y-1.5"><Label>Monthly cost</Label><Input className={DETAIL_INPUT} type="number" value={cost} onChange={(e) => setCost(e.target.value)} /></div>
+          <CustomFormFields controller={fields} title="Channel" />
         </div>
         <DialogFooter className="px-8 py-4 mt-4 border-t border-border/60 bg-background/60 backdrop-blur flex items-center justify-between sm:justify-between">
-          <Button variant="outline" className={BTN_PILL} onClick={() => setOpen(false)}>
+          <Button intent="secondary" variant="outline" className={BTN_PILL} onClick={() => setOpen(false)}>
             <X className="mr-2 h-4 w-4" /> Cancel
           </Button>
-          <Button className={BTN_PRIMARY} onClick={() => save.mutate()} disabled={!name || save.isPending}>Save channel</Button>
+          <Button intent="primary" className={BTN_PRIMARY} onClick={() => save.mutate()} disabled={!name.trim() || save.isPending}>Save channel</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -1094,6 +1099,7 @@ function NewChannelDialog({ onDone }: { onDone: () => void }) {
 
 function NewCampaignDialog({ channels, onDone }: { channels: Channel[]; onDone: () => void }) {
   const [open, setOpen] = useState(false);
+  const fields = useCustomForm({ formKey: "lead_campaigns", open });
   const [name, setName] = useState("");
   const [channelId, setChannelId] = useState<string>(channels[0]?.id ?? "");
   const [budget, setBudget] = useState("0");
@@ -1104,6 +1110,7 @@ function NewCampaignDialog({ channels, onDone }: { channels: Channel[]; onDone: 
       await apiFetch("/api/v1/lead-sources/campaigns", {
         method: "POST",
         body: JSON.stringify({
+          ...fields.getPayload(),
           name, code,
           channel_id: channelId || null,
           budget: Number(budget) || 0,
@@ -1117,14 +1124,14 @@ function NewCampaignDialog({ channels, onDone }: { channels: Channel[]; onDone: 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm" className="h-9 rounded-xl bg-violet-600 text-white shadow-sm hover:bg-violet-700">
+        <Button intent="primary" size="sm" className="h-9 rounded-xl bg-violet-600 text-white shadow-sm hover:bg-violet-700">
           <Plus className="mr-2 h-4 w-4" /> New campaign
         </Button>
       </DialogTrigger>
-      <DialogContent className={`${DETAIL_DIALOG} sm:max-w-lg`}>
+      <DialogContent formLayout>
         <DialogHeader className="px-8 pt-7 pb-4 space-y-0">
           <div className="flex items-center gap-4">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-500/10 text-violet-500 border border-violet-500/20">
+            <div className="crm-form-icon">
               <Megaphone className="h-6 w-6" />
             </div>
             <div>
@@ -1133,8 +1140,8 @@ function NewCampaignDialog({ channels, onDone }: { channels: Channel[]; onDone: 
             </div>
           </div>
         </DialogHeader>
-        <div className="flex-1 overflow-y-auto px-8 py-2 space-y-4">
-          <div className="space-y-1.5"><Label>Name</Label><Input className={DETAIL_INPUT} value={name} onChange={(e) => setName(e.target.value)} placeholder="Diwali Business Loan" /></div>
+        <div className="crm-form-body space-y-4">
+          <div className="space-y-1.5"><Label>Name <span className="text-destructive" aria-hidden="true">*</span></Label><Input className={DETAIL_INPUT} value={name} onChange={(e) => setName(e.target.value)} placeholder="Diwali Business Loan" /></div>
           <div className="space-y-1.5">
             <Label>Channel</Label>
             <Select value={channelId} onValueChange={setChannelId}>
@@ -1143,12 +1150,13 @@ function NewCampaignDialog({ channels, onDone }: { channels: Channel[]; onDone: 
             </Select>
           </div>
           <div className="space-y-1.5"><Label>Budget</Label><Input className={DETAIL_INPUT} type="number" value={budget} onChange={(e) => setBudget(e.target.value)} /></div>
+          <CustomFormFields controller={fields} title="Campaign" />
         </div>
         <DialogFooter className="px-8 py-4 mt-4 border-t border-border/60 bg-background/60 backdrop-blur flex items-center justify-between sm:justify-between">
-          <Button variant="outline" className={BTN_PILL} onClick={() => setOpen(false)}>
+          <Button intent="secondary" variant="outline" className={BTN_PILL} onClick={() => setOpen(false)}>
             <X className="mr-2 h-4 w-4" /> Cancel
           </Button>
-          <Button className={BTN_PRIMARY} onClick={() => save.mutate()} disabled={!name || save.isPending}>Save campaign</Button>
+          <Button intent="primary" className={BTN_PRIMARY} onClick={() => save.mutate()} disabled={!name.trim() || save.isPending}>Save campaign</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

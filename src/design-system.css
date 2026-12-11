@@ -1,0 +1,203 @@
+/* Shared CRM presentation tokens. Existing theme colors remain authoritative. */
+:root {
+  --crm-control-height: 2.25rem;
+  --crm-control-radius: calc(var(--radius) - 2px);
+  --crm-action-size: 2rem;
+  --crm-form-width: 52rem;
+  --crm-form-wide-width: 72rem;
+  --crm-form-max-height: calc(100dvh - 1.5rem);
+  --crm-configuration-width: 48rem;
+  --crm-configuration-max-height: 85dvh;
+  --crm-form-padding: 1.25rem;
+  --crm-form-gap: .875rem;
+  --crm-form-radius: var(--radius);
+  --crm-table-cell-padding: .625rem;
+  --crm-action-column-width: 7rem;
+  --crm-control-shadow: 0 1px 2px rgb(0 0 0 / .06);
+  --crm-import: #7c3aed;
+  --crm-export: #047857;
+  --crm-view: #2563eb;
+  --crm-schedule: #6366f1;
+  --crm-delete: #dc2626;
+}
+.dark {
+  --crm-view: #93c5fd;
+  --crm-schedule: #a5b4fc;
+  --crm-delete: #fda4af;
+}
+
+/* Semantic intents deliberately win over legacy page color/radius utilities.
+   Layout, sizing of custom icon controls, and unrelated variant choices stay opt-in. */
+.crm-intent {
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  height: var(--crm-control-height);
+  min-height: var(--crm-control-height);
+  padding-inline: 1rem;
+  padding-block: .25rem;
+  border: 1px solid transparent;
+  border-radius: var(--crm-control-radius);
+  background: var(--crm-intent-bg, var(--background));
+  color: var(--crm-intent-fg, var(--foreground));
+  border-color: var(--crm-intent-border, transparent);
+  box-shadow: var(--crm-control-shadow);
+  font-size: .875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.crm-intent:hover:not(:disabled):not([aria-disabled='true']) {
+  background: color-mix(in oklab, var(--crm-intent-bg, var(--background)) 88%, var(--crm-intent-fg, var(--foreground)));
+  color: var(--crm-intent-fg, var(--foreground));
+}
+.crm-intent:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.crm-intent:disabled, .crm-intent[aria-disabled='true'] { opacity: .5; cursor: not-allowed; }
+.crm-intent-primary { --crm-intent-bg: var(--primary); --crm-intent-fg: var(--primary-foreground); }
+.crm-intent-secondary, .crm-intent-outline { --crm-intent-bg: var(--background); --crm-intent-border: var(--input); }
+.crm-intent-import { --crm-intent-bg: var(--crm-import); --crm-intent-fg: white; }
+.crm-intent-export { --crm-intent-bg: color-mix(in oklab, var(--crm-export) 10%, var(--background)); --crm-intent-fg: var(--crm-export); --crm-intent-border: color-mix(in oklab, var(--crm-export) 35%, var(--border)); }
+.dark .crm-intent-export { --crm-intent-fg: #6ee7b7; }
+.crm-intent-danger { --crm-intent-bg: var(--destructive); --crm-intent-fg: var(--destructive-foreground); }
+.crm-intent-view, .crm-intent-edit, .crm-intent-delete, .crm-intent-schedule {
+  width: var(--crm-action-size);
+  height: var(--crm-action-size);
+  min-height: var(--crm-action-size);
+  flex: 0 0 var(--crm-action-size);
+  padding: 0;
+  box-shadow: none;
+  --crm-intent-bg: color-mix(in oklab, var(--crm-intent-fg) 12%, var(--card));
+}
+.crm-intent-view { --crm-intent-fg: var(--crm-view); }
+.crm-intent-edit { --crm-intent-fg: var(--foreground); }
+.crm-intent-delete { --crm-intent-fg: var(--crm-delete); }
+.crm-intent-schedule { --crm-intent-fg: var(--crm-schedule); }
+.crm-intent > svg { flex-shrink: 0; width: 1rem; height: 1rem; margin-inline: 0; }
+
+/* Keep the overlay stationary. Record dialogs scroll internally only when
+   their natural content height exceeds the available viewport. */
+.crm-form-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: .75rem;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(0 0 0 / .60);
+}
+.crm-form-dialog {
+  position: relative;
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: var(--crm-form-width);
+  min-width: 0;
+  margin-block: auto;
+  padding: var(--crm-form-padding);
+  display: grid;
+  grid-auto-rows: max-content;
+  gap: var(--crm-form-gap);
+  border: 1px solid var(--border);
+  border-radius: var(--crm-form-radius);
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: var(--shadow-card);
+  box-sizing: border-box;
+  max-height: calc(100vh - 1.5rem);
+  max-height: var(--crm-form-max-height);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  container-type: inline-size;
+}
+.crm-form-dialog[data-form-size='compact'] { max-width: 36rem; }
+.crm-form-dialog[data-form-size='wide'] { max-width: var(--crm-form-wide-width); }
+/* Configuration builders are intentionally different from record forms.
+   Only their field list scrolls; title and Save/Cancel stay in view. */
+.crm-configuration-overlay { overflow: hidden; }
+.crm-form-dialog[data-form-size='configuration'] {
+  max-width: var(--crm-configuration-width);
+  max-height: min(var(--crm-configuration-max-height), calc(100dvh - 1.5rem));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.crm-form-dialog[data-form-size='configuration'] > :is(.crm-form-header, .crm-form-footer) { flex: 0 0 auto; }
+.crm-configuration-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: .25rem .5rem .25rem .25rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--crm-form-gap);
+}
+.crm-configuration-body > * { flex-shrink: 0; min-width: 0; }
+.crm-form-dialog > form { display: grid; gap: var(--crm-form-gap); min-width: 0; }
+.crm-form-dialog .crm-form-header { padding: 0 2rem .25rem 0; margin: 0; text-align: left; }
+.crm-form-dialog .crm-form-title { font-size: 1.125rem; font-weight: 600; line-height: 1.4; }
+.crm-form-dialog .crm-form-description { font-size: .875rem; color: var(--muted-foreground); }
+.crm-form-dialog .crm-form-footer { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .5rem; padding: .75rem 0 0; margin: 0; border-top: 1px solid var(--border); background: transparent; }
+.crm-form-dialog .crm-form-footer > * { margin: 0; }
+.crm-form-grid { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: var(--crm-form-gap); align-items: start; }
+.crm-form-grid > * { min-width: 0; }
+.crm-form-field-wide { grid-column: 1 / -1; }
+@container (min-width: 34rem) { .crm-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 49rem) { .crm-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.crm-form-dialog :is(.crm-form-grid, .crm-form-body) { max-height: none; overflow: visible; }
+.crm-form-dialog .crm-label { font-size: .875rem; font-weight: 500; line-height: 1.35; text-transform: none; letter-spacing: normal; color: var(--foreground); }
+.crm-form-dialog :is(.crm-control, select:not([multiple]), input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='hidden']):not([type='range']):not(.crm-combobox-input)) { height: var(--crm-control-height); min-width: 0; border-radius: var(--crm-control-radius); border-color: var(--input); background: var(--background); font-size: .875rem; box-shadow: var(--crm-control-shadow); }
+.crm-form-dialog :is(.crm-textarea, textarea) { height: auto; min-height: 3.75rem; border-radius: var(--crm-control-radius); border-color: var(--input); background: var(--background); font-size: .875rem; box-shadow: var(--crm-control-shadow); }
+.crm-form-dialog :is(input, textarea, select):focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.crm-form-dialog .crm-form-icon { width: 2rem; height: 2rem; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--crm-control-radius); background: color-mix(in oklab, var(--primary) 12%, var(--card)); color: var(--primary); flex-shrink: 0; }
+.crm-form-dialog .crm-form-icon svg { width: 1rem; height: 1rem; }
+@media (max-width: 480px) {
+  :root { --crm-form-padding: .875rem; }
+  .crm-form-dialog .crm-form-footer { justify-content: flex-end; }
+}
+
+/* Common table primitives; table-specific column meaning stays in the module. */
+.crm-table-scroll { position: relative; width: 100%; max-width: 100%; min-width: 0; overflow-x: auto; }
+.crm-table { width: 100%; border-collapse: collapse; }
+.crm-table-action { position: sticky; right: 0; z-index: 10; min-width: var(--crm-action-column-width); width: 1%; white-space: nowrap; background: var(--card); box-shadow: -4px 0 5px -5px rgb(0 0 0 / .35); }
+.crm-table thead .crm-table-action { background: color-mix(in oklab, var(--muted) 40%, var(--card)); }
+.crm-table tbody tr:hover > .crm-table-action { background: color-mix(in oklab, var(--muted) 30%, var(--card)); }
+.crm-table .crm-table-text { display: block; max-width: 16rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* Older industry forms have some fixed two/three-column groups. Keep their
+   grouping on larger screens, but allow every control to fit a narrow form. */
+@container (max-width: 33.99rem) {
+  .crm-form-dialog :is([class~="grid-cols-2"], [class~="grid-cols-3"]) { grid-template-columns: minmax(0, 1fr); }
+  .crm-form-dialog :is([class~="grid-cols-2"], [class~="grid-cols-3"]) > :is([class~="col-span-2"], [class~="col-span-3"]) { grid-column: 1 / -1; }
+}
+/* Additional fields used outside form dialogs retain a flexible layout. */
+@media (min-width: 640px) {
+  .crm-form-grid:not(.crm-form-dialog .crm-form-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.crm-row-icon { width: var(--crm-action-size); height: var(--crm-action-size); flex: 0 0 var(--crm-action-size); padding: 0; border-radius: var(--crm-control-radius); }
+
+/* Shared search inside all single-choice dropdowns; does not affect form scrolling. */
+.crm-search-popup { max-height: min(22rem, var(--radix-popover-content-available-height, 22rem)); display: flex; flex-direction: column; overflow: hidden; }
+.crm-search-options { padding: .25rem; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+
+/* The existing field is the search input; the popup contains options only. */
+.crm-combobox:focus-within { outline: 1px solid var(--ring); outline-offset: 1px; }
+.crm-combobox[data-disabled] { opacity: .5; cursor: not-allowed; }
+.crm-combobox .crm-combobox-input,
+.crm-form-dialog .crm-combobox .crm-combobox-input {
+  flex: 1 1 0; width: 0; min-width: 0; height: 100%; padding: 0;
+  border: 0; border-radius: 0; box-shadow: none; outline: none;
+  background: transparent; color: inherit; font: inherit; text-overflow: ellipsis;
+}
+.crm-combobox .crm-combobox-input:focus-visible,
+.crm-form-dialog .crm-combobox .crm-combobox-input:focus-visible { outline: none; box-shadow: none; }
+.crm-combobox-input::placeholder { color: var(--muted-foreground); }
+.crm-combobox-toggle { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; border: 0; background: transparent; color: inherit; padding: 0; cursor: pointer; }
+.crm-combobox-toggle:disabled { cursor: not-allowed; }

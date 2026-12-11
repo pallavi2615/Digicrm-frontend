@@ -259,6 +259,7 @@
 
 
 // src/routes/_authenticated/wallet.tsx
+import { SearchableNativeSelect } from "@/components/ui/searchable-select";
 import { defineRoute } from "@/lib/router-compat";
 import { useQuery, useMutation, useQueryClient } from "@/lib/react-data-client";
 import { apiFetch } from "@/lib/api";
@@ -492,7 +493,7 @@ function AllocateDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-md">
+      <DialogContent formLayout>
         <DialogHeader>
           <DialogTitle>Allocate wallet</DialogTitle>
           <DialogDescription>Transfer wallet balance to a team member. Available: {fmt(maxAmount)}</DialogDescription>
@@ -500,14 +501,14 @@ function AllocateDialog({
         <div className="space-y-3">
           <div className="space-y-1.5">
             <Label>Recipient</Label>
-            <select className="w-full h-10 rounded-md border px-3 text-sm" value={userId} onChange={(e) => setUserId(e.target.value)}>
+            <SearchableNativeSelect className="w-full h-10 rounded-md border px-3 text-sm" value={userId} onChange={(e) => setUserId(e.target.value)}>
               <option value="">Select a team member…</option>
               {team.map((m) => (
                 <option key={m.user_id} value={String(m.user_id)}>
                   {m.full_name} ({m.role}) — {fmt(m.wallet_balance)}
                 </option>
               ))}
-            </select>
+            </SearchableNativeSelect>
           </div>
           <div className="space-y-1.5">
             <Label>Amount</Label>
@@ -520,7 +521,7 @@ function AllocateDialog({
           {amount && Number(amount) > maxAmount && <p className="text-xs text-destructive">Amount exceeds your wallet balance.</p>}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button intent="secondary" variant="outline" onClick={onClose}>Cancel</Button>
           <Button onClick={() => allocate.mutate()} disabled={!canSubmit || allocate.isPending}>
             {allocate.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ArrowUpRight className="mr-2 h-4 w-4" />} Allocate
           </Button>

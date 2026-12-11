@@ -2,14 +2,15 @@
 import { ReactNode, useEffect, useState } from "react";
 import { X, Loader2, Inbox } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { buttonIntentClass, buttonVariants } from "@/components/ui/button";
 import { stageMeta, label } from "@/lib/fintech-api";
 
 export const inputCls =
-  "w-full h-9 rounded-lg border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition";
+  "crm-control w-full h-[var(--crm-control-height)] rounded-[var(--crm-control-radius)] border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition";
 export const btnPrimary =
-  "inline-flex items-center justify-center gap-2 h-9 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 disabled:opacity-50 transition";
+  cn(buttonVariants(), buttonIntentClass("primary"));
 export const btnGhost =
-  "inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg border bg-card text-sm font-medium hover:bg-muted disabled:opacity-50 transition";
+  cn(buttonVariants({ variant: "outline" }), buttonIntentClass("outline"));
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
   return (
@@ -65,8 +66,8 @@ export function StatusBadge({ status }: { status: string }) {
 }
 
 export function Modal({
-  open, onClose, title, children, footer, width = "max-w-lg",
-}: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; width?: string }) {
+  open, onClose, title, children, footer, width = "max-w-lg", formLayout = false,
+}: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; width?: string; formLayout?: boolean }) {
   useEffect(() => {
     if (!open) return;
     const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -75,14 +76,14 @@ export function Modal({
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" onMouseDown={onClose}>
-      <div className={cn("w-full bg-card rounded-2xl shadow-2xl border flex flex-col max-h-[90vh]", width)} onMouseDown={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-5 py-4 border-b">
-          <h3 className="font-semibold">{title}</h3>
+    <div className={formLayout ? "crm-form-overlay" : "fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"} onMouseDown={onClose}>
+      <div className={formLayout ? "crm-form-dialog" : cn("w-full bg-card rounded-2xl shadow-2xl border flex flex-col max-h-[90vh]", width)} data-form-size={formLayout ? (width === "max-w-lg" ? "compact" : "standard") : undefined} onMouseDown={(e) => e.stopPropagation()}>
+        <div className={formLayout ? "crm-form-header flex items-center justify-between" : "flex items-center justify-between px-5 py-4 border-b"}>
+          <h3 className={formLayout ? "crm-form-title font-semibold" : "font-semibold"}>{title}</h3>
           <button onClick={onClose} className="p-1 rounded-md hover:bg-muted"><X className="h-4 w-4" /></button>
         </div>
-        <div className="p-5 overflow-y-auto space-y-4">{children}</div>
-        {footer && <div className="px-5 py-3 border-t flex justify-end gap-2">{footer}</div>}
+        <div className={formLayout ? "crm-form-body space-y-4" : "p-5 overflow-y-auto space-y-4"}>{children}</div>
+        {footer && <div className={formLayout ? "crm-form-footer" : "px-5 py-3 border-t flex justify-end gap-2"}>{footer}</div>}
       </div>
     </div>
   );
@@ -91,7 +92,7 @@ export function Modal({
 export function Field({ label: l, children, className }: { label: string; children: ReactNode; className?: string }) {
   return (
     <label className={cn("block space-y-1", className)}>
-      <span className="text-xs font-medium text-muted-foreground">{l}</span>
+      <span className="crm-label text-sm font-medium">{l.split(/( \*)/).map((part, index) => part === " *" ? <span key={index} className="text-destructive" aria-hidden="true"> *</span> : part)}</span>
       {children}
     </label>
   );
@@ -119,7 +120,7 @@ export function Tabs<T extends string>({
   tabs, value, onChange,
 }: { tabs: { key: T; label: string }[]; value: T; onChange: (v: T) => void }) {
   return (
-    <div className="flex border-b">
+    <div className="flex border-b overflow-x-auto shrink-0">
       {tabs.map((t) => (
         <button
           key={t.key}
@@ -164,7 +165,7 @@ export function PromptModal({
     try { await onSubmit(text.trim()); } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   }
   return (
-    <Modal open onClose={onClose} title={title}
+    <Modal formLayout open onClose={onClose} title={title}
       footer={<>
         <button className={btnGhost} onClick={onClose}>Cancel</button>
         <button className={btnPrimary} onClick={go} disabled={busy}>{busy ? "Saving…" : submitLabel}</button>

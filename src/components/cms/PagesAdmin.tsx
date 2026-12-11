@@ -89,7 +89,7 @@ export function PagesAdmin() {
             Block-based pages published at /p/&lt;slug&gt; with their own SEO metadata.
           </p>
         </div>
-        <Button size="sm" onClick={() => setEditing({ ...EMPTY })}><Plus className="h-4 w-4 mr-1" /> New page</Button>
+        <Button intent="primary" size="sm" onClick={() => setEditing({ ...EMPTY })}><Plus className="h-4 w-4 mr-1" /> New page</Button>
       </div>
 
       {isLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : pages.length === 0 ? (
@@ -173,7 +173,7 @@ function PageEditor({ page, onClose, onSaved }: { page: Page; onClose: () => voi
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+      <DialogContent formLayout>
         <DialogHeader><DialogTitle>{isNew ? "New page" : "Edit page"}</DialogTitle></DialogHeader>
         <div className="grid gap-4 py-2">
           <div className="grid sm:grid-cols-2 gap-3">
@@ -267,8 +267,8 @@ function PageEditor({ page, onClose, onSaved }: { page: Page; onClose: () => voi
           </div>
         </div>
         <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button variant="outline" disabled={saving} onClick={() => save("draft")}>Save draft</Button>
+          <Button intent="secondary" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button intent="primary" variant="outline" disabled={saving} onClick={() => save("draft")}>Save draft</Button>
           <Button disabled={saving} onClick={() => save("published")}>
             {saving && <Loader2 className="h-4 w-4 mr-1 animate-spin" />} Publish
           </Button>

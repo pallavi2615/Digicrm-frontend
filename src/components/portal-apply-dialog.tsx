@@ -1,3 +1,4 @@
+import { CitySelect } from "@/components/forms/LocationSelect";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@/lib/react-data-client";
 import { apiFetch } from "@/lib/api";
@@ -63,9 +64,9 @@ export function PortalApplyDialog({ packs }: { packs: IndustryPack[] }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm"><Plus className="mr-2 h-4 w-4" />New application</Button>
+        <Button intent="primary" size="sm"><Plus className="mr-2 h-4 w-4" />New application</Button>
       </DialogTrigger>
-      <DialogContent className="max-w-lg">
+      <DialogContent formLayout>
         <DialogHeader>
           <DialogTitle>Start a new application</DialogTitle>
           <DialogDescription>Tell us what you need. You can upload documents once it is created.</DialogDescription>
@@ -100,7 +101,7 @@ export function PortalApplyDialog({ packs }: { packs: IndustryPack[] }) {
             </div>
             <div className="space-y-1.5">
               <Label>City</Label>
-              <Input value={city} onChange={(e) => setCity(e.target.value)} />
+              <CitySelect value={city} onValueChange={setCity} />
             </div>
             <div className="space-y-1.5">
               <Label>{pack?.valueLabel ?? "Amount"} (₹)</Label>
@@ -114,8 +115,8 @@ export function PortalApplyDialog({ packs }: { packs: IndustryPack[] }) {
         </div>
 
         <DialogFooter>
-          <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button disabled={submit.isPending} onClick={() => submit.mutate()}>
+          <Button intent="secondary" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+          <Button intent="primary" disabled={submit.isPending} onClick={() => submit.mutate()}>
             {submit.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Submit application
           </Button>
         </DialogFooter>

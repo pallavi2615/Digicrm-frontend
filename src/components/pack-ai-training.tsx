@@ -125,19 +125,19 @@ export function PackAiTraining({ tenantId, group, slug }: { tenantId: number; gr
                 />
               </div>
               <div className="flex items-end">
-                <Button variant="ghost" size="icon" onClick={() => setExamples((xs) => xs.filter((_, idx) => idx !== i))}>
+                <Button intent="delete" variant="ghost" size="icon" onClick={() => setExamples((xs) => xs.filter((_, idx) => idx !== i))}>
                   <Trash2 className="h-4 w-4 text-destructive" />
                 </Button>
               </div>
             </div>
           ))}
-          <Button variant="outline" size="sm" onClick={() => setExamples((xs) => [...xs, { question: "", answer: "" }])}>
+          <Button intent="primary" variant="outline" size="sm" onClick={() => setExamples((xs) => [...xs, { question: "", answer: "" }])}>
             <Plus className="mr-2 h-4 w-4" />Add example
           </Button>
         </CardContent>
       </Card>
 
-      <Button onClick={() => save.mutate()} disabled={save.isPending}>
+      <Button intent="primary" onClick={() => save.mutate()} disabled={save.isPending}>
         {save.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
         Save training
       </Button>

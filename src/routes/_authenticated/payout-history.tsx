@@ -165,7 +165,7 @@ function PayoutHistoryPage() {
             Every request a partner has raised, what was approved, when the payment went out, and why anything was turned down.
           </p>
         </div>
-        <Button variant="outline" onClick={exportCsv}><Download className="mr-2 h-4 w-4" /> Export CSV</Button>
+        <Button intent="export" variant="outline" onClick={exportCsv}><Download className="mr-2 h-4 w-4" /> Export CSV</Button>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-4">

@@ -86,7 +86,7 @@ function ProductsPage() {
         <div className="flex items-center gap-2">
           <Input placeholder="Search name/SKU" value={q} onChange={(e) => setQ(e.target.value)} className="w-64" />
           {canWrite && (
-            <Button onClick={() => { setEdit(null); setForm(empty); setOpen(true); }}><Plus className="h-4 w-4 mr-1" /> Add Product</Button>
+            <Button intent="primary" onClick={() => { setEdit(null); setForm(empty); setOpen(true); }}><Plus className="h-4 w-4 mr-1" /> Add Product</Button>
           )}
         </div>
       </div>
@@ -117,8 +117,8 @@ function ProductsPage() {
                 <TableCell>{r.commission_pct}%</TableCell>
                 <TableCell>{r.active ? <Badge>Active</Badge> : <Badge variant="outline">Inactive</Badge>}</TableCell>
                 <TableCell className="text-right">
-                  {canWrite && <Button variant="ghost" size="icon" onClick={() => openEdit(r)}><Pencil className="h-4 w-4" /></Button>}
-                  {canDelete && <Button variant="ghost" size="icon" onClick={() => del(r.id)}><Trash2 className="h-4 w-4" /></Button>}
+                  {canWrite && <Button intent="edit" variant="ghost" size="icon" onClick={() => openEdit(r)}><Pencil className="h-4 w-4" /></Button>}
+                  {canDelete && <Button intent="delete" variant="ghost" size="icon" onClick={() => del(r.id)}><Trash2 className="h-4 w-4" /></Button>}
                 </TableCell>
               </TableRow>
             ))}
@@ -127,7 +127,7 @@ function ProductsPage() {
       </Card>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent formLayout>
           <DialogHeader><DialogTitle>{edit ? "Edit Product" : "Add Product"}</DialogTitle></DialogHeader>
           <div className="grid grid-cols-2 gap-3">
             <Input placeholder="SKU" value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} />
@@ -143,8 +143,8 @@ function ProductsPage() {
             <Textarea className="col-span-2" placeholder="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button onClick={save}>{edit ? "Save" : "Add"}</Button>
+            <Button intent="secondary" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button intent="primary" onClick={save}>{edit ? "Save" : "Add"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

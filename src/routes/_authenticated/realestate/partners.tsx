@@ -135,7 +135,7 @@ function PartnersPage() {
               />
             ))}
           </div>
-          <Button size="sm" onClick={addPartner}>
+          <Button intent="primary" size="sm" onClick={addPartner}>
             <Plus className="h-3 w-3 mr-1" />Add partner
           </Button>
         </CardContent>
@@ -217,7 +217,7 @@ function PartnersPage() {
               <span>→ {x.team}</span>
               <div className="ml-auto flex items-center gap-2">
                 <Switch checked={x.active} disabled />
-                <Button
+                <Button intent="delete"
                   size="icon" variant="ghost"
                   onClick={async () => {
                     await deleteAssignmentRule(x.id);

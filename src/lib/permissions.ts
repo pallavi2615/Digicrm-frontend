@@ -12,7 +12,7 @@ export interface ModuleDef {
 }
 
 export const ROLES: { key: AppRole; label: string; blurb: string }[] = [
-  { key: "super_admin", label: "Super Admin", blurb: "Owns the platform: every module, plans, CMS and destructive actions." },
+  { key: "super_admin", label: "Super Admin", blurb: "Manages the platform and views tenant CRM data without changing it." },
   { key: "admin", label: "Admin", blurb: "Runs the workspace: all CRM data, tenants, webhooks, audit and analytics." },
   { key: "sales_manager", label: "Sales Manager", blurb: "Leads the sales team: full CRM operations, reporting, no platform administration." },
   { key: "sales_executive", label: "Sales Executive", blurb: "Works their own pipeline: create and update records, no deletions or admin tooling." },
@@ -79,6 +79,13 @@ export const MODULES: ModuleDef[] = [
   { key: "settings", label: "My Settings", panel: "Personal", route: "/settings", description: "Profile, timezone, theme and workspace preferences.", perms: p(ALL, ALL, ["view", "edit"], ["view", "edit"]) },
 ];
 
+// The feature matrix itself should also describe the effective read-only policy.
+for (const module of MODULES) {
+  if (!["settings-tenants", "settings-cms", "settings-plans", "settings"].includes(module.key)) {
+    module.perms.super_admin = module.perms.super_admin.includes("view") ? ["view"] : [];
+  }
+}
+
 export const PANELS = [...new Set(MODULES.map((m) => m.panel))];
 
 export function moduleFor(key: string): ModuleDef | undefined {
@@ -89,6 +96,11 @@ export function moduleFor(key: string): ModuleDef | undefined {
 export function can(roles: AppRole[], moduleKey: string, action: Action): boolean {
   const mod = moduleFor(moduleKey);
   if (!mod) return false;
+  if (roles.includes("super_admin") && action !== "view") {
+    // Keep explicitly separate platform administration and own profile controls.
+    return ["settings-tenants", "settings-cms", "settings-plans", "settings"].includes(moduleKey)
+      && mod.perms.super_admin.includes(action);
+  }
   return roles.some((r) => mod.perms[r]?.includes(action));
 }
 

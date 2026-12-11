@@ -91,7 +91,7 @@
 // /** Same as ALLOWED_TRANSITIONS in fintech_workflow.py */
 // export const ALLOWED_NEXT: Record<LoanStage, LoanStage[]> = {
 //   docs_pending: ["submitted_to_bank", "rejected"],
-//   submitted_to_bank: ["under_review", "sanctioned", "rejected", "docs_pending"],
+//   submitted_to_bank: ["under_review", "rejected", "docs_pending"],
 //   under_review: ["sanctioned", "rejected", "docs_pending"],
 //   sanctioned: ["disbursed", "rejected"],
 //   disbursed: [],
@@ -125,7 +125,7 @@
 // }
 // export interface Loan {
 //   id: number; application_number: string; stage: LoanStage; loan_type?: string | null;
-//   loan_amount?: number | null; approved_amount?: number | null; disbursed_amount?: number | null;
+//   loan_amount?: number | null; requested_amount?: number | null; approved_amount?: number | null; disbursed_amount?: number | null;
 //   approved_tenure_months?: number | null; approved_interest_rate?: number | null;
 //   tenure_months?: number | null; interest_rate?: number | null; emi_amount?: number | null;
 //   processing_fee?: number | null;
@@ -343,7 +343,7 @@
 
 // export const ALLOWED_NEXT: Record<LoanStage, LoanStage[]> = {
 //   docs_pending: ["submitted_to_bank", "rejected"],
-//   submitted_to_bank: ["under_review", "sanctioned", "rejected", "docs_pending"],
+//   submitted_to_bank: ["under_review", "rejected", "docs_pending"],
 //   under_review: ["sanctioned", "rejected", "docs_pending"],
 //   sanctioned: ["disbursed", "rejected"],
 //   disbursed: [],
@@ -690,6 +690,7 @@
 
 // src/lib/fintech-api.ts
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { tenantHeaders } from "@/lib/tenant-context";
 import { apiFetch, apiDownload, API_URL } from "@/lib/api";
 
 const BASE = "/api/v1/fintech";
@@ -718,6 +719,7 @@ export function downloadKyc(docId: number, fileName: string) {
 export async function downloadSanctionLetter(loanId: number, appNo: string) {
   const res = await fetch(`${API_URL}${BASE}/loans/${loanId}/sanction-letter`, {
     headers: {
+      ...tenantHeaders(),
       Authorization: `Bearer ${localStorage.getItem("access_token") ?? ""}`,
       "ngrok-skip-browser-warning": "true",
     },
@@ -778,7 +780,7 @@ export const stageMeta = (s: string) => STAGES.find((x) => x.value === s) ?? STA
 
 export const ALLOWED_NEXT: Record<LoanStage, LoanStage[]> = {
   docs_pending: ["submitted_to_bank", "rejected"],
-  submitted_to_bank: ["under_review", "sanctioned", "rejected", "docs_pending"],
+  submitted_to_bank: ["under_review", "rejected", "docs_pending"],
   under_review: ["sanctioned", "rejected", "docs_pending"],
   sanctioned: ["disbursed", "rejected"],
   disbursed: [],
@@ -853,6 +855,7 @@ export const BUREAUS = ["CIBIL", "Experian", "Equifax", "CRIF"];
 // TYPES
 // ═══════════════════════════════════════════════════════════
 export interface Lender {
+  custom_fields?: Record<string, unknown> | null;
   id: number; name: string; short_code?: string | null; bank_type?: string | null;
   payout_percentage?: number | null; payout_cycle?: string | null;
   payout_slab?: { slabs?: { min: number; max: number | null; pct: number }[] } | null;

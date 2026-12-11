@@ -524,7 +524,7 @@ Include: executive summary, understanding of the client's needs in the ${industr
             <Checkbox checked={addToPipeline} onCheckedChange={(c) => setAddToPipeline(c === true)} />
             Also create a Pipeline deal with this lead, company and owner
           </label>
-          <Button onClick={() => save.mutate()} disabled={save.isPending || !draft.trim()}>
+          <Button intent="primary" onClick={() => save.mutate()} disabled={save.isPending || !draft.trim()}>
             {save.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
             Save as proposal
           </Button>

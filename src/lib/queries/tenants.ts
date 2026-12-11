@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@/lib/react-data-client";
-import { useEffect, useState } from "react";
+import { activeTenantId, switchTenant } from "@/lib/tenant-context";
+import { useAuth } from "@/hooks/use-auth";
 import { apiFetch } from "@/lib/api";
 
 // ============================================================
@@ -17,7 +18,7 @@ export type Tenant = {
   created_at: string;
 };
 
-const ACTIVE_KEY = "digicrm.active_tenant";
+
 
 // ============================================================
 // TENANT INFO — FastAPI
@@ -61,36 +62,31 @@ export function useTenantWebhookSecret() {
 }
 
 /**
- * Active tenant hook — kept for backward compatibility.
- * Single-tenant-per-user in FastAPI, so `active` always
- * resolves to that tenant.
+ * Active tenant hook: SuperAdmin can select a workspace; tenant users remain fixed.
  */
 export function useActiveTenant() {
+  const { isSuperAdmin, loading: authLoading } = useAuth();
   const { data: tenant, isLoading, refetch } = useTenantInfo();
-  const [activeId, setActiveIdState] = useState<string | null>(() => {
-    if (typeof window === "undefined") return null;
-    return localStorage.getItem(ACTIVE_KEY);
+  const { data: allTenants, isLoading: listLoading, error: listError, refetch: refetchList } = useQuery({
+    queryKey: ["tenant", "all"],
+    enabled: isSuperAdmin,
+    queryFn: async () => {
+      const result: Tenant[] = [];
+      for (let skip = 0; ; skip += 500) {
+        const page = await apiFetch<Tenant[]>(`/api/v1/tenant/all?skip=${skip}&limit=500`);
+        result.push(...page);
+        if (page.length < 500) return result;
+      }
+    },
   });
-
-  useEffect(() => {
-    if (tenant && typeof window !== "undefined") {
-      const id = String(tenant.id);
-      setActiveIdState(id);
-      localStorage.setItem(ACTIVE_KEY, id);
-    }
-  }, [tenant]);
-
-  const setActive = (id: string) => {
-    setActiveIdState(id);
-    if (typeof window !== "undefined") localStorage.setItem(ACTIVE_KEY, id);
-  };
-
+  const selected = activeTenantId();
   return {
-    active: tenant ?? null,
-    tenants: tenant ? [tenant] : [],
-    setActive,
-    loading: isLoading,
-    refetch,
+    active: isSuperAdmin ? allTenants?.find((t) => String(t.id) === selected) ?? null : tenant ?? null,
+    tenants: isSuperAdmin ? allTenants ?? [] : tenant ? [tenant] : [],
+    setActive: (id: string | null) => switchTenant(id),
+    loading: authLoading || (isSuperAdmin ? listLoading : isLoading),
+    listError,
+    refetch: () => { refetch(); if (isSuperAdmin) refetchList(); },
   };
 }
 

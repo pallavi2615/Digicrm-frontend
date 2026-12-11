@@ -1,4 +1,5 @@
 // src/routes/_authenticated/fintech.credit-checks.tsx
+import { SearchableNativeSelect } from "@/components/ui/searchable-select";
 import { useState } from "react";
 import { defineRoute } from "@/lib/router-compat";
 import { Plus, ShieldCheck, Gauge, RefreshCw } from "lucide-react";
@@ -48,14 +49,14 @@ function CreditChecksPage() {
       </div>
       <Card>
         <div className="p-4 border-b flex gap-2 flex-wrap">
-          <select className={inputCls + " !w-auto"} value={bureau} onChange={(e) => setBureau(e.target.value)}>
+          <SearchableNativeSelect className={inputCls + " !w-auto"} value={bureau} onChange={(e) => setBureau(e.target.value)}>
             <option value="">All bureaus</option>{BUREAUS.map((b) => <option key={b}>{b}</option>)}
-          </select>
+          </SearchableNativeSelect>
           <input className={inputCls + " !w-40"} type="number" placeholder="Loan ID" value={loanId} onChange={(e) => setLoanId(e.target.value)} />
         </div>
         {(error || err) && <div className="p-4"><ErrorBox message={error || err} /></div>}
         <div className="overflow-x-auto">
-          <table className="w-full">
+          <table className="crm-table w-full">
             <thead className="bg-muted/40"><tr>
               <th className={th}>Loan / Lead</th><th className={th}>Bureau</th><th className={th}>Score</th><th className={th}>Band</th>
               <th className={th}>Risk</th><th className={th}>Enquiries (6m)</th><th className={th}>Active loans</th>
@@ -122,11 +123,11 @@ function NewCheckModal({ open, onClose, onSaved }: { open: boolean; onClose: () 
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   }
   return (
-    <Modal open={open} onClose={onClose} title="New credit check"
+    <Modal formLayout open={open} onClose={onClose} title="New credit check"
       footer={<><button className={btnGhost} onClick={onClose}>Cancel</button><button className={btnPrimary} onClick={save} disabled={busy}>{busy ? "Pulling…" : "Pull report"}</button></>}>
       {err && <ErrorBox message={err} />}
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Bureau" className="col-span-2"><select className={inputCls} value={f.bureau} onChange={set("bureau")}>{BUREAUS.map((b) => <option key={b}>{b}</option>)}</select></Field>
+        <Field label="Bureau" className="col-span-2"><SearchableNativeSelect className={inputCls} value={f.bureau} onChange={set("bureau")}>{BUREAUS.map((b) => <option key={b}>{b}</option>)}</SearchableNativeSelect></Field>
         <Field label="Loan application ID"><input type="number" className={inputCls} value={f.loanId} onChange={set("loanId")} /></Field>
         <Field label="…or Lead ID"><input type="number" className={inputCls} value={f.leadId} onChange={set("leadId")} /></Field>
         <Field label={f.loanId ? "PAN (only if the loan has none)" : "PAN *"} className="col-span-2"><input className={inputCls} value={f.pan} onChange={(e) => setF((p) => ({ ...p, pan: e.target.value.toUpperCase() }))} placeholder="ABCDE1234F" /></Field>
@@ -175,7 +176,7 @@ function ResultModal({ c, onClose, onSaved }: { c: CreditCheck | null; onClose: 
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   }
   return (
-    <Modal open onClose={onClose} title={`Result — ${c.bureau_name}`}
+    <Modal formLayout open onClose={onClose} title={`Result — ${c.bureau_name}`}
       footer={<><button className={btnGhost} onClick={onClose}>Cancel</button><button className={btnPrimary} onClick={save} disabled={busy}>{busy ? "Saving…" : "Save"}</button></>}>
       {err && <ErrorBox message={err} />}
       <p className="text-xs text-muted-foreground">Use this when the report was pulled outside the system. The loan's CIBIL score is updated too.</p>

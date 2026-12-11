@@ -5,6 +5,8 @@
  * creating/editing leads and scheduling follow-ups.
  */
 
+import { useCustomForm } from "@/hooks/use-custom-form";
+import { CustomFormFields } from "@/components/forms/CustomFormFields";
 import { defineRoute } from "@/lib/router-compat";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@/lib/react-data-client";
@@ -57,6 +59,7 @@ function LeadsPage() {
   const [src, setSrc] = useState("all");
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<any>(emptyForm);
+  const dynamicFields = useCustomForm({ formKey: "re_clients", open, recordId: form?.id, stored: form?.custom_fields });
   const [sel, setSel] = useState<any>(null);
   const [fu, setFu] = useState({ kind: "Call", due_at: "", notes: "" });
 
@@ -87,6 +90,7 @@ function LeadsPage() {
       budget_max: form.budget_max ? Number(form.budget_max) : null,
     };
     try {
+      Object.assign(body, dynamicFields.getPayload());
       if (form.id) await updateLead(form.id, body);
       else await createLead(body);
       toast.success(form.id ? "Lead updated" : "Lead added");
@@ -113,7 +117,7 @@ function LeadsPage() {
 
   const F = (k: string, label: string, type = "text") => (
     <div className="space-y-1">
-      <Label className="text-xs">{label}</Label>
+      <Label className="text-xs">{label.endsWith(" *") ? <>{label.slice(0, -2)} <span className="text-destructive" aria-hidden="true">*</span></> : label}</Label>
       <Input type={type} value={form[k] ?? ""} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
     </div>
   );
@@ -195,7 +199,7 @@ function LeadsPage() {
             {(cfg.data?.lead_sources ?? []).map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
           </SelectContent>
         </Select>
-        <Button className="ml-auto" onClick={() => { setForm(emptyForm); setOpen(true); }}>
+        <Button intent="primary" className="ml-auto" onClick={() => { setForm(emptyForm); setOpen(true); }}>
           <Plus className="h-4 w-4 mr-1" />New lead
         </Button>
       </div>
@@ -260,7 +264,7 @@ function LeadsPage() {
       </Card>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+        <DialogContent formLayout>
           <DialogHeader>
             <DialogTitle>{form.id ? "Edit lead" : "New lead"}</DialogTitle>
           </DialogHeader>
@@ -287,7 +291,8 @@ function LeadsPage() {
               onChange={(e) => setForm({ ...form, requirement: e.target.value })}
             />
           </div>
-          <DialogFooter><Button onClick={save}>Save lead</Button></DialogFooter>
+          <CustomFormFields controller={dynamicFields} title="Lead" />
+          <DialogFooter><Button intent="primary" onClick={save}>Save lead</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 

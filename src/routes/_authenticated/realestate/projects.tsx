@@ -2,6 +2,8 @@
  * Projects & Inventory — projects list, tower builder, unit cards.
  */
 
+import { useCustomForm } from "@/hooks/use-custom-form";
+import { CustomFormFields } from "@/components/forms/CustomFormFields";
 import { defineRoute } from "@/lib/router-compat";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@/lib/react-data-client";
@@ -55,6 +57,8 @@ function ProjectsPage() {
   const [uOpen, setUOpen] = useState(false);
   const [p, setP] = useState<any>(emptyP);
   const [u, setU] = useState<any>(emptyU);
+  const projectFields = useCustomForm({ formKey: "re_projects", open: pOpen, recordId: p.id, stored: p.custom_fields });
+  const unitFields = useCustomForm({ formKey: "re_properties", open: uOpen && !u.id });
 
   const { data: projects = [] } = useQuery({
     queryKey: ["re-projects"],
@@ -76,6 +80,7 @@ function ProjectsPage() {
       price_max: p.price_max ? Number(p.price_max) : null,
     };
     try {
+      Object.assign(body, projectFields.getPayload());
       if (p.id) await updateProject(p.id, body);
       else await createProject(body);
       toast.success("Project saved");
@@ -97,7 +102,7 @@ function ProjectsPage() {
     };
     try {
       if (u.id) await updateInventoryStatus(u.id, u.inventory_status);
-      else await createProperty(body);
+      else await createProperty({ ...body, ...unitFields.getPayload() });
       toast.success("Unit saved");
       setUOpen(false);
       qc.invalidateQueries({ queryKey: ["re-properties"] });
@@ -129,10 +134,10 @@ function ProjectsPage() {
           ))}
         </div>
         <div className="ml-auto flex gap-2">
-          <Button variant="outline" onClick={() => { setP(emptyP); setPOpen(true); }}>
+          <Button intent="primary" variant="outline" onClick={() => { setP(emptyP); setPOpen(true); }}>
             <Building2 className="h-4 w-4 mr-1" />New project
           </Button>
-          <Button onClick={() => { setU(emptyU); setUOpen(true); }}>
+          <Button intent="primary" onClick={() => { setU(emptyU); setUOpen(true); }}>
             <Plus className="h-4 w-4 mr-1" />New unit
           </Button>
         </div>
@@ -197,7 +202,7 @@ function ProjectsPage() {
       })}
 
       <Dialog open={pOpen} onOpenChange={setPOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent formLayout>
           <DialogHeader><DialogTitle>{p.id ? "Edit project" : "New project"}</DialogTitle></DialogHeader>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             {[
@@ -208,18 +213,19 @@ function ProjectsPage() {
               ["brochure_url", "Brochure link"],
             ].map(([k, l, t]: any) => (
               <div key={k} className="space-y-1">
-                <Label className="text-xs">{l}</Label>
+                <Label className="text-xs">{k === "name" ? <>Project name <span className="text-destructive" aria-hidden="true">*</span></> : l}</Label>
                 <Input type={t ?? "text"} value={p[k] ?? ""} onChange={(e) => setP({ ...p, [k]: e.target.value })} />
               </div>
             ))}
           </div>
           <div className="space-y-1"><Label className="text-xs">Amenities</Label><Textarea rows={2} value={p.amenities} onChange={(e) => setP({ ...p, amenities: e.target.value })} /></div>
-          <DialogFooter><Button onClick={saveProject}>Save project</Button></DialogFooter>
+          <CustomFormFields controller={projectFields} title="Project" />
+          <DialogFooter><Button intent="primary" onClick={saveProject}>Save project</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 
       <Dialog open={uOpen} onOpenChange={setUOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent formLayout>
           <DialogHeader><DialogTitle>{u.id ? "Edit unit" : "New unit"}</DialogTitle></DialogHeader>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             <div className="space-y-1">
@@ -254,7 +260,9 @@ function ProjectsPage() {
               </Select>
             </div>
           </div>
-          <DialogFooter><Button onClick={saveUnit}>Save unit</Button></DialogFooter>
+          {!u.id && <CustomFormFields controller={unitFields} title="Property / unit" />}
+          <p className="text-xs text-muted-foreground">For a new unit, display name or unit number is required.</p>
+          <DialogFooter><Button intent="primary" onClick={saveUnit}>Save unit</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

@@ -1,3 +1,5 @@
+import { useCustomForm } from "@/hooks/use-custom-form";
+import { CustomFormFields } from "@/components/forms/CustomFormFields";
 import { defineRoute } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@/lib/react-data-client";
 import { useEffect, useState } from "react";
@@ -22,6 +24,7 @@ const STAGES = ["discovery", "proposal", "negotiation", "contract", "kickoff", "
 
 /* ---- API types (match app/schemas/it_project.py) ---- */
 interface ITProject {
+  custom_fields?: Record<string, unknown> | null;
   id: number;
   name: string;
   client_name: string | null;
@@ -65,6 +68,7 @@ function ITProjectsPage() {
   const [debouncedQ, setDebouncedQ] = useState("");
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState<ITProject | null>(null);
+  const dynamicFields = useCustomForm({ formKey: "it_projects", open, recordId: edit?.id, stored: edit?.custom_fields });
   const [form, setForm] = useState<FormState>(emptyForm);
 
   // avoid firing a request on every keystroke
@@ -90,6 +94,7 @@ function ITProjectsPage() {
   const save = useMutation({
     mutationFn: () => {
       const payload: Record<string, unknown> = {
+        ...dynamicFields.getPayload(),
         name: form.name.trim(),
         client_name: form.client_name || null,
         client_email: form.client_email || null,
@@ -178,7 +183,7 @@ function ITProjectsPage() {
         </div>
         <div className="flex items-center gap-2">
           <Input placeholder="Search project/client" value={q} onChange={(e) => setQ(e.target.value)} className="w-64" />
-          <Button onClick={openNew}><Plus className="h-4 w-4 mr-1" /> New Project</Button>
+          <Button intent="primary" onClick={openNew}><Plus className="h-4 w-4 mr-1" /> New Project</Button>
         </div>
       </div>
 
@@ -220,10 +225,10 @@ function ITProjectsPage() {
       </Card>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent formLayout>
           <DialogHeader><DialogTitle>{edit ? "Edit Project" : "New Project"}</DialogTitle></DialogHeader>
           <div className="grid gap-3 md:grid-cols-2 py-2">
-            <Input className="md:col-span-2" placeholder="Project name *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            <div className="md:col-span-2 space-y-1"><label className="text-sm font-medium">Project name <span className="text-destructive" aria-hidden="true">*</span></label><Input className="md:col-span-2" placeholder="Project name *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
             <Input placeholder="Client name" value={form.client_name} onChange={(e) => setForm({ ...form, client_name: e.target.value })} />
             <Input placeholder="Client email" type="email" value={form.client_email} onChange={(e) => setForm({ ...form, client_email: e.target.value })} />
             <Input className="md:col-span-2" placeholder="Tech stack (React, Node, AWS...)" value={form.stack} onChange={(e) => setForm({ ...form, stack: e.target.value })} />
@@ -236,9 +241,10 @@ function ITProjectsPage() {
             <Input placeholder="End date" type="date" value={form.end_date} onChange={(e) => setForm({ ...form, end_date: e.target.value })} />
             <Textarea className="md:col-span-2" placeholder="Description / SOW" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
           </div>
+          <CustomFormFields controller={dynamicFields} title="ITProject" />
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button onClick={() => save.mutate()} disabled={!form.name.trim() || save.isPending}>
+            <Button intent="secondary" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button intent="primary" onClick={() => save.mutate()} disabled={!form.name.trim() || save.isPending}>
               {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Save
             </Button>

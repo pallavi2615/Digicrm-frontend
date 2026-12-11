@@ -2,6 +2,8 @@
  * VisitFlow — schedule site visits, check in/out, capture feedback.
  */
 
+import { useCustomForm } from "@/hooks/use-custom-form";
+import { CustomFormFields } from "@/components/forms/CustomFormFields";
 import { defineRoute } from "@/lib/router-compat";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@/lib/react-data-client";
@@ -42,6 +44,7 @@ function VisitsPage() {
   const cfg = useReConfig();
   const [open, setOpen] = useState(false);
   const [f, setF] = useState<any>(emptyForm);
+  const dynamicFields = useCustomForm({ formKey: "re_site_visits", open });
   const [fbFor, setFbFor] = useState<any>(null);
   const [fb, setFb] = useState<any>({ interest: "3", notes: "", next_action: "" });
 
@@ -53,6 +56,7 @@ function VisitsPage() {
     if (!f.client_id || !f.scheduled_at) return toast.error("Choose customer and time");
     try {
       await createSiteVisit({
+        ...dynamicFields.getPayload(),
         ...f,
         client_id: Number(f.client_id),
         property_id: f.property_id ? Number(f.property_id) : null,
@@ -177,9 +181,10 @@ function VisitsPage() {
       </Card>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent formLayout>
           <DialogHeader><DialogTitle>Schedule site visit</DialogTitle></DialogHeader>
           <div className="space-y-3">
+            <label className="text-xs font-medium">Customer <span className="text-destructive" aria-hidden="true">*</span></label>
             <Select value={f.client_id} onValueChange={(v) => setF({ ...f, client_id: v })}>
               <SelectTrigger><SelectValue placeholder="Customer" /></SelectTrigger>
               <SelectContent>
@@ -193,18 +198,19 @@ function VisitsPage() {
               </SelectContent>
             </Select>
             <div className="space-y-1">
-              <Label className="text-xs">Date & time</Label>
+              <Label className="text-xs">Date &amp; time <span className="text-destructive" aria-hidden="true">*</span></Label>
               <Input type="datetime-local" value={f.scheduled_at} onChange={(e) => setF({ ...f, scheduled_at: e.target.value })} />
             </div>
             <Input placeholder="Salesperson" value={f.agent_name} onChange={(e) => setF({ ...f, agent_name: e.target.value })} />
             <Input placeholder="Meeting point" value={f.meeting_point} onChange={(e) => setF({ ...f, meeting_point: e.target.value })} />
           </div>
+          <CustomFormFields controller={dynamicFields} title="Site visit" />
           <DialogFooter><Button onClick={create}>Schedule</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 
       <Dialog open={!!fbFor} onOpenChange={(o) => !o && setFbFor(null)}>
-        <DialogContent className="max-w-lg">
+        <DialogContent formLayout>
           <DialogHeader><DialogTitle>Visit feedback</DialogTitle></DialogHeader>
           <div className="space-y-3">
             <div className="space-y-1">
@@ -223,7 +229,7 @@ function VisitsPage() {
               <Textarea rows={3} value={fb.notes} onChange={(e) => setFb({ ...fb, notes: e.target.value })} />
             </div>
           </div>
-          <DialogFooter><Button onClick={submitFb}>Save</Button></DialogFooter>
+          <DialogFooter><Button intent="primary" onClick={submitFb}>Save</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

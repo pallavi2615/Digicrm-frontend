@@ -108,7 +108,7 @@ export function useIndustryAccess(): IndustryAccess {
     initialDataUpdatedAt: 0,
   });
 
-  const isSuperAdmin = roles.includes("super_admin") || data?.is_super_admin === true;
+  const isSuperAdmin = (roles.includes("super_admin") || data?.is_super_admin === true);
   const keys = data?.industries ?? [];
 
   return useMemo<IndustryAccess>(() => {

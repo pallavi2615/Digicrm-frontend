@@ -135,7 +135,7 @@ function PayoutAccounts() {
               onChange={(e) => setForm({ ...form, [k]: e.target.value })}
             />
           ))}
-          <Button onClick={create} disabled={createMut.isPending}>
+          <Button intent="primary" onClick={create} disabled={createMut.isPending}>
             Create account
           </Button>
         </CardContent>

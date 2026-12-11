@@ -280,7 +280,7 @@ function Step1(props: any) {
         placeholder="I'm a 3-location dental clinic…"
       />
       <div className="flex gap-2">
-        <Button onClick={onConfigure} disabled={!canSubmit}>
+        <Button intent="outline" onClick={onConfigure} disabled={!canSubmit}>
           {isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Sparkles className="h-4 w-4 mr-2" />}
           Configure with AI
         </Button>
@@ -557,7 +557,7 @@ function Step5(props: any) {
 
       <div className="flex justify-between pt-2">
         <Button variant="ghost" onClick={onBack}>← Back</Button>
-        <Button onClick={onCreate} disabled={isPending}>
+        <Button intent="primary" onClick={onCreate} disabled={isPending}>
           {isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Check className="h-4 w-4 mr-2" />}
           Create my {graph?.label ?? "workspace"}
         </Button>

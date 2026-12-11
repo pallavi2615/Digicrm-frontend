@@ -508,6 +508,7 @@
 
 
 
+import { SearchableNativeSelect } from "@/components/ui/searchable-select";
 import { defineRoute } from "@/lib/router-compat";
 import { apiFetch, apiDownloadPost } from "@/lib/api";
 import { useActiveIndustry } from "@/lib/active-industry";
@@ -1517,7 +1518,7 @@ function ReportsPage() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1000px] text-left text-sm">
+          <table className="crm-table w-full min-w-[1000px] text-left text-sm">
             <thead>
               <tr className="bg-slate-50 text-xs font-bold text-slate-600 dark:bg-slate-900/80 dark:text-slate-300">
                 <th className="px-5 py-3.5">Report name</th>
@@ -1860,7 +1861,7 @@ function ScheduleDialog({
 
         <label className="block space-y-1 text-sm">
           Frequency
-          <select
+          <SearchableNativeSelect
             value={frequency}
             onChange={(e) =>
               setFrequency(
@@ -1873,7 +1874,7 @@ function ScheduleDialog({
             <option value="weekly">Weekly</option>
             <option value="monthly">Monthly</option>
             <option value="yearly">Yearly</option>
-          </select>
+          </SearchableNativeSelect>
         </label>
 
         <div className="grid grid-cols-2 gap-3">
@@ -1911,7 +1912,7 @@ function ScheduleDialog({
 
         <label className="block space-y-1 text-sm">
           Export format
-          <select
+          <SearchableNativeSelect
             value={format}
             onChange={(e) =>
               setFormat(
@@ -1923,7 +1924,7 @@ function ScheduleDialog({
             <option value="csv">CSV</option>
             <option value="xlsx">Excel (.xlsx)</option>
             <option value="pdf">PDF</option>
-          </select>
+          </SearchableNativeSelect>
         </label>
 
         <div className="flex justify-end gap-2">

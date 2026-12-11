@@ -313,7 +313,7 @@ function PartnerPortal() {
       </Card>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent formLayout>
           <DialogHeader>
             <DialogTitle>Request a payment</DialogTitle>
             <DialogDescription>
@@ -357,7 +357,7 @@ function PartnerPortal() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>
+            <Button intent="secondary" variant="outline" onClick={() => setOpen(false)}>
               Cancel
             </Button>
             <Button onClick={() => mutate.mutate()} disabled={mutate.isPending || !amount}>

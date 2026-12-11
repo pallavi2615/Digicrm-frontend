@@ -97,7 +97,7 @@ export function PortalPayDialog({
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent className="max-w-md">
+      <DialogContent formLayout>
         <DialogHeader>
           <DialogTitle>{charge ? `Pay: ${charge.label}` : "Record your pack fee payment"}</DialogTitle>
           <DialogDescription>
@@ -136,8 +136,8 @@ export function PortalPayDialog({
         </div>
 
         <DialogFooter>
-          <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button disabled={submit.isPending} onClick={() => submit.mutate()}>
+          <Button intent="secondary" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+          <Button intent="primary" disabled={submit.isPending} onClick={() => submit.mutate()}>
             {submit.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Submit payment
           </Button>
         </DialogFooter>

@@ -199,7 +199,7 @@ function TenantPackSettings() {
           <Button variant="outline" onClick={() => reset.mutate()} disabled={reset.isPending || !row}>
             <RotateCcw className="mr-2 h-4 w-4" />Use standard setup
           </Button>
-          <Button onClick={() => save.mutate()} disabled={save.isPending}>
+          <Button intent="primary" onClick={() => save.mutate()} disabled={save.isPending}>
             {save.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Save
           </Button>
         </div>
@@ -277,7 +277,7 @@ function TenantPackSettings() {
                     <Input value={s} onChange={(e) => renameStage(i, e.target.value)} />
                     <Button variant="ghost" size="icon" onClick={() => moveStage(i, -1)} disabled={i === 0}><ArrowUp className="h-4 w-4" /></Button>
                     <Button variant="ghost" size="icon" onClick={() => moveStage(i, 1)} disabled={i === draft.stages.length - 1}><ArrowDown className="h-4 w-4" /></Button>
-                    <Button variant="ghost" size="icon" onClick={() => setDraft((d) => ({
+                    <Button intent="delete" variant="ghost" size="icon" onClick={() => setDraft((d) => ({
                       ...d,
                       stages: d.stages.filter((_, idx) => idx !== i),
                       wonStages: d.wonStages.filter((x) => x !== s),
@@ -333,7 +333,7 @@ function TenantPackSettings() {
                   />
                 </div>
                 <div className="flex items-end">
-                  <Button variant="ghost" size="icon" onClick={() => setDraft((d) => ({ ...d, fields: d.fields.filter((_, idx) => idx !== i) }))}>
+                  <Button intent="delete" variant="ghost" size="icon" onClick={() => setDraft((d) => ({ ...d, fields: d.fields.filter((_, idx) => idx !== i) }))}>
                     <Trash2 className="h-4 w-4 text-destructive" />
                   </Button>
                 </div>
@@ -357,7 +357,7 @@ function TenantPackSettings() {
                     <Input value={a.label} onChange={(e) => patchAgent(i, { label: e.target.value })} />
                   </div>
                   <div className="flex items-end">
-                    <Button variant="ghost" size="icon" onClick={() => setDraft((d) => ({ ...d, agents: d.agents.filter((_, idx) => idx !== i) }))}>
+                    <Button intent="delete" variant="ghost" size="icon" onClick={() => setDraft((d) => ({ ...d, agents: d.agents.filter((_, idx) => idx !== i) }))}>
                       <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
                   </div>
@@ -371,7 +371,7 @@ function TenantPackSettings() {
               </CardContent>
             </Card>
           ))}
-          <Button
+          <Button intent="primary"
             variant="outline"
             onClick={() => setDraft((d) => ({
               ...d,

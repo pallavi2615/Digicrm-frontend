@@ -1,3 +1,5 @@
+import { useCustomForm } from "@/hooks/use-custom-form";
+import { CustomFormFields } from "@/components/forms/CustomFormFields";
 import { defineRoute } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@/lib/react-data-client";
 import { useState, useEffect, useMemo, useRef } from "react";
@@ -67,6 +69,7 @@ interface TaskAttachment {
 }
 
 interface Task {
+  custom_fields?: Record<string, unknown> | null;
   id: number;
   tenant_id: number;
   title: string;
@@ -351,6 +354,8 @@ function TasksPage() {
 
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [storedTaskFields, setStoredTaskFields] = useState<Task["custom_fields"]>(null);
+  const taskFields = useCustomForm({ formKey: "tasks", open, recordId: editingId, stored: storedTaskFields });
   const [form, setForm] = useState<TaskCreatePayload>(empty);
   const [filter, setFilter] = useState<string>(filterParam ?? "all");
   const [search, setSearch] = useState("");
@@ -525,6 +530,7 @@ function TasksPage() {
   const removeFile = (index: number) => setPickedFiles((prev) => prev.filter((_, i) => i !== index));
 
   const openNew = () => {
+    setStoredTaskFields(null);
     setEditingId(null);
     setForm(empty);
     setPickedFiles([]);
@@ -533,6 +539,7 @@ function TasksPage() {
 
   const openEdit = (t: Task) => {
     setEditingId(t.id);
+    setStoredTaskFields(t.custom_fields);
     setForm({
       title: t.title,
       description: t.description ?? "",
@@ -561,6 +568,7 @@ function TasksPage() {
     mutationFn: async () => {
       if (!form.title.trim()) throw new Error("Please give the task a title.");
       const payload: any = {
+        ...taskFields.getPayload(),
         title: form.title,
         description: form.description || null,
         status: form.status,
@@ -676,10 +684,10 @@ function TasksPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" className="h-11 rounded-xl px-5 shadow-sm" onClick={() => refetch()} disabled={isFetching}>
+          <Button intent="outline" variant="outline" className="h-11 rounded-xl px-5 shadow-sm" onClick={() => refetch()} disabled={isFetching}>
             <RefreshCw className={`mr-2 h-4 w-4 ${isFetching ? "animate-spin" : ""}`} /> Refresh
           </Button>
-          <Button className="h-11 rounded-xl bg-blue-600 px-5 text-white shadow-sm hover:bg-blue-700" onClick={openNew}>
+          <Button intent="primary" className="h-11 rounded-xl bg-blue-600 px-5 text-white shadow-sm hover:bg-blue-700" onClick={openNew}>
             <Plus className="mr-2 h-4 w-4" /> New Task
           </Button>
         </div>
@@ -826,7 +834,7 @@ function TasksPage() {
                   <div className="mt-0.5 text-xs text-muted-foreground">Load all tasks into one scrollable table</div>
                 </button>
                 <div className="flex justify-end border-t px-4 py-3">
-                  <Button variant="outline" size="sm" className="rounded-full" onClick={() => setSelectMenuOpen(false)}>
+                  <Button intent="secondary" variant="outline" size="sm" className="rounded-full" onClick={() => setSelectMenuOpen(false)}>
                     Cancel
                   </Button>
                 </div>
@@ -871,8 +879,8 @@ function TasksPage() {
                   {attachCount > 0 && <span className="mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground"><Paperclip className="h-3 w-3" />{attachCount}</span>}
                 </button>
                 <div className="flex items-center justify-end gap-1 md:order-last">
-                  <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg" onClick={() => openEdit(t)}><Pencil className="h-4 w-4 text-muted-foreground" /></Button>
-                  <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg" onClick={() => del.mutate(t.id)}><Trash2 className="h-4 w-4 text-muted-foreground" /></Button>
+                  <Button intent="edit" variant="ghost" size="icon" className="h-8 w-8 rounded-lg" onClick={() => openEdit(t)}><Pencil className="h-4 w-4 text-muted-foreground" /></Button>
+                  <Button intent="delete" variant="ghost" size="icon" className="h-8 w-8 rounded-lg" onClick={() => del.mutate(t.id)}><Trash2 className="h-4 w-4 text-muted-foreground" /></Button>
                 </div>
                 <StatusCell task={t as Task} className="col-start-2 md:col-auto" onChange={(status) => updateField.mutate({ id: t.id, patch: { status: status as TaskStatus } })} />
                 <PriorityCell task={t as Task} className="col-start-2 md:col-auto" onChange={(priority) => updateField.mutate({ id: t.id, patch: { priority: priority as TaskPriority } })} />
@@ -923,10 +931,10 @@ function TasksPage() {
 
       {/* ---------- Create / Edit dialog ---------- */}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl">
+        <DialogContent formLayout>
           <DialogHeader><DialogTitle>{editingId ? "Edit task" : "New task"}</DialogTitle></DialogHeader>
           <div className="space-y-4 py-2">
-            <div className="space-y-1.5"><Label>Title *</Label><Input className="rounded-xl" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
+            <div className="space-y-1.5"><Label>Title <span className="text-destructive" aria-hidden="true">*</span></Label><Input className="rounded-xl" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
             <div className="space-y-1.5"><Label>Description</Label><Textarea rows={3} className="rounded-xl" value={form.description ?? ""} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
@@ -977,9 +985,10 @@ function TasksPage() {
               )}
             </div>
           </div>
+          <CustomFormFields controller={taskFields} title="Task" />
           <DialogFooter>
-            <Button variant="outline" className="rounded-xl" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button className="rounded-xl bg-blue-600 text-white hover:bg-blue-700" onClick={() => save.mutate()} disabled={save.isPending}>
+            <Button intent="secondary" variant="outline" className="rounded-xl" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button intent="primary" className="rounded-xl bg-blue-600 text-white hover:bg-blue-700" onClick={() => save.mutate()} disabled={save.isPending}>
               {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {editingId ? "Save changes" : "Create"}
             </Button>

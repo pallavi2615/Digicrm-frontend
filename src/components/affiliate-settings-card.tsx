@@ -199,7 +199,7 @@ export function AffiliateSettingsCard() {
             onChange={(e) => setForm({ ...form, payout_terms: e.target.value })}
           />
         </div>
-        <Button onClick={() => save.mutate()} disabled={!isAdmin || save.isPending}>
+        <Button intent="primary" onClick={() => save.mutate()} disabled={!isAdmin || save.isPending}>
           {save.isPending ? (
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
           ) : (

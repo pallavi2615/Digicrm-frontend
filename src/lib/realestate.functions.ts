@@ -11,6 +11,8 @@ import { apiFetch } from "@/lib/api";
 // TYPES (unchanged — same as before)
 // ---------------------------------------------------------------------------
 export interface Project {
+  custom_fields?: Record<string, unknown> | null;
+  configured_fields?: Record<string, unknown>;
   id: number;
   uuid: string;
   name: string;
@@ -32,6 +34,8 @@ export interface Project {
 }
 
 export interface Property {
+  custom_fields?: Record<string, unknown> | null;
+  configured_fields?: Record<string, unknown>;
   id: number;
   uuid: string;
   project_id?: number | null;
@@ -64,6 +68,8 @@ export interface Property {
 }
 
 export interface Client {
+  custom_fields?: Record<string, unknown> | null;
+  configured_fields?: Record<string, unknown>;
   id: number;
   uuid: string;
   full_name: string;
@@ -93,6 +99,8 @@ export interface Client {
 }
 
 export interface Deal {
+  custom_fields?: Record<string, unknown> | null;
+  configured_fields?: Record<string, unknown>;
   id: number;
   uuid: string;
   client_id?: number | null;
@@ -127,6 +135,8 @@ export interface Deal {
 }
 
 export interface SiteVisit {
+  custom_fields?: Record<string, unknown> | null;
+  configured_fields?: Record<string, unknown>;
   id: number;
   uuid: string;
   client_id?: number | null;

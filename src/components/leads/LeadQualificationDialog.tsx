@@ -360,7 +360,7 @@ export function LeadQualificationDialog({
         }
       }}
     >
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent formLayout>
         <DialogHeader>
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -375,7 +375,7 @@ export function LeadQualificationDialog({
             </div>
 
             {!isConfigurationLoading && configurationStatus?.can_configure && (
-              <Button
+              <Button intent="outline"
                 type="button"
                 variant="outline"
                 size="sm"
@@ -388,7 +388,7 @@ export function LeadQualificationDialog({
             )}
 
             {!isConfigurationLoading && configurationStatus?.can_customize && (
-              <Button
+              <Button intent="outline"
                 type="button"
                 variant="outline"
                 size="sm"
@@ -436,7 +436,7 @@ export function LeadQualificationDialog({
         )}
 
         <DialogFooter className="gap-2">
-          <Button
+          <Button intent="secondary"
             type="button"
             variant="outline"
             disabled={submitQualification.isPending}
@@ -445,7 +445,7 @@ export function LeadQualificationDialog({
             Cancel
           </Button>
 
-          <Button
+          <Button intent="primary"
             type="button"
             disabled={
               !form ||

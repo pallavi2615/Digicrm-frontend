@@ -205,7 +205,7 @@ function TicketDetail() {
         </Button>
         <div className="flex items-center gap-3">
           <div className="text-xs text-muted-foreground font-mono">#{ticket.ticket_number}</div>
-          <Button type="button" onClick={() => void saveChanges()} disabled={savingChanges || uploadingAttachments}>
+          <Button intent="primary" type="button" onClick={() => void saveChanges()} disabled={savingChanges || uploadingAttachments}>
             {savingChanges ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
             {savingChanges ? "Saving…" : "Save Changes"}
           </Button>
@@ -283,7 +283,7 @@ function TicketDetail() {
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
                         <a href={attachmentHref(attachment.file_url)} target="_blank" rel="noreferrer" aria-label={`View ${attachment.file_name}`} title="View attachment" className="rounded-lg p-2 text-blue-600 hover:bg-blue-100 dark:text-blue-300 dark:hover:bg-blue-500/20"><ExternalLink className="h-4 w-4" /></a>
-                        <Button type="button" variant="ghost" size="icon" aria-label={`Delete ${attachment.file_name}`} title="Delete attachment" className="h-8 w-8 text-destructive hover:bg-destructive/10" onClick={() => void deleteAttachment(attachment)}><Trash2 className="h-4 w-4" /></Button>
+                        <Button intent="delete" type="button" variant="ghost" size="icon" aria-label={`Delete ${attachment.file_name}`} title="Delete attachment" className="h-8 w-8 text-destructive hover:bg-destructive/10" onClick={() => void deleteAttachment(attachment)}><Trash2 className="h-4 w-4" /></Button>
                       </div>
                     </li>
                   ))}
@@ -374,7 +374,7 @@ function TicketDetail() {
       </div>
 
       <div className="flex justify-center border-t border-slate-200 pt-5 dark:border-slate-800">
-        <Button type="button" size="lg" className="min-w-44" onClick={() => void saveChanges()} disabled={savingChanges || uploadingAttachments}>
+        <Button intent="primary" type="button" size="lg" className="min-w-44" onClick={() => void saveChanges()} disabled={savingChanges || uploadingAttachments}>
           {savingChanges ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
           {savingChanges ? "Saving…" : "Save Changes"}
         </Button>

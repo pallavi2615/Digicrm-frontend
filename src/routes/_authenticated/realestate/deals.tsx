@@ -359,7 +359,7 @@ TOTAL: ${inr(cs.total)}`;
                 <Input className="w-48" placeholder="Milestone" value={pay.milestone} onChange={(e) => setPay({ ...pay, milestone: e.target.value })} />
                 <Input className="w-36" type="number" placeholder="Amount" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} />
                 <Input className="w-40" type="date" value={pay.due_date} onChange={(e) => setPay({ ...pay, due_date: e.target.value })} />
-                <Button size="sm" onClick={addPayment}>
+                <Button intent="primary" size="sm" onClick={addPayment}>
                   <Plus className="h-3 w-3 mr-1" />Add
                 </Button>
               </div>

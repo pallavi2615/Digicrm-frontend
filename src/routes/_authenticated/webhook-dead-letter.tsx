@@ -157,7 +157,7 @@ function DeadLetterPage() {
                     <TableCell className="text-right space-x-2">
                       <Button size="sm" variant="ghost" onClick={() => setDetailsFor(l)}><Eye className="h-3 w-3 mr-1" />Details</Button>
                       <Button size="sm" variant="outline" onClick={() => onRetry(l)}><RefreshCcw className="h-3 w-3 mr-1" />Retry</Button>
-                      <Button size="sm" variant="ghost" onClick={() => onDelete(l)}><Trash2 className="h-3 w-3 mr-1" />Delete</Button>
+                      <Button intent="danger" size="sm" variant="ghost" onClick={() => onDelete(l)}><Trash2 className="h-3 w-3 mr-1" />Delete</Button>
                     </TableCell>
                   </TableRow>
                 ))}

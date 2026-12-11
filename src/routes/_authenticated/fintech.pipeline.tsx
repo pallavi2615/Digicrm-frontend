@@ -1,4 +1,5 @@
 // src/routes/_authenticated/fintech.pipeline.tsx — Kanban board (drag a card to change stage)
+import { SearchableNativeSelect } from "@/components/ui/searchable-select";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { defineRoute } from "@/lib/router-compat";
 import { Search, GripVertical } from "lucide-react";
@@ -55,10 +56,10 @@ function PipelinePage() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <input className={inputCls + " pl-9"} placeholder="Search applicant / application #" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        <select className={inputCls + " !w-auto"} value={lenderId} onChange={(e) => setLenderId(e.target.value)}>
+        <SearchableNativeSelect className={inputCls + " !w-auto"} value={lenderId} onChange={(e) => setLenderId(e.target.value)}>
           <option value="">All lenders</option>
           {(lenders.data ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-        </select>
+        </SearchableNativeSelect>
       </div>
       {error && <ErrorBox message={error} />}
       {loading && loans.length === 0 ? <Loading /> : (

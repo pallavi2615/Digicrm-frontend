@@ -1,3 +1,4 @@
+import { CitySelect } from "@/components/forms/LocationSelect";
 import { defineRoute, Link, useNavigate } from "@/lib/router-compat";
 import { useState } from "react";
 import { useQuery } from "@/lib/react-data-client";
@@ -182,7 +183,7 @@ function ApplyPage() {
               </div>
               <div className="space-y-1.5">
                 <Label>City</Label>
-                <Input value={contact.city} onChange={(e) => setContact({ ...contact, city: e.target.value })} />
+                <CitySelect value={contact.city} onValueChange={(value) => setContact((f) => ({ ...f, city: value }))} />
               </div>
               <div className="space-y-1.5">
                 <Label>{pack.valueLabel} (₹)</Label>

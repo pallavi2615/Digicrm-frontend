@@ -2,6 +2,8 @@
  * Pipeline — Kanban board of deals across the 14 pipeline stages.
  */
 
+import { useCustomForm } from "@/hooks/use-custom-form";
+import { CustomFormFields } from "@/components/forms/CustomFormFields";
 import { defineRoute } from "@/lib/router-compat";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@/lib/react-data-client";
@@ -45,6 +47,7 @@ function PipelinePage() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<any>(null);
   const [form, setForm] = useState<any>(emptyForm);
+  const dynamicFields = useCustomForm({ formKey: "re_deals", open, recordId: editing?.id, stored: editing?.custom_fields });
 
   const { data: deals = [], isLoading } = useQuery({ queryKey: ["re-deals"], queryFn: () => listDeals() });
   const { data: leads = [] } = useQuery({ queryKey: ["re-leads"], queryFn: () => listLeads() });
@@ -72,6 +75,7 @@ function PipelinePage() {
       next_action_at: form.next_action_at || null,
     };
     try {
+      Object.assign(body, dynamicFields.getPayload());
       if (editing) await updateDeal(editing.id, body);
       else await createDeal(body);
       toast.success(editing ? "Deal updated" : "Deal created");
@@ -91,7 +95,7 @@ function PipelinePage() {
           <h2 className="text-xl font-bold">Deal Pipeline</h2>
           <p className="text-sm text-muted-foreground">Drag cards across stages · click to edit</p>
         </div>
-        <Button onClick={() => { setEditing(null); setForm(emptyForm); setOpen(true); }}>
+        <Button intent="primary" onClick={() => { setEditing(null); setForm(emptyForm); setOpen(true); }}>
           <Plus className="h-4 w-4 mr-1" />New Deal
         </Button>
       </div>
@@ -152,9 +156,10 @@ function PipelinePage() {
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent formLayout>
           <DialogHeader><DialogTitle>{editing ? "Edit Deal" : "New Deal"}</DialogTitle></DialogHeader>
           <div className="space-y-3">
+            <label className="text-xs font-medium">Client <span className="text-destructive" aria-hidden="true">*</span></label>
             <Select value={String(form.client_id)} onValueChange={(v) => setForm({ ...form, client_id: v })}>
               <SelectTrigger><SelectValue placeholder="Select client *" /></SelectTrigger>
               <SelectContent>
@@ -189,9 +194,10 @@ function PipelinePage() {
             </div>
             <Textarea rows={2} placeholder="Notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
           </div>
+          <CustomFormFields controller={dynamicFields} title="Deal" />
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button onClick={save}>{editing ? "Save changes" : "Create Deal"}</Button>
+            <Button intent="secondary" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button intent="primary" onClick={save}>{editing ? "Save changes" : "Create Deal"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

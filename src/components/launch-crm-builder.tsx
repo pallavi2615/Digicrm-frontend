@@ -1,4 +1,5 @@
 // src/routes/_authenticated/launch-crm.tsx
+import { SearchableNativeSelect } from "@/components/ui/searchable-select";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Check, Globe2, Layers, Rocket, Loader2, Building2, ShieldCheck, Plus, Trash2 } from "lucide-react";
@@ -229,7 +230,7 @@ export default function LaunchCrmPage() {
   const selectField = (title: string, key: keyof LaunchConfig, options: { value: string; label: string }[]) => (
     <div className="space-y-2">
       <Label htmlFor={`launch-${key}`}>{title}</Label>
-      <select
+      <SearchableNativeSelect
         id={`launch-${key}`}
         className="h-10 w-full rounded-md border bg-background px-3 text-sm"
         value={String(config[key])}
@@ -238,7 +239,7 @@ export default function LaunchCrmPage() {
         {options.map((o) => (
           <option key={o.value} value={o.value}>{o.label}</option>
         ))}
-      </select>
+      </SearchableNativeSelect>
     </div>
   );
 
@@ -298,7 +299,7 @@ export default function LaunchCrmPage() {
                   value={countrySearch}
                   onChange={(e) => setCountrySearch(e.target.value)}
                 />
-                <select
+                <SearchableNativeSelect
                   aria-label="Operating country"
                   className="h-10 w-full rounded-md border bg-background px-3 text-sm"
                   value={config.country}
@@ -320,7 +321,7 @@ export default function LaunchCrmPage() {
                   ).map((c) => (
                     <option key={c.code} value={c.code}>{c.name}</option>
                   ))}
-                </select>
+                </SearchableNativeSelect>
               </div>
 
               {textField("currency", "Primary currency")}
@@ -487,7 +488,7 @@ export default function LaunchCrmPage() {
                           set("stages", config.stages.map((x, j) => (i === j ? e.target.value : x)))
                         }
                       />
-                      <Button
+                      <Button intent="delete"
                         aria-label={`Remove stage ${i + 1}`}
                         disabled={config.stages.length <= 2}
                         variant="ghost"
@@ -609,7 +610,7 @@ export default function LaunchCrmPage() {
 
           {/* Navigation Buttons */}
           <div className="flex flex-wrap justify-between gap-3 border-t pt-5">
-            <Button variant="ghost" disabled={step === 0 || busy} onClick={() => setStep((s) => s - 1)}>
+            <Button intent="secondary" variant="ghost" disabled={step === 0 || busy} onClick={() => setStep((s) => s - 1)}>
               <ArrowLeft className="h-4 w-4" /> Back
             </Button>
             

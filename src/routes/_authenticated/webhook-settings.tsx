@@ -124,7 +124,7 @@ function TenantRow({ t }: { t: RetrySetting }) {
             {t.tenant_name}{" "}
             <span className="text-xs text-muted-foreground font-normal">/{t.tenant_subdomain}</span>
           </span>
-          <Button size="sm" onClick={save} disabled={!dirty || mutation.isPending}>
+          <Button intent="primary" size="sm" onClick={save} disabled={!dirty || mutation.isPending}>
             <Save className="h-3 w-3 mr-1" />
             {mutation.isPending ? "Saving…" : "Save"}
           </Button>

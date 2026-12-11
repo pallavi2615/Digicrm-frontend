@@ -1,3 +1,5 @@
+import { useCustomForm } from "@/hooks/use-custom-form";
+import { CustomFormFields } from "@/components/forms/CustomFormFields";
 import { defineRoute } from "@/lib/router-compat";
 import { useQuery, useQueryClient } from "@/lib/react-data-client";
 import { useState } from "react";
@@ -29,6 +31,7 @@ function ITTicketsPage() {
   const [statusF, setStatusF] = useState("all");
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState<any>(null);
+  const dynamicFields = useCustomForm({ formKey: "it_tickets", open, recordId: edit?.id, stored: edit?.custom_fields });
   const empty = { project_id: "", title: "", description: "", priority: "medium", status: "open", type: "task", due_date: "" };
   const [form, setForm] = useState<any>(empty);
 
@@ -57,6 +60,7 @@ function ITTicketsPage() {
   });
 
   const save = async () => {
+    if (!form.title.trim()) return toast.error("Title is required");
     const payload: any = {
       title: form.title,
       description: form.description || null,
@@ -68,6 +72,7 @@ function ITTicketsPage() {
     };
 
     try {
+      Object.assign(payload, dynamicFields.getPayload());
       if (edit) {
         await apiFetch(`/api/v1/it/tickets/${edit.id}`, { method: "PUT", body: JSON.stringify(payload) });
       } else {
@@ -130,7 +135,7 @@ function ITTicketsPage() {
               {STATUS.map((s) => <SelectItem key={s} value={s} className="capitalize">{s.replace(/_/g, " ")}</SelectItem>)}
             </SelectContent>
           </Select>
-          <Button onClick={() => { setEdit(null); setForm(empty); setOpen(true); }}><Plus className="h-4 w-4 mr-1" /> New Ticket</Button>
+          <Button intent="primary" onClick={() => { setEdit(null); setForm(empty); setOpen(true); }}><Plus className="h-4 w-4 mr-1" /> New Ticket</Button>
         </div>
       </div>
 
@@ -164,10 +169,10 @@ function ITTicketsPage() {
       </Card>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent formLayout>
           <DialogHeader><DialogTitle>{edit ? "Edit Ticket" : "New Ticket"}</DialogTitle></DialogHeader>
           <div className="grid gap-3 md:grid-cols-2 py-2">
-            <Input className="md:col-span-2" placeholder="Title *" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+            <div className="md:col-span-2 space-y-1"><label className="text-sm font-medium">Title <span className="text-destructive" aria-hidden="true">*</span></label><Input className="md:col-span-2" placeholder="Title *" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
             <Select value={form.project_id} onValueChange={(v) => setForm({ ...form, project_id: v })}>
               <SelectTrigger><SelectValue placeholder="Project" /></SelectTrigger>
               <SelectContent>{projects.map((p: any) => <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>)}</SelectContent>
@@ -187,9 +192,10 @@ function ITTicketsPage() {
             <Input className="md:col-span-2" placeholder="Due date" type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} />
             <Textarea className="md:col-span-2" placeholder="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
           </div>
+          <CustomFormFields controller={dynamicFields} title="ITTicket" />
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button onClick={save} disabled={!form.title}>Save</Button>
+            <Button intent="secondary" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button intent="primary" onClick={save} disabled={!form.title}>Save</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

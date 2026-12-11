@@ -83,7 +83,7 @@ function FeatureMatrixPage() {
               : "No role assigned to your account."}
           </p>
         </div>
-        <Button size="sm" variant="outline" onClick={exportCsv}>
+        <Button intent="export" size="sm" variant="outline" onClick={exportCsv}>
           <Download className="mr-2 h-4 w-4" /> Export CSV
         </Button>
       </div>

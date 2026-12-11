@@ -2,6 +2,9 @@
  * Listings — simplified CRUD for properties (staff view).
  */
 
+import { CitySelect } from "@/components/forms/LocationSelect";
+import { useCustomForm } from "@/hooks/use-custom-form";
+import { CustomFormFields } from "@/components/forms/CustomFormFields";
 import { defineRoute } from "@/lib/router-compat";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@/lib/react-data-client";
@@ -47,6 +50,7 @@ function PropertiesPage() {
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState<any>(null);
   const [form, setForm] = useState<any>(empty);
+  const dynamicFields = useCustomForm({ formKey: "re_properties", open, recordId: edit?.id, stored: edit?.custom_fields });
 
   const { data: rows = [], isLoading } = useQuery({
     queryKey: ["re-properties", q],
@@ -62,6 +66,7 @@ function PropertiesPage() {
       area_sqft: form.area_sqft ? Number(form.area_sqft) : null,
     };
     try {
+      Object.assign(body, dynamicFields.getPayload());
       if (edit) await updateProperty(edit.id, body);
       else await createProperty(body);
       toast.success(edit ? "Property updated" : "Property added");
@@ -90,7 +95,7 @@ function PropertiesPage() {
         </div>
         <div className="flex items-center gap-2">
           <Input placeholder="Search title/city" value={q} onChange={(e) => setQ(e.target.value)} className="w-64" />
-          <Button onClick={() => { setEdit(null); setForm(empty); setOpen(true); }}>
+          <Button intent="primary" onClick={() => { setEdit(null); setForm(empty); setOpen(true); }}>
             <Plus className="h-4 w-4 mr-1" />Add Property
           </Button>
         </div>
@@ -145,10 +150,10 @@ function PropertiesPage() {
       </Card>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent formLayout>
           <DialogHeader><DialogTitle>{edit ? "Edit Property" : "New Property"}</DialogTitle></DialogHeader>
           <div className="grid gap-3 md:grid-cols-2 py-2">
-            <Input className="md:col-span-2" placeholder="Title *" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+            <div className="md:col-span-2 space-y-1"><label className="text-xs font-medium">Title <span className="text-destructive" aria-hidden="true">*</span></label><Input className="md:col-span-2" placeholder="Title *" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
             <Select value={form.property_type} onValueChange={(v) => setForm({ ...form, property_type: v })}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>{TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
@@ -157,15 +162,16 @@ function PropertiesPage() {
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>{STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
             </Select>
-            <Input placeholder="City" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+            <CitySelect value={form.city} onValueChange={(value) => setForm((f) => ({ ...f, city: value }))} />
             <Input placeholder="Location" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />
             <Input placeholder="Price" type="number" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} />
             <Input placeholder="Area (sqft)" type="number" value={form.area_sqft} onChange={(e) => setForm({ ...form, area_sqft: e.target.value })} />
             <Input placeholder="BHK" type="number" value={form.bhk} onChange={(e) => setForm({ ...form, bhk: e.target.value })} />
           </div>
+          <CustomFormFields controller={dynamicFields} title="Property" />
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button onClick={save} disabled={!form.title}>Save</Button>
+            <Button intent="secondary" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button intent="primary" onClick={save} disabled={!form.title}>Save</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

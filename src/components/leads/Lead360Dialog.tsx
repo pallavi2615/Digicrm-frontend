@@ -708,6 +708,7 @@
 
 
 
+import { formatDynamicValue } from "@/components/dynamic/ColumnCustomizer";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@/lib/react-data-client";
 import { apiFetch } from "@/lib/api";
@@ -1054,7 +1055,7 @@ export function Lead360Dialog({ leadId, open, onOpenChange, onEdit, onSchedule }
                       <Row icon={Briefcase} label="Designation">{p.designation || "—"}</Row>
                       <Row icon={Activity} label="Industry">{p.industry || "—"}</Row>
                       <Row icon={MapPin} label="Location">
-                        {[p.city, p.country].filter(Boolean).join(", ") || "—"}
+                        {[p.city, p.state, p.country].filter(Boolean).join(", ") || "—"}
                       </Row>
                       <Row icon={Users} label="Source"><span className="capitalize">{p.source || "—"}</span></Row>
                       <Row icon={User} label="Assigned To">
@@ -1080,6 +1081,7 @@ export function Lead360Dialog({ leadId, open, onOpenChange, onEdit, onSchedule }
                         </Badge>
                       </Row>
                       <Row icon={CalendarClock} label="Created">{fmtDateTime(p.created_at)}</Row>
+                      {(p.configured_fields ?? []).map((field: {key: string; label: string; value: unknown}) => <Row key={field.key} icon={Activity} label={field.label}>{formatDynamicValue(field.value)}</Row>)}
                     </div>
                   </Section>
 

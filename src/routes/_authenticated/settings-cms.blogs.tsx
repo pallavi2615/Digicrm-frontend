@@ -1,4 +1,5 @@
 
+import { SearchableNativeSelect } from "@/components/ui/searchable-select";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { defineRoute } from "@/lib/router-compat";
 import { RoleGuard, SUPER_ONLY } from "@/components/role-guard";
@@ -223,7 +224,7 @@ function BlogsPage() {
             </p>
           </div>
 
-          <Button size="sm" onClick={newPost}>
+          <Button intent="primary" size="sm" onClick={newPost}>
             <Plus className="h-4 w-4 mr-1" />
             New Article
           </Button>
@@ -239,7 +240,7 @@ function BlogsPage() {
             }}
           />
 
-          <select
+          <SearchableNativeSelect
             value={statusFilter}
             onChange={(e) => {
               setStatusFilter(e.target.value);
@@ -250,7 +251,7 @@ function BlogsPage() {
             <option value="all">All articles</option>
             <option value="published">Published</option>
             <option value="draft">Drafts</option>
-          </select>
+          </SearchableNativeSelect>
         </div>
 
         <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -566,7 +567,7 @@ function BlogCoverImageUpload({
               Change image
             </Button>
 
-            <Button
+            <Button intent="danger"
               type="button"
               size="sm"
               variant="ghost"
@@ -885,7 +886,7 @@ function PostEditor({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+      <DialogContent formLayout formSize="wide">
         <DialogHeader>
           <DialogTitle>{isNew ? "New Article" : "Edit Article"}</DialogTitle>
         </DialogHeader>
@@ -1067,11 +1068,11 @@ function PostEditor({
         </div>
 
         <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={onClose}>
+          <Button intent="secondary" variant="outline" onClick={onClose}>
             Cancel
           </Button>
 
-          <Button
+          <Button intent="primary"
             variant="outline"
             disabled={save.isPending}
             onClick={() => save.mutate("draft")}

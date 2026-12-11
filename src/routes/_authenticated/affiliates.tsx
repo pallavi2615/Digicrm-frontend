@@ -151,7 +151,7 @@ function AffiliatesAdmin() {
           <h1 className="text-2xl font-semibold flex items-center gap-2"><Users className="h-6 w-6" /> Affiliate Partners</h1>
           <p className="text-sm text-muted-foreground mt-1">Review applications, approve partners, and manage commission tiers.</p>
         </div>
-        <Button variant="outline" onClick={exportCsv}><Download className="h-4 w-4 mr-2" /> Export CSV</Button>
+        <Button intent="export" variant="outline" onClick={exportCsv}><Download className="h-4 w-4 mr-2" /> Export CSV</Button>
       </div>
 
       <AffiliateSettingsCard />
@@ -275,7 +275,7 @@ function EditDialog({ affiliate, onClose, onSave, saving }: {
   });
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent>
+      <DialogContent formLayout>
         <DialogHeader><DialogTitle>Edit {affiliate.name}</DialogTitle></DialogHeader>
         <div className="space-y-4">
           <div>
@@ -304,8 +304,8 @@ function EditDialog({ affiliate, onClose, onSave, saving }: {
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={() => onSave(form)} disabled={saving}>{saving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}Save</Button>
+          <Button intent="secondary" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button intent="primary" onClick={() => onSave(form)} disabled={saving}>{saving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}Save</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

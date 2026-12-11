@@ -2751,6 +2751,8 @@
 
 
 // src/routes/_authenticated/proposals.tsx
+import { useCustomForm } from "@/hooks/use-custom-form";
+import { CustomFormFields } from "@/components/forms/CustomFormFields";
 import { defineRoute } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@/lib/react-data-client";
 import { useMemo, useState } from "react";
@@ -2813,6 +2815,7 @@ const CURRENCIES = ["INR", "USD", "EUR", "GBP"] as const;
 const DEAL_STAGES: LeadStatus[] = ["new", "contacted", "qualified", "proposal_sent", "negotiation", "won", "lost"];
 
 interface Proposal {
+  custom_fields?: Record<string, unknown> | null;
   id: number; tenant_id: number; lead_id: number | null; title: string; description: string | null;
   amount: string; currency: string; status: string; valid_until: string | null; terms: string | null;
   public_token: string | null; probability: number; close_date: string | null; owner: string | null;
@@ -2889,6 +2892,7 @@ function ProposalsPage() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [editing, setEditing] = useState<Proposal | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const proposalFields = useCustomForm({ formKey: "proposals", open: formOpen, recordId: editing?.id, stored: editing?.custom_fields });
   const [viewing, setViewing] = useState<Proposal | null>(null);
   const [form, setForm] = useState<Form>(emptyForm);
   const [converting, setConverting] = useState<Proposal | null>(null);
@@ -2992,6 +2996,7 @@ function ProposalsPage() {
       const selectedLead = (leads ?? []).find((l) => l.id === leadId) ?? null;
 
       const basePayload = {
+        ...proposalFields.getPayload(),
         lead_id: leadId, title: form.title.trim(), description: form.description || null,
         amount: Number(form.amount || 0), currency: form.currency || "GBP",
         valid_until: form.valid_until || null, terms: form.terms || null,
@@ -3094,7 +3099,7 @@ function ProposalsPage() {
           </div>
         </div>
         {perms.canCreate("proposals") && (
-          <Button className="h-9 rounded-lg bg-blue-600 text-white shadow-sm hover:bg-blue-700" onClick={openCreate}>
+          <Button intent="primary" className="h-9 rounded-lg bg-blue-600 text-white shadow-sm hover:bg-blue-700" onClick={openCreate}>
             <Plus className="mr-2 h-4 w-4" /> New proposal
           </Button>
         )}
@@ -3134,8 +3139,8 @@ function ProposalsPage() {
                       {loadTemplate.isPending && loadTemplate.variables?.id === t.id && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />} Use
                     </Button>
                   )}
-                  {(t.created_by != null && String(t.created_by) === user?.id || isAdmin) && (
-                    <Button size="icon" variant="ghost" className="h-8 w-8 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25" title="Delete" onClick={() => deleteTemplate.mutate(t.id)}><Trash2 className="h-4 w-4" /></Button>
+                  {perms.canDelete("proposals") && (t.created_by != null && String(t.created_by) === user?.id || isAdmin) && (
+                    <Button intent="delete" size="icon" variant="ghost" className="h-8 w-8 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25" title="Delete" onClick={() => deleteTemplate.mutate(t.id)}><Trash2 className="h-4 w-4" /></Button>
                   )}
                 </div>
               </div>
@@ -3214,7 +3219,7 @@ function ProposalsPage() {
                   {perms.canEdit("proposals") && (p.approval_status ?? "pending") !== "pending" && !canConvert(p) && (
                     <Button size="sm" variant="outline" className="h-8 rounded-lg border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/20" onClick={() => requestApproval.mutate(p)} disabled={requestApproval.isPending}><Clock className="mr-1.5 h-3.5 w-3.5" /> Request approval</Button>
                   )}
-                  {isAdmin && p.approval_status === "pending" && (
+                  {isAdmin && perms.canEdit("proposals") && p.approval_status === "pending" && (
                     <>
                       <Button size="sm" className="h-8 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => approveProposal.mutate(p.id)} disabled={approveProposal.isPending}><ShieldCheck className="mr-1.5 h-3.5 w-3.5" /> Approve</Button>
                       <Button size="sm" variant="outline" className="h-8 rounded-lg border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-500/40 dark:text-rose-300 dark:hover:bg-rose-500/10" onClick={() => rejectProposal.mutate(p.id)} disabled={rejectProposal.isPending}>Reject</Button>
@@ -3223,9 +3228,9 @@ function ProposalsPage() {
                   {perms.canEdit("proposals") && canConvert(p) && p.lead_id && (
                     <Button size="sm" variant="outline" className="h-8 rounded-lg border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20" onClick={() => openConvert(p)}><ArrowRightLeft className="mr-1.5 h-3.5 w-3.5" />{p.pipeline_stage === "converted" ? "Update deal" : "Convert to deal"}</Button>
                   )}
-                  <Button size="icon" variant="ghost" className="h-8 w-8 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 dark:bg-blue-500/20 dark:text-blue-300 dark:hover:bg-blue-500/30" onClick={() => setViewing(p)} title="View"><Eye className="h-4 w-4" /></Button>
-                  {perms.canEdit("proposals") && <Button size="icon" variant="ghost" className="h-8 w-8 rounded-lg bg-slate-50 text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700" onClick={() => openEdit(p)} title="Edit"><Pencil className="h-4 w-4" /></Button>}
-                  {perms.canDelete("proposals") && <Button size="icon" variant="ghost" className="h-8 w-8 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25" onClick={() => del.mutate(p.id)} title="Delete"><Trash2 className="h-4 w-4" /></Button>}
+                  <Button intent="view" size="icon" variant="ghost" className="h-8 w-8 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 dark:bg-blue-500/20 dark:text-blue-300 dark:hover:bg-blue-500/30" onClick={() => setViewing(p)} title="View"><Eye className="h-4 w-4" /></Button>
+                  {perms.canEdit("proposals") && <Button intent="edit" size="icon" variant="ghost" className="h-8 w-8 rounded-lg bg-slate-50 text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700" onClick={() => openEdit(p)} title="Edit"><Pencil className="h-4 w-4" /></Button>}
+                  {perms.canDelete("proposals") && <Button intent="delete" size="icon" variant="ghost" className="h-8 w-8 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25" onClick={() => del.mutate(p.id)} title="Delete"><Trash2 className="h-4 w-4" /></Button>}
                 </div>
               </div>
             );
@@ -3235,20 +3240,21 @@ function ProposalsPage() {
 
       {/* ───────── Create / Edit Proposal Dialog ───────── */}
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className={`max-w-2xl ${DIALOG}`}>
+        <DialogContent formLayout formSize="wide">
           <DialogHeader>
             <DialogTitle>{editing ? "Edit proposal" : "New proposal"}</DialogTitle>
             <DialogDescription>Link the proposal to a qualified lead and track its forecast.</DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-1">
-            <div className="space-y-1.5"><Label className={FIELD_LABEL}>Title *</Label>
+          <div className={editing ? "space-y-4 py-1" : "grid min-w-0 gap-4 py-1 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]"}>
+            <div className={editing ? "space-y-4" : "grid min-w-0 gap-3 sm:grid-cols-2"}>
+            <div className={editing ? "space-y-1.5" : "min-w-0 space-y-1.5 sm:col-start-1 sm:row-start-1"}><Label className={FIELD_LABEL}>Title <span className="text-destructive" aria-hidden="true">*</span></Label>
               <Input className={FIELD} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="CRM implementation for Acme" />
             </div>
-            <div className="space-y-1.5"><Label className={FIELD_LABEL}>Description</Label>
+            <div className={editing ? "space-y-1.5" : "min-w-0 space-y-1.5 sm:col-span-2 sm:row-start-2"}><Label className={FIELD_LABEL}>Description</Label>
               <Textarea className="rounded-lg border-slate-200 dark:border-slate-700 dark:bg-slate-900/70" rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
             </div>
 
-            <div className="space-y-1.5"><Label className={FIELD_LABEL}>Template</Label>
+            <div className={editing ? "space-y-1.5" : "min-w-0 space-y-1.5 sm:col-start-2 sm:row-start-1"}><Label className={FIELD_LABEL}>Template</Label>
               <Select value={form.template_id} onValueChange={(v) => setForm({ ...form, template_id: v })}>
                 <SelectTrigger className={FIELD}><SelectValue placeholder="No template" /></SelectTrigger>
                 <SelectContent className="max-h-72">
@@ -3260,7 +3266,7 @@ function ProposalsPage() {
               </Select>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${editing ? "" : "sm:col-span-2"}`}>
               <div className="space-y-1.5"><Label className={FIELD_LABEL}>Related lead</Label>
                 <Select value={form.lead_id} onValueChange={(v) => setForm({ ...form, lead_id: v })}>
                   <SelectTrigger className={FIELD}><SelectValue placeholder="None" /></SelectTrigger>
@@ -3282,7 +3288,7 @@ function ProposalsPage() {
               </div>
             </div>
 
-            <div className={`grid grid-cols-2 gap-3 ${editing ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
+            <div className={`grid grid-cols-2 gap-3 ${editing ? "sm:grid-cols-4" : "sm:grid-cols-3 sm:col-span-2"}`}>
               {editing && (
                 <div className="col-span-2 space-y-1.5 sm:col-span-1"><Label className={FIELD_LABEL}>Status</Label>
                   <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v as Status })}>
@@ -3309,7 +3315,7 @@ function ProposalsPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${editing ? "" : "sm:col-span-2"}`}>
               <div className="space-y-1.5">
                 <Label className={FIELD_LABEL}>Close date</Label>
                 <DatePicker value={form.close_date} onChange={(val) => setForm({ ...form, close_date: val })} placeholder="Select close date" />
@@ -3320,18 +3326,22 @@ function ProposalsPage() {
               </div>
             </div>
 
-            <Separator />
+            </div>
+            <div className={editing ? "space-y-4" : "flex min-w-0 flex-col gap-2 lg:border-l lg:pl-4"}>
+            <Separator className={editing ? undefined : "lg:hidden"} />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-sm font-semibold text-slate-800 dark:text-white">Proposal document</p>
                 <p className="text-xs text-muted-foreground">Write the full document below.</p>
               </div>
             </div>
-            <Textarea className="rounded-lg border-slate-200 dark:border-slate-700 dark:bg-slate-900/70" rows={8} value={form.terms} onChange={(e) => setForm({ ...form, terms: e.target.value })} placeholder="Proposal content — write your own." />
+            <Textarea className={`rounded-lg border-slate-200 dark:border-slate-700 dark:bg-slate-900/70 ${editing ? "" : "lg:min-h-0 lg:flex-1"}`} rows={8} value={form.terms} onChange={(e) => setForm({ ...form, terms: e.target.value })} placeholder="Proposal content — write your own." />
+            </div>
           </div>
+          <CustomFormFields controller={proposalFields} title="Proposal" />
           <DialogFooter className="gap-2">
-            <Button variant="outline" className="rounded-lg" onClick={() => setFormOpen(false)}>Cancel</Button>
-            <Button className="rounded-lg bg-blue-600 text-white hover:bg-blue-700" onClick={() => save.mutate()} disabled={save.isPending}>
+            <Button intent="secondary" variant="outline" className="rounded-lg" onClick={() => setFormOpen(false)}>Cancel</Button>
+            <Button intent="primary" className="rounded-lg bg-blue-600 text-white hover:bg-blue-700" onClick={() => save.mutate()} disabled={save.isPending}>
               {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {editing ? "Save changes" : "Create proposal"}
             </Button>
@@ -3402,7 +3412,7 @@ function ProposalsPage() {
 
       {/* ───────── Convert to deal ───────── */}
       <Dialog open={!!converting} onOpenChange={(o) => !o && setConverting(null)}>
-        <DialogContent className={`max-w-md ${DIALOG}`}>
+        <DialogContent formLayout>
           <DialogHeader>
             <DialogTitle>{converting?.pipeline_stage === "converted" ? "Update pipeline deal" : "Convert to pipeline deal"}</DialogTitle>
             <DialogDescription>Pushes this proposal's outcome onto its linked lead — updates the lead's pipeline stage and value.</DialogDescription>
@@ -3423,8 +3433,8 @@ function ProposalsPage() {
             </div>
           </div>
           <DialogFooter className="gap-2">
-            <Button variant="outline" className="rounded-lg" onClick={() => setConverting(null)}>Cancel</Button>
-            <Button className="rounded-lg bg-blue-600 text-white hover:bg-blue-700" onClick={() => convert.mutate()} disabled={convert.isPending}>
+            <Button intent="secondary" variant="outline" className="rounded-lg" onClick={() => setConverting(null)}>Cancel</Button>
+            <Button intent="primary" className="rounded-lg bg-blue-600 text-white hover:bg-blue-700" onClick={() => convert.mutate()} disabled={convert.isPending}>
               {convert.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {converting?.pipeline_stage === "converted" ? "Update deal" : "Update lead"}
             </Button>

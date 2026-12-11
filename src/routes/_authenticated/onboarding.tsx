@@ -1629,6 +1629,7 @@
 // }
 
 /// src/routes/onboarding.tsx
+import { SearchableNativeSelect } from "@/components/ui/searchable-select";
 import { defineRoute, useNavigate } from "@/lib/router-compat";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -1643,7 +1644,62 @@ import { apiFetch } from "@/lib/api";
 
 // ⭐ Types
 type Country = { name: string; currency: string; timezone: string; timezones?: string[]; language: string; languages?: string[]; phone_code: string; date_format?: string; };
-type ModuleMaster = { key: string; name: string; description: string; icon: string; category: string; is_core: boolean; default_enabled: boolean; dependencies: string[]; parent_key?: string; children?: ModuleMaster[]; };
+type ModuleMaster = { key: string; name: string; description: string; icon: string; category: string; is_core: boolean; is_always_on: boolean; default_enabled: boolean; dependencies: string[]; parent_key?: string; children?: ModuleMaster[]; };
+type IndustryConfig = { modules: string[]; template_default_modules: string[]; mandatory_modules: string[]; available_modules: ModuleMaster[]; pipeline_stages: string[]; business_types: string[]; module_category: string };
+const requiredModule = (m: ModuleMaster) => m.is_always_on;
+const uniqueStages = (values: string[]) => {
+  const seen = new Set<string>();
+  return values.map(s => s.trim()).filter(s => {
+    const key = s.toLowerCase();
+    if (!s || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+// Same hierarchy rules as the server; the server remains authoritative.
+function resolveSelection(rows: ModuleMaster[], requested: string[]) {
+  const byKey = new Map(rows.map(m => [m.key, m]));
+  const selected = new Set(requested.filter(k => byKey.has(k)));
+  rows.filter(requiredModule).forEach(m => selected.add(m.key));
+  let changed = true;
+  while (changed) {
+    const size = selected.size;
+    for (const key of selected) {
+      const m = byKey.get(key)!;
+      if (m.parent_key && byKey.has(m.parent_key)) selected.add(m.parent_key);
+      for (const dep of m.dependencies || []) if (byKey.has(dep)) selected.add(dep);
+    }
+    rows.forEach(m => { if (m.parent_key && selected.has(m.parent_key)) selected.add(m.key); });
+    changed = selected.size !== size;
+  }
+  return rows.filter(m => selected.has(m.key)).map(m => m.key);
+}
+// Removing a dependency also removes the selected groups that require it.
+// Otherwise expanding a surviving parent would silently select it again.
+function removeSelection(rows: ModuleMaster[], current: string[], key: string) {
+  const byKey = new Map(rows.map(m => [m.key, m]));
+  const selected = new Set(current);
+  const removed = new Set([key]);
+  let changed = true;
+  while (changed) {
+    const size = removed.size;
+    for (const mod of rows) {
+      if (!selected.has(mod.key)) continue;
+      if (mod.parent_key && removed.has(mod.parent_key)) removed.add(mod.key);
+      if (mod.dependencies?.some(dep => removed.has(dep))) {
+        let group: ModuleMaster | undefined = mod;
+        const visited = new Set<string>();
+        while (group && !visited.has(group.key)) {
+          visited.add(group.key);
+          removed.add(group.key);
+          group = group.parent_key ? byKey.get(group.parent_key) : undefined;
+        }
+      }
+    }
+    changed = removed.size !== size;
+  }
+  return resolveSelection(rows, current.filter(k => !removed.has(k)));
+}
 type Draft = { config: Record<string, any>; is_onboarded: boolean };
 
 const STEPS = ["Business & region", "Industry", "Modules", "Branding", "Team & automation"];
@@ -1669,7 +1725,11 @@ export function OnboardingPage() {
   const [step, setStep] = useState(0);
 
   const [countries, setCountries] = useState<Country[]>([]);
+  const [templateLoading, setTemplateLoading] = useState(false);
+  const [loadedIndustry, setLoadedIndustry] = useState("");
+  const templateRequest = useRef(0);
   const [allModules, setAllModules] = useState<ModuleMaster[]>([]);
+  const [templateDefaults, setTemplateDefaults] = useState<string[]>([]);
   const [availableIndustries, setAvailableIndustries] = useState<{ key: string; label: string }[]>([]);
 
   const [workspaceName, setWorkspaceName] = useState("");
@@ -1703,6 +1763,9 @@ export function OnboardingPage() {
   const countryData = useMemo(() => countries.find((c) => c.name === country), [countries, country]);
   const byKey = useMemo(() => Object.fromEntries(allModules.map((m) => [m.key, m])), [allModules]);
 
+  const requiredKeys = useMemo(() => new Set(resolveSelection(allModules, [])), [allModules]);
+  const templateDefaultKeys = useMemo(() => new Set(templateDefaults), [templateDefaults]);
+
   const modulesByCategory = useMemo(() => {
     const g: Record<string, ModuleMaster[]> = {};
     allModules.forEach((m) => {
@@ -1728,7 +1791,7 @@ export function OnboardingPage() {
     if (i === 1) payload = { industry, business_type: businessType };
     if (i === 2) payload = { modules };
     if (i === 3) payload = { primary_color: primaryColor, secondary_color: secondaryColor, record_name: recordName, record_name_plural: recordPlural, logo };
-    if (i === 4) payload = { requested_seats: parseInt(seats, 10), initial_team_name: teamName, pipeline_stages: stages };
+    if (i === 4) payload = { requested_seats: parseInt(seats, 10), initial_team_name: teamName, pipeline_stages: uniqueStages(stages), enable_followup_workflows: false, integrations: [] };
 
     if (targetTenantId) {
       return apiFetch(`/api/v1/tenant/${targetTenantId}/step-${i + 1}`, {
@@ -1772,10 +1835,9 @@ export function OnboardingPage() {
 
     (async () => {
       try {
-        const [draft, cs, ms, inds] = await Promise.all([
+        const [draft, cs, inds] = await Promise.all([
           fetchDraft(),
           api<Country[]>("/master/countries"),
-          api<ModuleMaster[]>("/master/modules"),
           api<{ key: string; label: string }[]>("/master/industries")
         ]);
         if (cancelled) return;
@@ -1787,7 +1849,6 @@ export function OnboardingPage() {
         }
 
         setCountries(cs);
-        setAllModules(ms);
         setAvailableIndustries(inds);
 
         const cfg = draft.config ?? {};
@@ -1807,14 +1868,30 @@ export function OnboardingPage() {
           setAddress(s1.business_address ?? "");
         }
 
-        if (s2) {
-          setIndustry(s2.industry ?? "");
-          setBusinessType(s2.business_type ?? "");
+        let restoredStep3 = false;
+        let restoredTemplate = false;
+        if (s2?.industry) {
+          try {
+            const template = await api<IndustryConfig>(`/master/industry-templates/${encodeURIComponent(s2.industry)}`);
+            if (cancelled) return;
+            setIndustry(s2.industry);
+            setLoadedIndustry(s2.industry);
+            setAllModules(template.available_modules);
+            setTemplateDefaults(template.template_default_modules ?? []);
+            setBusinessTypes(template.business_types);
+            setBusinessType(s2.business_type ?? "");
+            const saved = Array.isArray(s3?.modules) ? s3.modules : null;
+            const allowed = new Set(template.available_modules.map(m => m.key));
+            // An old draft with obsolete or foreign module keys must be reviewed in Step 3.
+            restoredStep3 = saved !== null && saved.every((k: string) => allowed.has(k));
+            setModules(resolveSelection(template.available_modules, restoredStep3 ? saved! : template.modules));
+            setStages(uniqueStages(restoredStep3 && s5?.pipeline_stages?.length ? s5.pipeline_stages : template.pipeline_stages));
+            restoredTemplate = true;
+          } catch (e: any) {
+            if (cancelled) return;
+            toast.error(e.message || "Select the industry template again");
+          }
         }
-
-        const core = ms.filter((m: any) => m.is_core).map((m: any) => m.key);
-        const initial: string[] = s3?.modules?.length ? s3.modules : ms.filter((m: any) => m.is_core || m.default_enabled).map((m: any) => m.key);
-        setModules(Array.from(new Set([...core, ...initial])));
 
         if (s4) {
           setPrimaryColor(s4.primary_color ?? "#4f46e5");
@@ -1827,10 +1904,9 @@ export function OnboardingPage() {
         if (s5) {
           setSeats(String(s5.requested_seats ?? 5));
           setTeamName(s5.initial_team_name ?? "");
-          if (s5.pipeline_stages?.length) setStages(s5.pipeline_stages);
         }
 
-        setStep(!s1 ? 0 : !s2 ? 1 : !s3 ? 2 : !s4 ? 3 : LAST);
+        setStep(!s1 ? 0 : !restoredTemplate ? 1 : !restoredStep3 ? 2 : !s4 ? 3 : LAST);
       } catch (e: any) {
         if (cancelled) return;
         toast.error(e.message || "Could not load onboarding");
@@ -1839,55 +1915,45 @@ export function OnboardingPage() {
       }
     })();
 
-    return () => { cancelled = true; };
+    return () => { cancelled = true; templateRequest.current++; };
   }, [targetTenantId]);
 
   const handleIndustryChange = async (selectedKey: string) => {
+    if (selectedKey === loadedIndustry && industry === selectedKey) return;
+    const request = ++templateRequest.current;
     setIndustry(selectedKey);
+    setLoadedIndustry("");
+    setTemplateLoading(true);
+    setAllModules([]);
+    setTemplateDefaults([]);
+    setModules([]);
+    setStages([]);
+    setBusinessTypes([]);
+    setBusinessType("");
     try {
-      const template = await api(`/master/industry-templates/${selectedKey}`);
-      if (template.modules?.length) setModules(template.modules);
-      if (template.pipeline_stages?.length) setStages(template.pipeline_stages);
-      if (template.business_types?.length) {
-        setBusinessTypes(template.business_types);
-        setBusinessType("");
-      } else {
-        setBusinessTypes([]);
-      }
+      const template = await api<IndustryConfig>(`/master/industry-templates/${encodeURIComponent(selectedKey)}`);
+      if (request !== templateRequest.current) return;
+      setAllModules(template.available_modules);
+      setTemplateDefaults(template.template_default_modules ?? []);
+      setModules(resolveSelection(template.available_modules, template.modules));
+      setStages(uniqueStages(template.pipeline_stages));
+      setBusinessTypes(template.business_types);
+      setLoadedIndustry(selectedKey);
       toast.success("Industry template applied!");
-    } catch (err) {
-      toast.error("Failed to load industry template");
+    } catch (err: any) {
+      if (request !== templateRequest.current) return;
+      toast.error(err.message || "Failed to load industry template");
+    } finally {
+      if (request === templateRequest.current) setTemplateLoading(false);
     }
   };
 
   const toggleModule = (key: string) => {
     const m = byKey[key];
-    if (!m || m.is_core) return;
-    setModules((cur) => {
-      const set = new Set(cur);
-      if (set.has(key)) {
-        set.delete(key);
-        if (m.children) m.children.forEach(c => set.delete(c.key));
-        let changed = true;
-        while (changed) {
-          changed = false;
-          for (const k of Array.from(set)) {
-            if (byKey[k]?.dependencies?.some((d) => !set.has(d))) {
-              if (!byKey[k].is_core) { set.delete(k); changed = true; }
-            }
-          }
-        }
-      } else {
-        const add = (k: string) => {
-          if (set.has(k)) return;
-          set.add(k);
-          const mod = byKey[k];
-          if (mod?.children) mod.children.forEach((c: any) => add(c.key));
-          mod?.dependencies?.forEach(add);
-        };
-        add(key);
-      }
-      return Array.from(set);
+    if (!m || requiredKeys.has(m.key)) return;
+    setModules(cur => {
+      if (!cur.includes(key)) return resolveSelection(allModules, [...cur, key]);
+      return removeSelection(allModules, cur, key);
     });
   };
 
@@ -1901,11 +1967,11 @@ export function OnboardingPage() {
   };
 
   const seatsNum = parseInt(seats, 10);
-  const cleanStages = stages.map((s) => s.trim()).filter(Boolean);
+  const cleanStages = uniqueStages(stages);
   const canNext = [
     workspaceName.trim().length >= 2 && !!country,
-    !!industry && !!businessType,
-    modules.length > 0,
+    !!industry && !!businessType && loadedIndustry === industry && !templateLoading,
+    loadedIndustry === industry && !templateLoading && modules.length > 0,
     !!primaryColor && !!secondaryColor && !!recordName.trim() && !!recordPlural.trim(),
     seatsNum >= 1 && cleanStages.length > 0,
   ][step];
@@ -1913,7 +1979,8 @@ export function OnboardingPage() {
   const next = async () => {
     setSaving(true);
     try {
-      await saveStep(step);
+      const result = await saveStep(step);
+      if (step === 2 && result?.config?.step3?.modules) setModules(result.config.step3.modules);
       setStep((s) => s + 1);
     } catch (e: any) {
       toast.error(e.message || "Could not save this step");
@@ -1971,14 +2038,14 @@ export function OnboardingPage() {
             </div>
             <div className="space-y-1.5">
               <Label>Country *</Label>
-              <select className="flex h-10 w-full rounded-md border px-3 py-2 text-sm" value={country} onChange={(e) => {
+              <SearchableNativeSelect className="flex h-10 w-full rounded-md border px-3 py-2 text-sm" value={country} onChange={(e) => {
                 setCountry(e.target.value);
                 const c = countries.find(x => x.name === e.target.value);
                 if (c) { setCurrency(c.currency); setTimezone(c.timezone); setLanguage(c.language); setPhoneCode(c.phone_code); setDateFormat(c.date_format || "DD/MM/YYYY"); }
               }}>
                 <option value="" disabled>Select country</option>
                 {countries.map(c => <option key={c.name} value={c.name}>{c.name}</option>)}
-              </select>
+              </SearchableNativeSelect>
             </div>
             {countryData && (
               <div className="grid gap-3 sm:grid-cols-3">
@@ -2027,12 +2094,13 @@ export function OnboardingPage() {
               );
             })}
           </div>
+          {templateLoading && <p className="text-sm text-muted-foreground">Loading industry modules…</p>}
           <div className="space-y-1.5 mt-6 max-w-md">
             <Label>Business type *</Label>
-            <select className="flex h-10 w-full rounded-md border px-3 py-2 text-sm" value={businessType} onChange={(e) => setBusinessType(e.target.value)} disabled={!industry || businessTypes.length === 0}>
+            <SearchableNativeSelect className="flex h-10 w-full rounded-md border px-3 py-2 text-sm" value={businessType} onChange={(e) => setBusinessType(e.target.value)} disabled={!industry || businessTypes.length === 0}>
               <option value="" disabled>Select business type</option>
               {businessTypes.map(b => <option key={b} value={b}>{b}</option>)}
-            </select>
+            </SearchableNativeSelect>
           </div>
         </div>
       )}
@@ -2048,14 +2116,25 @@ export function OnboardingPage() {
                     {list.map((m) => {
                       const isSelected = modules.includes(m.key);
                       return (
-                        <div key={m.key} onClick={() => !m.is_core && toggleModule(m.key)} className={`flex items-start gap-3 rounded-lg border p-3 transition-all ${m.is_core ? "cursor-not-allowed bg-muted/10 border-border/60" : "cursor-pointer hover:border-blue-400"} ${isSelected ? "border-blue-500 bg-blue-50/10 ring-1 ring-blue-500" : "border-border"}`}>
+                        <div key={m.key} onClick={() => !requiredKeys.has(m.key) && toggleModule(m.key)} className={`flex items-start gap-3 rounded-lg border p-3 transition-all ${requiredKeys.has(m.key) ? "cursor-not-allowed bg-muted/10 border-border/60" : "cursor-pointer hover:border-blue-400"} ${isSelected ? "border-blue-500 bg-blue-50/10 ring-1 ring-blue-500" : "border-border"}`}>
                           <div className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${isSelected ? "border-blue-500 bg-blue-500 text-white" : "border-gray-300 bg-background"}`}>
                             {isSelected && <Check className="h-3 w-3" />}
                           </div>
                           <div className="flex-1">
                             <span className="font-semibold text-[13px]">{m.name}</span>
-                            {m.is_core && <Badge variant="secondary" className="ml-2 text-[9px] h-4 py-0">Core</Badge>}
+                            {(requiredKeys.has(m.key) || templateDefaultKeys.has(m.key)) && <Badge variant="secondary" className="ml-2 text-[9px] h-4 py-0" title={requiredKeys.has(m.key) ? "Always on" : "Industry default — can be deselected"}>Required</Badge>}
                             <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2">{m.description || "Standard CRM"}</p>
+                            {allModules.filter(child => child.parent_key === m.key).length > 0 && (
+                              <div className="mt-2 space-y-1 border-l pl-2">
+                                {allModules.filter(child => child.parent_key === m.key).map(child => (
+                                  <div key={child.key} className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                                    {modules.includes(child.key) && <Check className="h-3 w-3 text-emerald-500" />}
+                                    {child.name}
+                                    {templateDefaultKeys.has(child.key) && <Badge variant="secondary" className="text-[9px] h-4 py-0" title="Industry default — follows its module group">Required</Badge>}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         </div>
                       );
@@ -2075,7 +2154,7 @@ export function OnboardingPage() {
                   <div><p className="text-2xl font-bold">{modules.length}</p><p className="text-[11px] text-muted-foreground">Modules</p></div>
                   <div className="text-right"><p className="text-2xl font-bold">{seats}</p><p className="text-[11px] text-muted-foreground">Seats</p></div>
                 </div>
-                <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
+                <div className="space-y-2 max-h-75 overflow-y-auto pr-1">
                   {modules.map(key => {
                     const mod = byKey[key];
                     if (!mod) return null;
@@ -2122,7 +2201,7 @@ export function OnboardingPage() {
                   <div key={i} draggable onDragStart={() => onDragStart(i)} onDragOver={(e) => onDragOver(e, i)} className="flex gap-2 items-center">
                     <GripVertical className="h-4 w-4 text-muted-foreground cursor-move" />
                     <Input ref={(el) => { stageRefs.current[i] = el; }} value={s} onChange={(e) => setStages((xs) => xs.map((x, idx) => (idx === i ? e.target.value : x)))} />
-                    <Button type="button" variant="ghost" size="icon" onClick={() => setStages((xs) => xs.filter((_, idx) => idx !== i))}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                    <Button intent="delete" type="button" variant="ghost" size="icon" onClick={() => setStages((xs) => xs.filter((_, idx) => idx !== i))}><Trash2 className="h-4 w-4 text-destructive" /></Button>
                   </div>
                 ))}
                 <Button type="button" variant="outline" size="sm" onClick={addStage} className="mt-2"><Plus className="mr-2 h-4 w-4" /> Add stage</Button>
@@ -2133,9 +2212,9 @@ export function OnboardingPage() {
       )}
 
       <div className="flex items-center justify-between mt-8">
-        <Button variant="ghost" disabled={step === 0 || saving} onClick={() => setStep((s) => s - 1)}><ArrowLeft className="mr-2 h-4 w-4" /> Back</Button>
+        <Button intent="secondary" variant="ghost" disabled={step === 0 || saving} onClick={() => setStep((s) => s - 1)}><ArrowLeft className="mr-2 h-4 w-4" /> Back</Button>
         {step < LAST ? (
-          <Button disabled={!canNext || saving} onClick={next} className="bg-blue-600 hover:bg-blue-700 text-white">{saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Save & continue <ArrowRight className="ml-2 h-4 w-4" /></Button>
+          <Button intent="primary" disabled={!canNext || saving} onClick={next} className="bg-blue-600 hover:bg-blue-700 text-white">{saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Save & continue <ArrowRight className="ml-2 h-4 w-4" /></Button>
         ) : (
           <Button disabled={!canNext || saving} onClick={launch} className="bg-blue-600 hover:bg-blue-700 text-white">{saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Rocket className="mr-2 h-4 w-4" />} Launch CRM</Button>
         )}

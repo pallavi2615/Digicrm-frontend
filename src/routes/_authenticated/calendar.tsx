@@ -1,3 +1,5 @@
+import { useCustomForm } from "@/hooks/use-custom-form";
+import { CustomFormFields } from "@/components/forms/CustomFormFields";
 import { defineRoute } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@/lib/react-data-client";
 import { apiFetch } from "@/lib/api";
@@ -177,6 +179,7 @@ function TaskMeetingCalendarPage() {
   const perms = usePermissions();
   const [selected, setSelected] = useState<Date | null>(null);
   const [mode, setMode] = useState<"meeting" | "task">("meeting");
+  const dynamicFields = useCustomForm({ formKey: mode === "meeting" ? "meetings" : "tasks", open: !!selected });
   const [title, setTitle] = useState("");
   const [details, setDetails] = useState("");
   const [time, setTime] = useState("10:00");
@@ -246,6 +249,7 @@ function TaskMeetingCalendarPage() {
         return apiFetch<Meeting>("/api/v1/meetings", {
           method: "POST",
           body: JSON.stringify({
+            ...dynamicFields.getPayload(),
             title: title.trim(),
             description: details || null,
             agenda: null,
@@ -264,6 +268,7 @@ function TaskMeetingCalendarPage() {
       return apiFetch<Task>("/api/v1/tasks", {
         method: "POST",
         body: JSON.stringify({
+            ...dynamicFields.getPayload(),
           title: title.trim(),
           description: details || null,
           status: "pending",
@@ -552,7 +557,7 @@ function TaskMeetingCalendarPage() {
                     </Button>
                   )}
                 </div>
-                <div className="space-y-1.5"><Label>Title</Label>
+                <div className="space-y-1.5"><Label>Title <span className="text-destructive" aria-hidden="true">*</span></Label>
                   <Input className={DETAIL_INPUT} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={mode === "meeting" ? "Demo call with Acme" : "Send pricing sheet"} />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
@@ -567,6 +572,7 @@ function TaskMeetingCalendarPage() {
             )}
           </div>
 
+          {canAdd && <CustomFormFields controller={dynamicFields} title={mode === "meeting" ? "Meeting" : "Task"} />}
           <DialogFooter className="px-8 py-4 border-t border-border/60 bg-background/60 backdrop-blur flex items-center justify-between sm:justify-between">
             <Button variant="outline" className={BTN_PILL} onClick={() => setSelected(null)}>
               <X className="mr-2 h-4 w-4" /> Close

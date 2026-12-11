@@ -322,7 +322,7 @@ function SettingsPage() {
               <Input value={phone} onChange={(e) => setPhone(e.target.value)} />
             </div>
           </div>
-          <Button onClick={() => saveProfile.mutate()} disabled={saveProfile.isPending}>
+          <Button intent="primary" onClick={() => saveProfile.mutate()} disabled={saveProfile.isPending}>
             {saveProfile.isPending ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             ) : (
@@ -341,7 +341,7 @@ function SettingsPage() {
         <Card className="shadow-card">
           <CardHeader className="flex flex-row items-center justify-between gap-3 flex-wrap">
             <CardTitle className="text-base">Team Members</CardTitle>
-            <Button size="sm" onClick={() => setInviteOpen(true)}>
+            <Button intent="primary" size="sm" onClick={() => setInviteOpen(true)}>
               <UserPlus className="mr-2 h-4 w-4" /> Invite user
             </Button>
           </CardHeader>
@@ -564,7 +564,7 @@ function SettingsPage() {
         <Card className="shadow-card">
           <CardHeader className="flex flex-row items-center justify-between gap-3 flex-wrap">
             <CardTitle className="text-base">Role change history</CardTitle>
-            <Button
+            <Button intent="export"
               size="sm"
               variant="outline"
               onClick={exportAudit}
@@ -777,7 +777,7 @@ function InviteUserDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
-      <DialogContent className="max-w-md">
+      <DialogContent formLayout>
         {result ? (
           <>
             <DialogHeader>
@@ -885,7 +885,7 @@ function InviteUserDialog({
             </div>
 
             <DialogFooter>
-              <Button variant="outline" onClick={handleClose}>
+              <Button intent="secondary" variant="outline" onClick={handleClose}>
                 Cancel
               </Button>
               <Button onClick={() => invite.mutate()} disabled={!canSubmit || invite.isPending}>
@@ -1109,7 +1109,7 @@ function AutoFollowupSection() {
           </>
         )}
 
-        <Button onClick={handleSave} disabled={updateMutation.isPending}>
+        <Button intent="primary" onClick={handleSave} disabled={updateMutation.isPending}>
           {updateMutation.isPending ? (
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
           ) : (

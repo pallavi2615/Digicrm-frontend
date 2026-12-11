@@ -1,4 +1,5 @@
 // src/routes/_authenticated/fintech.commissions.tsx
+import { SearchableNativeSelect } from "@/components/ui/searchable-select";
 import { useState } from "react";
 import { defineRoute } from "@/lib/router-compat";
 import { Wallet, IndianRupee, Clock, AlertTriangle } from "lucide-react";
@@ -53,7 +54,7 @@ function CommissionsPage() {
         <Card>
           <div className="px-4 py-3 border-b font-semibold text-sm">By agent</div>
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <table className="crm-table w-full">
               <thead className="bg-muted/40"><tr>
                 <th className={th}>Agent</th><th className={th}>Commissions</th><th className={th}>Expected</th>
                 <th className={th}>Net expected</th><th className={th}>Received</th><th className={th}>Pending</th>
@@ -77,10 +78,10 @@ function CommissionsPage() {
 
       <Card>
         <div className="p-4 border-b flex flex-wrap gap-2 items-center">
-          <select className={inputCls + " !w-auto"} value={status} onChange={(e) => setStatus(e.target.value)}>
+          <SearchableNativeSelect className={inputCls + " !w-auto"} value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">All statuses</option>
             {["pending", "partial", "received", "disputed"].map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
-          </select>
+          </SearchableNativeSelect>
           <input type="number" className={inputCls + " !w-28"} placeholder="Agent ID" value={agentId} onChange={(e) => setAgentId(e.target.value)} />
           <input type="date" className={inputCls + " !w-auto"} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
           <span className="text-muted-foreground text-sm">to</span>
@@ -89,7 +90,7 @@ function CommissionsPage() {
         </div>
         {list.error && <div className="p-4"><ErrorBox message={list.error} /></div>}
         <div className="overflow-x-auto">
-          <table className="w-full">
+          <table className="crm-table w-full">
             <thead className="bg-muted/40"><tr>
               <th className={th}>Loan</th><th className={th}>Disbursed</th><th className={th}>Payout</th><th className={th}>Expected</th>
               <th className={th}>TDS</th><th className={th}>Net</th><th className={th}>Received</th><th className={th}>Status</th><th className={th}>Created</th><th className={th} />
@@ -174,7 +175,7 @@ function ReceivedModal({ c, onClose, onSaved }: { c: Commission | null; onClose:
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   }
   return (
-    <Modal open onClose={onClose} title="Record commission received"
+    <Modal formLayout open onClose={onClose} title="Record commission received"
       footer={<><button className={btnGhost} onClick={onClose}>Cancel</button><button className={btnPrimary} onClick={save} disabled={busy}>{busy ? "Saving…" : "Save"}</button></>}>
       {err && <ErrorBox message={err} />}
       <Notice tone="info">

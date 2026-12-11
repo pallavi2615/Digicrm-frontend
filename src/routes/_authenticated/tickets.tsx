@@ -1,3 +1,5 @@
+import { useCustomForm } from "@/hooks/use-custom-form";
+import { CustomFormFields } from "@/components/forms/CustomFormFields";
 import { defineRoute, Link } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@/lib/react-data-client";
 import { apiFetch, apiUpload } from "@/lib/api";
@@ -151,7 +153,7 @@ function readSavedTicketFilters(): SavedTicketFilters {
 }
 
 function TicketsPage() {
-  const { isAdmin, user } = useAuth();
+  const { isAdmin, user, isSuperAdmin, canManageTenantData } = useAuth();
   const roleValue = String((user as any)?.role ?? (user as any)?.role_name ?? (user as any)?.user_role ?? "").toLowerCase();
   const isManager = !isAdmin && (roleValue.includes("manager") || roleValue.includes("team_lead"));
   const isExecutive = !isAdmin && !isManager;
@@ -395,7 +397,7 @@ function TicketsPage() {
     const q = search.trim().toLowerCase();
     const start = dateFrom ? new Date(`${dateFrom}T00:00:00`) : null;
     const end = dateTo ? new Date(`${dateTo}T23:59:59.999`) : null;
-    const scopeTickets = canViewTeam
+    const scopeTickets = isSuperAdmin ? tickets : canViewTeam
       ? tickets.filter((t) => ticketScope === "my" ? Number(t.assigned_to) === currentUserId : Number(t.assigned_to) !== currentUserId)
       : tickets.filter((t) => Number(t.assigned_to) === currentUserId);
     return scopeTickets.filter((t) => {
@@ -420,7 +422,7 @@ function TicketsPage() {
         String(t.id).includes(q)
       );
     });
-  }, [tickets, canViewTeam, ticketScope, currentUserId, status, priority, urgency, search, dateFrom, dateTo, slaBreachedOnly]);
+  }, [tickets, isSuperAdmin, canViewTeam, ticketScope, currentUserId, status, priority, urgency, search, dateFrom, dateTo, slaBreachedOnly]);
 
   const activeFilterCount =
     (status !== "all" ? 1 : 0) +
@@ -507,12 +509,12 @@ function TicketsPage() {
           </h1>
           <p className="text-sm text-muted-foreground mt-1">Support inbox</p>
         </div>
-        <Button onClick={() => setShowNew(true)}>
+        {canManageTenantData && <Button intent="primary" onClick={() => setShowNew(true)}>
           <Plus className="h-4 w-4 mr-2" /> New Ticket
-        </Button>
+        </Button>}
       </div>
 
-      {canViewTeam && (
+      {canViewTeam && !isSuperAdmin && (
         <div className="inline-flex rounded-2xl border bg-card p-1.5 shadow-sm dark:border-slate-700">
           {([
             { key: "my", label: "My Tickets" },
@@ -579,7 +581,7 @@ function TicketsPage() {
                 type="button"
                 variant="outline"
                 className="h-10 rounded-xl border-slate-200 bg-white px-4 font-medium text-slate-800 shadow-sm hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:hover:bg-slate-800"
-                disabled={selectedTicketIds.size === 0 || bulkSaving}
+                disabled={!canManageTenantData || selectedTicketIds.size === 0 || bulkSaving}
                 onClick={() => setBulkActionsOpen((open) => !open)}
                 aria-expanded={bulkActionsOpen}
                 aria-controls="ticket-bulk-actions"
@@ -646,7 +648,7 @@ function TicketsPage() {
                   )}
                   <div className="flex items-center justify-between gap-2 border-t border-slate-100 p-2 dark:border-slate-800">
                     <Button type="button" variant="ghost" size="sm" className="h-8 px-2" onClick={() => { setSelectedTicketIds(new Set()); setBulkActionsOpen(false); }}>Clear</Button>
-                    <Button type="button" className="h-8 rounded-lg bg-blue-600 px-3 text-white hover:bg-blue-700" onClick={async () => { await applyBulkChanges(); setBulkActionsOpen(false); }} disabled={bulkSaving || (bulkAction === "assign" && (!bulkActionValue || bulkAssigneesLoading))}>
+                    <Button intent="primary" type="button" className="h-8 rounded-lg bg-blue-600 px-3 text-white hover:bg-blue-700" onClick={async () => { await applyBulkChanges(); setBulkActionsOpen(false); }} disabled={bulkSaving || (bulkAction === "assign" && (!bulkActionValue || bulkAssigneesLoading))}>
                       {bulkSaving ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null} Save Changes
                     </Button>
                   </div>
@@ -828,7 +830,7 @@ function TicketsPage() {
                             <button
                               type="button"
                               aria-label={`Change status for ticket ${t.ticket_number}`}
-                              disabled={updateTicketField.isPending && updateTicketField.variables?.id === t.id}
+                              disabled={!canManageTenantData || (updateTicketField.isPending && updateTicketField.variables?.id === t.id)}
                               className={`inline-flex h-7 items-center rounded-full border px-2.5 text-xs font-medium capitalize transition-opacity hover:opacity-80 disabled:cursor-wait disabled:opacity-60 ${STATUS_COLORS[t.status] ?? "bg-muted text-foreground border-border"}`}
                             >
                               {t.status}
@@ -859,7 +861,7 @@ function TicketsPage() {
                             <button
                               type="button"
                               aria-label={`Change priority for ticket ${t.ticket_number}`}
-                              disabled={updateTicketField.isPending && updateTicketField.variables?.id === t.id}
+                              disabled={!canManageTenantData || (updateTicketField.isPending && updateTicketField.variables?.id === t.id)}
                               className={`inline-flex h-7 items-center rounded-full border border-transparent px-2.5 text-xs font-medium capitalize transition-opacity hover:opacity-80 disabled:cursor-wait disabled:opacity-60 ${PRIORITY_COLORS[t.priority] ?? "bg-muted text-foreground"}`}
                             >
                               {t.priority}
@@ -890,7 +892,7 @@ function TicketsPage() {
                       </TableCell>
                       <TableCell onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-start gap-1.5">
-                          <Button
+                          <Button intent="view"
                             variant="ghost"
                             size="icon"
                             className="h-7 w-7 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 hover:text-blue-700 dark:bg-blue-500/20 dark:text-blue-300 dark:hover:bg-blue-500/30 dark:hover:text-blue-200"
@@ -900,8 +902,8 @@ function TicketsPage() {
                           >
                             <Eye className="h-3.5 w-3.5" />
                           </Button>
-                          {isAdmin ? (
-                            <Button
+                          {isAdmin && canManageTenantData ? (
+                            <Button intent="edit"
                               variant="ghost"
                               size="icon"
                               className="h-7 w-7 rounded-lg bg-slate-50 text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
@@ -923,7 +925,7 @@ function TicketsPage() {
                               <Pencil className="h-3.5 w-3.5" />
                             </Button>
                           )}
-                          {isAdmin && (
+                          {isAdmin && canManageTenantData && (
                             <Button
                               variant="ghost"
                               size="icon"
@@ -935,7 +937,7 @@ function TicketsPage() {
                               <ExternalLink className="h-3.5 w-3.5" />
                             </Button>
                           )}
-                          {isAdmin && (
+                          {isAdmin && canManageTenantData && (
                             <Button
                               type="button"
                               variant="ghost"
@@ -968,7 +970,7 @@ function TicketsPage() {
                             title="Mark as priority"
                             aria-label="Mark as priority"
                             onClick={() => togglePriorityMarker.mutate(t)}
-                            disabled={togglePriorityMarker.isPending}
+                            disabled={!canManageTenantData || togglePriorityMarker.isPending}
                           >
                             <Star className={`h-3.5 w-3.5 ${Boolean(t.custom_fields?.priority_marker) ? "fill-amber-400 text-amber-500" : ""}`} />
                           </Button>
@@ -1008,7 +1010,7 @@ function TicketsPage() {
         </CardContent>
       </Card>
 
-      {showNew && <NewTicketDialog onClose={() => setShowNew(false)} />}
+      {canManageTenantData && showNew && <NewTicketDialog onClose={() => setShowNew(false)} />}
       <Dialog open={!!reassignTicket} onOpenChange={(open) => { if (!open) setReassignTicket(null); }}>
         <DialogContent className="max-w-md">
           <DialogHeader><DialogTitle>Reassign Ticket {reassignTicket ? `#${reassignTicket.ticket_number}` : ""}</DialogTitle></DialogHeader>
@@ -1038,7 +1040,7 @@ function TicketsPage() {
         </DialogContent>
       </Dialog>
       <Dialog open={!!reopenTicket} onOpenChange={(open) => { if (!open) setReopenTicket(null); }}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent formLayout>
           <DialogHeader><DialogTitle>Reopen Ticket {reopenTicket ? `#${reopenTicket.ticket_number}` : ""}</DialogTitle></DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-1.5"><Label>Subject</Label><Input value={reopenTicket?.subject ?? ""} readOnly /></div>
@@ -1050,7 +1052,7 @@ function TicketsPage() {
             <p className="text-xs text-muted-foreground">The ticket will be marked Reopened, and this reason will be added to its existing description.</p>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setReopenTicket(null)}>Cancel</Button>
+            <Button intent="secondary" variant="outline" onClick={() => setReopenTicket(null)}>Cancel</Button>
             <Button disabled={!reopenTicket || !reopenReason.trim()} onClick={async () => {
               if (!reopenTicket || !reopenReason.trim()) return;
               try {
@@ -1070,7 +1072,7 @@ function TicketsPage() {
           onClose={() => setView360TicketId(null)}
         />
       )}
-      {isAdmin && editingTicket && (
+      {isAdmin && canManageTenantData && editingTicket && (
         <EditTicketDialog
           ticket={editingTicket}
           onClose={() => setEditingTicket(null)}
@@ -1119,6 +1121,7 @@ function SlaCell({ dueAt, breached, responded }: { dueAt: string | null; breache
 }
 
 function NewTicketDialog({ onClose }: { onClose: () => void }) {
+  const ticketFields = useCustomForm({ formKey: "tickets", open: true });
   const qc = useQueryClient();
   const { user } = useAuth();
   const [isDragging, setIsDragging] = useState(false);
@@ -1179,6 +1182,7 @@ function NewTicketDialog({ onClose }: { onClose: () => void }) {
   const create = useMutation({
     mutationFn: async () => {
       const body = new FormData();
+      body.append("configured_fields", JSON.stringify(ticketFields.getPayload().configured_fields));
       body.append("subject", form.subject.trim());
       body.append("description", form.description.trim());
       body.append("priority", form.priority);
@@ -1229,9 +1233,9 @@ function NewTicketDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent formLayout formSize="wide">
         <DialogHeader><DialogTitle>New Ticket</DialogTitle></DialogHeader>
-        <div className="space-y-5">
+        <div className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-3 lg:grid-cols-2">
           <div>
             <Label htmlFor="ticket-subject">Subject <span className="text-destructive">*</span></Label>
             <Input
@@ -1247,7 +1251,7 @@ function NewTicketDialog({ onClose }: { onClose: () => void }) {
             <Label htmlFor="ticket-description">Description</Label>
             <Textarea
               id="ticket-description"
-              rows={4}
+              rows={2}
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
               maxLength={5000}
@@ -1305,7 +1309,7 @@ function NewTicketDialog({ onClose }: { onClose: () => void }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 lg:col-span-2">
             <div className="space-y-1.5">
               <Label>Assigned To</Label>
               <Select value={form.assigned_to || "unassigned"} onValueChange={(v) => setForm({ ...form, assigned_to: v === "unassigned" ? "" : v })}>
@@ -1327,9 +1331,9 @@ function NewTicketDialog({ onClose }: { onClose: () => void }) {
             </div>
           </div>
 
-          <div className="border-t pt-4 space-y-3">
+          <div className="border-t pt-2 space-y-2 lg:col-span-2">
             <h3 className="text-sm font-semibold">Additional Information</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor="ticket-due-date">Due Date</Label>
                 <Input id="ticket-due-date" type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} />
@@ -1376,14 +1380,14 @@ function NewTicketDialog({ onClose }: { onClose: () => void }) {
             </div>
           </div>
 
-          <div className="border-t pt-4 space-y-2">
+          <div className="border-t pt-2 space-y-2 lg:col-span-2">
             <Label>Attachment</Label>
             <label
               htmlFor="ticket-attachments"
               onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
               onDragLeave={(e) => { e.preventDefault(); setIsDragging(false); }}
               onDrop={(e) => { e.preventDefault(); setIsDragging(false); addFiles(e.dataTransfer.files); }}
-              className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-6 text-center transition-colors ${isDragging ? "border-primary bg-primary/5" : "border-border hover:border-primary/60 hover:bg-muted/30"}`}
+              className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-2 text-center transition-colors ${isDragging ? "border-primary bg-primary/5" : "border-border hover:border-primary/60 hover:bg-muted/30"}`}
             >
               <input
                 id="ticket-attachments"
@@ -1397,11 +1401,11 @@ function NewTicketDialog({ onClose }: { onClose: () => void }) {
               <span className="mt-1 text-xs text-muted-foreground">Images, PDF, DOCX, XLSX, TXT or CSV · Max 10 MB per file</span>
             </label>
             {selectedFiles.length > 0 && (
-              <ul className="space-y-2">
+              <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {selectedFiles.map((file, index) => (
                   <li key={`${file.name}-${file.size}-${file.lastModified}`} className="flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm">
                     <span className="min-w-0 truncate">{file.name} <span className="text-xs text-muted-foreground">({(file.size / (1024 * 1024)).toFixed(2)} MB)</span></span>
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedFiles((current) => current.filter((_, i) => i !== index))}>Remove</Button>
+                    <Button intent="danger" type="button" variant="ghost" size="sm" onClick={() => setSelectedFiles((current) => current.filter((_, i) => i !== index))}>Remove</Button>
                   </li>
                 ))}
               </ul>
@@ -1409,9 +1413,10 @@ function NewTicketDialog({ onClose }: { onClose: () => void }) {
           </div>
         </div>
 
+        <CustomFormFields controller={ticketFields} title="Ticket" />
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={create.isPending}>Cancel</Button>
-          <Button
+          <Button intent="secondary" variant="outline" onClick={onClose} disabled={create.isPending}>Cancel</Button>
+          <Button intent="primary"
             onClick={() => create.mutate()}
             disabled={create.isPending || !form.subject.trim() || !form.requester_email.trim()}
           >
@@ -1445,6 +1450,7 @@ type TicketAttachment = {
 };
 
 function EditTicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () => void }) {
+  const ticketFields = useCustomForm({ formKey: "tickets", open: true, recordId: ticket.id, stored: ticket.custom_fields });
   const queryClient = useQueryClient();
   const [isDraggingAttachment, setIsDraggingAttachment] = useState(false);
   const [pendingAttachments, setPendingAttachments] = useState<File[]>([]);
@@ -1576,6 +1582,7 @@ function EditTicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () => 
       apiFetch(`/api/v1/tickets/${ticket.id}`, {
         method: "PUT",
         body: JSON.stringify({
+          ...ticketFields.getPayload(),
           subject: form.subject.trim(),
           description: form.description.trim() || null,
           requester_name: form.requester_name.trim() || null,
@@ -1606,11 +1613,11 @@ function EditTicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () => 
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent formLayout formSize="wide">
         <DialogHeader><DialogTitle>Edit Ticket #{ticket.ticket_number}</DialogTitle></DialogHeader>
         <div className="space-y-4">
           <div>
-            <Label>Subject</Label>
+            <Label>Subject <span className="text-destructive" aria-hidden="true">*</span></Label>
             <Input
               value={form.subject}
               onChange={(e) => setForm({ ...form, subject: e.target.value })}
@@ -1619,7 +1626,7 @@ function EditTicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () => 
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label>Requester email</Label>
+              <Label>Requester email <span className="text-destructive" aria-hidden="true">*</span></Label>
               <Input
                 type="email"
                 value={form.requester_email}
@@ -1771,7 +1778,7 @@ function EditTicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () => 
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
                       <a href={attachmentHref(attachment.file_url)} target="_blank" rel="noreferrer" aria-label={`View ${attachment.file_name}`} title="View attachment" className="rounded-md p-2 hover:bg-muted"><ExternalLink className="h-4 w-4" /></a>
-                      <Button type="button" variant="ghost" size="icon" aria-label={`Delete ${attachment.file_name}`} title="Delete attachment" className="h-8 w-8 text-destructive hover:bg-destructive/10" onClick={() => deleteAttachment(attachment)}>
+                      <Button intent="delete" type="button" variant="ghost" size="icon" aria-label={`Delete ${attachment.file_name}`} title="Delete attachment" className="h-8 w-8 text-destructive hover:bg-destructive/10" onClick={() => deleteAttachment(attachment)}>
                         <Trash2 className="h-4 w-4" />
                       </Button>
                     </div>
@@ -1818,9 +1825,10 @@ function EditTicketDialog({ ticket, onClose }: { ticket: Ticket; onClose: () => 
             )}
           </div>
         </div>
+        <CustomFormFields controller={ticketFields} title="Ticket" />
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button
+          <Button intent="secondary" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button intent="primary"
             onClick={() => update.mutate()}
             disabled={update.isPending || !form.subject.trim() || !form.requester_email.trim()}
           >

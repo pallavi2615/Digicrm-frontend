@@ -124,7 +124,7 @@ function OrdersPage() {
         </div>
         <div className="flex items-center gap-2">
           <Input placeholder="Search customer/order#" value={q} onChange={(e) => setQ(e.target.value)} className="w-64" />
-          <Button onClick={openNew}><Plus className="h-4 w-4 mr-1" /> New</Button>
+          <Button intent="primary" onClick={openNew}><Plus className="h-4 w-4 mr-1" /> New</Button>
         </div>
       </div>
 
@@ -149,8 +149,8 @@ function OrdersPage() {
                 <TableCell><Badge variant={r.status === "confirmed" || r.status === "fulfilled" ? "default" : "secondary"}>{r.status}</Badge></TableCell>
                 <TableCell>₹{Number(r.total).toLocaleString()}</TableCell>
                 <TableCell className="text-right">
-                  <Button variant="ghost" size="icon" onClick={() => openEdit(r)}><Pencil className="h-4 w-4" /></Button>
-                  {isAdmin && <Button variant="ghost" size="icon" onClick={() => del(r.id)}><Trash2 className="h-4 w-4" /></Button>}
+                  <Button intent="edit" variant="ghost" size="icon" onClick={() => openEdit(r)}><Pencil className="h-4 w-4" /></Button>
+                  {isAdmin && <Button intent="delete" variant="ghost" size="icon" onClick={() => del(r.id)}><Trash2 className="h-4 w-4" /></Button>}
                 </TableCell>
               </TableRow>
             ))}
@@ -159,7 +159,7 @@ function OrdersPage() {
       </Card>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+        <DialogContent formLayout>
           <DialogHeader><DialogTitle>{edit ? `Edit ${edit.order_no}` : "New Quote / Order"}</DialogTitle></DialogHeader>
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
@@ -182,7 +182,7 @@ function OrdersPage() {
             <div className="border rounded-lg p-3 space-y-2">
               <div className="flex items-center justify-between">
                 <p className="font-medium text-sm">Line Items</p>
-                <Button size="sm" variant="outline" onClick={addItem}><Plus className="h-3 w-3 mr-1" /> Add Line</Button>
+                <Button intent="primary" size="sm" variant="outline" onClick={addItem}><Plus className="h-3 w-3 mr-1" /> Add Line</Button>
               </div>
               {items.length === 0 && <p className="text-xs text-muted-foreground text-center py-2">No items — click "Add Line"</p>}
               {items.map((it, i) => (
@@ -210,8 +210,8 @@ function OrdersPage() {
             <Textarea placeholder="Notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button onClick={save}>{edit ? "Save" : "Create"}</Button>
+            <Button intent="secondary" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button intent="primary" onClick={save}>{edit ? "Save" : "Create"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -2,6 +2,9 @@
  * Clients & Buyers — CRUD for buyer records with KYC status.
  */
 
+import { CitySelect } from "@/components/forms/LocationSelect";
+import { useCustomForm } from "@/hooks/use-custom-form";
+import { CustomFormFields } from "@/components/forms/CustomFormFields";
 import { defineRoute } from "@/lib/router-compat";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@/lib/react-data-client";
@@ -46,6 +49,7 @@ function ClientsPage() {
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState<any>(null);
   const [form, setForm] = useState<any>(empty);
+  const dynamicFields = useCustomForm({ formKey: "re_clients", open, recordId: edit?.id, stored: edit?.custom_fields });
 
   const { data: rows = [], isLoading } = useQuery({
     queryKey: ["re-leads", q],
@@ -60,6 +64,7 @@ function ClientsPage() {
       budget_max: form.budget_max ? Number(form.budget_max) : null,
     };
     try {
+      Object.assign(body, dynamicFields.getPayload());
       if (edit) await updateLead(edit.id, body);
       else await createLead(body);
       toast.success(edit ? "Client updated" : "Client added");
@@ -104,7 +109,7 @@ function ClientsPage() {
             onChange={(e) => setQ(e.target.value)}
             className="w-64"
           />
-          <Button onClick={() => { setEdit(null); setForm(empty); setOpen(true); }}>
+          <Button intent="primary" onClick={() => { setEdit(null); setForm(empty); setOpen(true); }}>
             <Plus className="h-4 w-4 mr-1" />Add Client
           </Button>
         </div>
@@ -168,10 +173,10 @@ function ClientsPage() {
       </Card>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent formLayout>
           <DialogHeader><DialogTitle>{edit ? "Edit Client" : "New Client"}</DialogTitle></DialogHeader>
           <div className="grid gap-3 md:grid-cols-2 py-2">
-            <Input placeholder="Full name *" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />
+            <div className="space-y-1"><label className="text-xs font-medium">Full name <span className="text-destructive" aria-hidden="true">*</span></label><Input placeholder="Full name *" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></div>
             <Input placeholder="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
             <Input placeholder="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
             <Select value={form.kyc_status} onValueChange={(v) => setForm({ ...form, kyc_status: v })}>
@@ -182,13 +187,14 @@ function ClientsPage() {
             </Select>
             <Input placeholder="Budget min" type="number" value={form.budget_min} onChange={(e) => setForm({ ...form, budget_min: e.target.value })} />
             <Input placeholder="Budget max" type="number" value={form.budget_max} onChange={(e) => setForm({ ...form, budget_max: e.target.value })} />
-            <Input placeholder="Preferred city" value={form.preferred_city} onChange={(e) => setForm({ ...form, preferred_city: e.target.value })} />
+            <CitySelect placeholder="Preferred city" value={form.preferred_city} onValueChange={(value) => setForm((f) => ({ ...f, preferred_city: value }))} />
             <Input placeholder="Preferred location" value={form.preferred_location} onChange={(e) => setForm({ ...form, preferred_location: e.target.value })} />
             <Textarea className="md:col-span-2" placeholder="Requirements / notes" value={form.requirement} onChange={(e) => setForm({ ...form, requirement: e.target.value })} />
           </div>
+          <CustomFormFields controller={dynamicFields} title="Client" />
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button onClick={save} disabled={!form.full_name}>Save</Button>
+            <Button intent="secondary" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button intent="primary" onClick={save} disabled={!form.full_name}>Save</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

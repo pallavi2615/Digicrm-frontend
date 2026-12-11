@@ -5823,12 +5823,18 @@
 
 
 
+import { useCustomForm } from "@/hooks/use-custom-form";
+import { useColumnPreferences } from "@/hooks/use-column-preferences";
+import { ColumnCustomizer, ExtraColumnHeaders, ExtraColumnCells } from "@/components/dynamic/ColumnCustomizer";
+import { CustomFormFields } from "@/components/forms/CustomFormFields";
 import { defineRoute } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@/lib/react-data-client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch, apiUpload, apiDownload } from "@/lib/api";
+import { activeTenantId } from "@/lib/tenant-context";
 import { useAuth } from "@/hooks/use-auth";
-import { Country, State } from "country-state-city";
+import { CountrySelect, StateSelect, CitySelect } from "@/components/forms/LocationSelect";
+import { DesignationSelect } from "@/components/forms/DesignationSelect";
 import { useCurrency } from "@/hooks/use-currency";
 import { usePermissions } from "@/contexts/PermissionsContext";
 import { Button } from "@/components/ui/button";
@@ -5867,7 +5873,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   Loader2, Users, RefreshCw, Plus, Trash2, Upload, Download,
   Pencil, UserPlus, ChevronDown, Star,
-  CalendarClock, Filter, X, Search, Building2, Mail, Phone, User,
+  CalendarClock, Filter, X, Search, Mail, Phone, User,
   ArrowUp, ArrowDown, Minus, Flame, Sparkles, PhoneCall, BadgeCheck,
   FileText, Trophy, XCircle, MessageSquare, ChevronLeft, ChevronRight,
   ChevronsLeft, ChevronsRight, SlidersHorizontal, CalendarDays, Flag, CircleDot,
@@ -6051,6 +6057,7 @@ interface UpdateLeadPayload {
   industry: string;
   city: string;
   country: string;
+  state: string;
   designation: string;
   message: string;
   status: string;
@@ -6209,7 +6216,7 @@ function resolveLead(lead: Lead): Lead {
   };
 }
 
-function getExtra(lead: Lead, key: "industry" | "city" | "country"): string {
+function getExtra(lead: Lead, key: "industry" | "city" | "country" | "state"): string {
   const v = lead[key] ?? lead.custom_fields?.[key];
   return typeof v === "string" ? v : "";
 }
@@ -6241,6 +6248,7 @@ function toUpdatePayload(input: Lead): UpdateLeadPayload {
     industry: getExtra(lead, "industry"),
     city: getExtra(lead, "city"),
     country: getExtra(lead, "country"),
+    state: getExtra(lead, "state"),
     designation: lead.designation ?? "",
     message: lead.message ?? "",
     status: lead.status ?? "new",
@@ -6400,8 +6408,8 @@ function LeadsPage() {
   const isAdminOrManager = role === "admin" || role === "manager" || role === "sales_manager" || isSuperadmin;
   const isExecutive = !isAdminOrManager && role !== "";
 
-  const canWrite = true;
-  const canEditLead = true;
+  const canWrite = !authLoading && !isSuperadmin;
+  const canEditLead = canWrite;
   const currentUserId = user?.id ? Number(user.id) : null;
 const [editingStatusKey, setEditingStatusKey] = useState<string | null>(null);
 const [statusDraft, setStatusDraft] = useState("");
@@ -6457,22 +6465,20 @@ const renameLeadStatus = useMutation({
     setPage(0);
   }, [urlStatus]);
   const [priorityFilter, setPriorityFilter] = useState("all");
-  const [tenantFilter, setTenantFilter] = useState("all");
+  // Tenant scope is supplied globally by apiFetch via X-Tenant-ID.
+  const selectedTenantId = activeTenantId();
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState<CreateLeadPayload>(emptyForm);
-  const countries = useMemo(() => Country.getAllCountries(), []);
-  const selectedCountry = countries.find((country) => country.name === form.country);
-  const states = useMemo(
-    () => (selectedCountry ? State.getStatesOfCountry(selectedCountry.isoCode) : []),
-    [selectedCountry],
-  );
   const [viewingLead, setViewingLead] = useState<Lead | null>(null);
   const [viewLoading, setViewLoading] = useState(false);
   const [editingLead, setEditingLead] = useState<Lead | null>(null);
+  const columnPrefs = useColumnPreferences("leads", ["name","contact","status","priority","value","source",...(!isExecutive?["assigned_to"]:[]),...(isSuperadmin?["tenant"]:[])]);
+  const leadCreateFields = useCustomForm({ formKey: "leads", open: createOpen });
+  const leadEditFields = useCustomForm({ formKey: "leads", open: !!editingLead, recordId: editingLead?.id, stored: editingLead?.custom_fields });
   const [editForm, setEditForm] = useState<UpdateLeadPayload | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
@@ -6483,6 +6489,7 @@ const renameLeadStatus = useMutation({
   const [qualificationQueue, setQualificationQueue] = useState<Lead[]>([]);
 
   const [scheduleFor, setScheduleFor] = useState<Lead | null>(null);
+  const scheduleFields = useCustomForm({ formKey: "lead_schedules", open: !!scheduleFor });
   const [scheduleForm, setScheduleForm] = useState<ScheduleForm>(emptyScheduleForm);
   const [scheduleFile, setScheduleFile] = useState<File | null>(null);
   const scheduleFileRef = useRef<HTMLInputElement>(null);
@@ -6497,7 +6504,7 @@ const renameLeadStatus = useMutation({
   const pendingSelectAll = useRef(false);
 
   const { data: leadsData, isLoading, isFetching, error } = useQuery({
-    queryKey: ["leads", isSuperadmin, page, pageSize, search, statusFilter, priorityFilter, tenantFilter, dateFrom, dateTo],
+    queryKey: ["leads", isSuperadmin, page, pageSize, search, statusFilter, priorityFilter, selectedTenantId, dateFrom, dateTo],
     enabled: !authLoading,
     queryFn: async () => {
       const base = isSuperadmin ? "/api/v1/superadmin/leads" : "/api/v1/leads";
@@ -6512,7 +6519,6 @@ const renameLeadStatus = useMutation({
       if (dateFrom) params.append("from_date", dateFrom);
       if (dateTo) params.append("to_date", dateTo);
 
-      if (isSuperadmin && tenantFilter !== "all") params.append("tenant_id", tenantFilter);
 
       const res = await apiFetch<LeadsPaginatedResponse>(`${base}?${params.toString()}`);
 
@@ -6525,7 +6531,7 @@ const renameLeadStatus = useMutation({
     },
   });
   const { data: allLeadsItems, isFetching: loadingAll } = useQuery({
-    queryKey: ["leads", "all", isSuperadmin, search, statusFilter, priorityFilter, tenantFilter, dateFrom, dateTo],
+    queryKey: ["leads", "all", isSuperadmin, search, statusFilter, priorityFilter, selectedTenantId, dateFrom, dateTo],
     enabled: !authLoading && loadAllMode,
     queryFn: async () => {
       const base = isSuperadmin ? "/api/v1/superadmin/leads" : "/api/v1/leads";
@@ -6537,7 +6543,6 @@ const renameLeadStatus = useMutation({
         if (priorityFilter !== "all") params.append("priority", priorityFilter);
         if (dateFrom) params.append("from_date", dateFrom);
         if (dateTo) params.append("to_date", dateTo);
-        if (isSuperadmin && tenantFilter !== "all") params.append("tenant_id", tenantFilter);
         const res = await apiFetch<LeadsPaginatedResponse | Lead[]>(`${base}?${params.toString()}`);
         if (Array.isArray(res)) return res;
         all.push(...res.items);
@@ -6719,6 +6724,7 @@ const renameLeadStatus = useMutation({
 
   const createSchedule = useMutation({
     mutationFn: async ({ lead, form, file }: { lead: Lead; form: ScheduleForm; file: File | null }) => {
+      const configured = scheduleFields.getPayload();
       let attachment_url: string | undefined;
       let attachment_name: string | undefined;
       if (file) {
@@ -6735,6 +6741,7 @@ const renameLeadStatus = useMutation({
       return apiFetch("/api/v1/lead-schedules", {
         method: "POST",
         body: JSON.stringify({
+          ...configured,
           lead_id: lead.id,
           activity_type: form.activity_type,
           activity_label: typeLabel,
@@ -6803,6 +6810,7 @@ const renameLeadStatus = useMutation({
       const created = await apiFetch<Lead>("/api/v1/leads", {
         method: "POST",
         body: JSON.stringify({
+          ...leadCreateFields.getPayload(),
           ...payload,
           company: payload.company.trim(),
           company_name: payload.company.trim(),
@@ -6872,7 +6880,9 @@ const renameLeadStatus = useMutation({
       const saved = await apiFetch<Lead>(`/api/v1/leads/${id}`, {
         method: "PUT",
         body: JSON.stringify({
+          ...leadEditFields.getPayload(),
           ...payload,
+          state: undefined,
           company: payload.company.trim(),
           company_name: payload.company.trim(),
           estimated_value: numericValue,
@@ -6882,6 +6892,7 @@ const renameLeadStatus = useMutation({
             industry: payload.industry.trim(),
             city: payload.city.trim(),
             country: payload.country.trim(),
+            state: payload.state.trim(),
           },
         }),
       });
@@ -7096,12 +7107,12 @@ const renameLeadStatus = useMutation({
 
   useEffect(() => {
     setPage(0);
-  }, [search, statusFilter, priorityFilter, tenantFilter, dateFrom, dateTo, pageSize]);
+  }, [search, statusFilter, priorityFilter, selectedTenantId, dateFrom, dateTo, pageSize]);
 
   useEffect(() => {
     setSelectedIds(new Set());
     setLoadAllMode(false);
-  }, [search, statusFilter, priorityFilter, tenantFilter, dateFrom, dateTo, page, pageSize]);
+  }, [search, statusFilter, priorityFilter, selectedTenantId, dateFrom, dateTo, page, pageSize]);
 
   // all rows load hone ke baad sabko select kar do
   useEffect(() => {
@@ -7155,7 +7166,7 @@ const renameLeadStatus = useMutation({
     setSelectedIds(allSelected ? new Set() : new Set(items.map((l) => l.id)));
 
   const total = isSuperadmin ? items.length : stats?.total ?? items.length;
-  const colCount = (isSuperadmin ? 9 : isExecutive ? 7 : 8) + (canBulk ? 1 : 0);
+  const colCount = columnPrefs.visible.length + (canBulk ? 1 : 0) + ((canWrite || isSuperadmin) ? 1 : 0);
   const showLoading = isLoading || authLoading || (loadAllMode && loadingAll);
 
   const handleRefresh = () => {
@@ -7195,7 +7206,7 @@ const renameLeadStatus = useMutation({
         </div>
 
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-          <Button variant="outline" className="h-9 rounded-lg border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:hover:bg-slate-800" onClick={handleRefresh}>
+          <Button intent="outline" variant="outline" className="h-9 rounded-lg border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:hover:bg-slate-800" onClick={handleRefresh}>
             <RefreshCw className={`mr-2 h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
             Refresh
           </Button>
@@ -7209,7 +7220,7 @@ const renameLeadStatus = useMutation({
                 className="hidden"
                 onChange={handleFileSelected}
               />
-              <Button variant="outline" className="h-9 rounded-lg border-0 bg-violet-600 text-white shadow-sm hover:bg-violet-700 hover:text-white dark:border dark:border-violet-400/50 dark:bg-violet-600/30 dark:hover:bg-violet-600/50" onClick={() => setImportGuideOpen(true)} disabled={importLeads.isPending}>
+              <Button intent="import" variant="outline" className="h-9 rounded-lg border-0 bg-violet-600 text-white shadow-sm hover:bg-violet-700 hover:text-white dark:border dark:border-violet-400/50 dark:bg-violet-600/30 dark:hover:bg-violet-600/50" onClick={() => setImportGuideOpen(true)} disabled={importLeads.isPending}>
                 {importLeads.isPending ? (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 ) : (
@@ -7220,7 +7231,7 @@ const renameLeadStatus = useMutation({
             </>
           )}
 
-          <Button variant="outline" onClick={() => setExportOpen(true)} className="h-9 rounded-lg border-emerald-200 bg-emerald-50 text-emerald-700 shadow-sm hover:bg-emerald-100 hover:text-emerald-800 dark:border-emerald-500/50 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25 dark:hover:text-emerald-200" >
+          <Button intent="export" variant="outline" onClick={() => setExportOpen(true)} className="h-9 rounded-lg border-emerald-200 bg-emerald-50 text-emerald-700 shadow-sm hover:bg-emerald-100 hover:text-emerald-800 dark:border-emerald-500/50 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25 dark:hover:text-emerald-200" >
             {exportLeads.isPending ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             ) : (
@@ -7234,104 +7245,74 @@ const renameLeadStatus = useMutation({
           {canWrite && (
             <Dialog open={createOpen} onOpenChange={setCreateOpen}>
               <DialogTrigger asChild>
-                <Button className="h-9 rounded-lg bg-blue-600 text-white shadow-sm hover:bg-blue-700">
+                <Button intent="primary" className="h-9 rounded-lg bg-blue-600 text-white shadow-sm hover:bg-blue-700">
                   <Plus className="mr-2 h-4 w-4" />
                   Create Lead
                 </Button>
               </DialogTrigger>
-              <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+              <DialogContent formLayout>
                 <form onSubmit={handleCreateSubmit}>
                   <DialogHeader>
-                    <DialogTitle>Create Lead</DialogTitle>
+                    <DialogTitle className="flex items-center gap-2.5"><span className="crm-form-icon"><Users /></span>Create Lead</DialogTitle>
                     <DialogDescription>
                       Add a new lead manually. A company is created automatically if a company name is provided, and a contact is created if an email is provided.
                     </DialogDescription>
                   </DialogHeader>
 
-                  <div className="grid gap-4 py-4">
-                    <div className="grid gap-2">
-                      <Label htmlFor="name">Name</Label>
+                  <div className="crm-form-grid">
+                    {leadCreateFields.standardVisible("name") && <div className="grid min-w-0 content-start gap-1.5">
+                      <Label htmlFor="name">{leadCreateFields.standardLabel("name", "Name")}{leadCreateFields.standardRequired("name") && <span className="text-destructive"> *</span>}</Label>
                       <Input id="name" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Jane Doe" />
-                    </div>
+                    </div>}
 
-                    <div className="grid gap-2">
-                      <Label htmlFor="email">Email</Label>
-                      <Input id="email" type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="jane@example.com" />
-                    </div>
+                    {leadCreateFields.standardVisible("email") && <div className="grid min-w-0 content-start gap-1.5">
+                      <Label htmlFor="email">{leadCreateFields.standardLabel("email", "Email")}{leadCreateFields.standardRequired("email") && <span className="text-destructive"> *</span>}</Label>
+                      <Input id="email" type="email" required value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="jane@example.com" />
+                    </div>}
 
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <div className="grid gap-2">
-                        <Label htmlFor="phone">Phone</Label>
+                    <div className="contents">
+                      {leadCreateFields.standardVisible("phone") && <div className="grid min-w-0 content-start gap-1.5">
+                        <Label htmlFor="phone">{leadCreateFields.standardLabel("phone", "Phone")}{leadCreateFields.standardRequired("phone") && <span className="text-destructive"> *</span>}</Label>
                         <Input id="phone" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="9876543210" />
-                      </div>
-                      <div className="grid gap-2">
-                        <Label htmlFor="company">Company</Label>
+                      </div>}
+                      {leadCreateFields.standardVisible("company") && <div className="grid min-w-0 content-start gap-1.5">
+                        <Label htmlFor="company">{leadCreateFields.standardLabel("company", "Company")}{leadCreateFields.standardRequired("company") && <span className="text-destructive"> *</span>}</Label>
                         <Input id="company" value={form.company} onChange={(e) => setForm((f) => ({ ...f, company: e.target.value }))} placeholder="Acme Inc." />
-                      </div>
+                      </div>}
                     </div>
 
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                      <div className="grid gap-2">
-                        <Label htmlFor="industry">Industry</Label>
+                    <div className="contents">
+                      {leadCreateFields.standardVisible("industry") && <div className="grid min-w-0 content-start gap-1.5">
+                        <Label htmlFor="industry">{leadCreateFields.standardLabel("industry", "Industry")}{leadCreateFields.standardRequired("industry") && <span className="text-destructive"> *</span>}</Label>
                         <Input id="industry" value={form.industry} onChange={(e) => setForm((f) => ({ ...f, industry: e.target.value }))} placeholder="e.g. IT" />
-                      </div>
-                      <div className="grid gap-2">
-                        <Label htmlFor="country">Country</Label>
-                        <Select
-                          value={form.country}
-                          onValueChange={(value) => setForm((f) => ({ ...f, country: value, state: "", city: "" }))}
-                        >
-                          <SelectTrigger id="country"><SelectValue placeholder="Select country" /></SelectTrigger>
-                          <SelectContent className="max-h-60">
-                            {countries.map((country) => (
-                              <SelectItem key={country.isoCode} value={country.name}>
-                                {country.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="grid gap-2">
-                        <Label htmlFor="state">State</Label>
-                        <Select
-                          value={form.state}
-                          onValueChange={(value) => setForm((f) => ({ ...f, state: value, city: "" }))}
-                          disabled={!selectedCountry || states.length === 0}
-                        >
-                          <SelectTrigger id="state"><SelectValue placeholder="Select state" /></SelectTrigger>
-                          <SelectContent className="max-h-60">
-                            {states.map((state) => (
-                              <SelectItem key={state.isoCode} value={state.name}>
-                                {state.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
+                      </div>}
+                      {leadCreateFields.standardVisible("country") && <div className="grid min-w-0 content-start gap-1.5">
+                        <Label htmlFor="country">{leadCreateFields.standardLabel("country", "Country")}{leadCreateFields.standardRequired("country") && <span className="text-destructive"> *</span>}</Label>
+                        <CountrySelect id="country" value={form.country} required={leadCreateFields.standardRequired("country")} onValueChange={(value) => setForm((f) => ({ ...f, country: value, state: "", city: "" }))} />
+                      </div>}
+                      {leadCreateFields.standardVisible("state") && <div className="grid min-w-0 content-start gap-1.5">
+                        <Label htmlFor="state">{leadCreateFields.standardLabel("state", "State")}{leadCreateFields.standardRequired("state") && <span className="text-destructive"> *</span>}</Label>
+                        <StateSelect id="state" value={form.state} country={form.country} disabled={!form.country} required={leadCreateFields.standardRequired("state")} onValueChange={(value) => setForm((f) => ({ ...f, state: value, city: "" }))} />
+                      </div>}
                     </div>
 
-                    <div className="grid gap-2">
-                      <Label htmlFor="city">City</Label>
-                      <Input id="city" value={form.city} onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))} placeholder="Enter city" />
-                    </div>
+                    {leadCreateFields.standardVisible("city") && <div className="grid min-w-0 content-start gap-1.5">
+                      <Label htmlFor="city">{leadCreateFields.standardLabel("city", "City")}{leadCreateFields.standardRequired("city") && <span className="text-destructive"> *</span>}</Label>
+                      <CitySelect id="city" country={form.country} state={form.state} value={form.city} required={leadCreateFields.standardRequired("city")} onValueChange={(value) => setForm((f) => ({ ...f, city: value }))} onLocationChange={(location) => setForm((f) => ({ ...f, ...location }))} />
+                    </div>}
 
-                    <div className="grid gap-2">
-                      <Label htmlFor="designation">Designation</Label>
-                      <Input id="designation" value={form.designation} onChange={(e) => setForm((f) => ({ ...f, designation: e.target.value }))} placeholder="e.g. Marketing Manager" />
-                    </div>
+                    {leadCreateFields.standardVisible("designation") && <div className="grid min-w-0 content-start gap-1.5">
+                      <Label htmlFor="designation">{leadCreateFields.standardLabel("designation", "Designation")}{leadCreateFields.standardRequired("designation") && <span className="text-destructive"> *</span>}</Label>
+                      <DesignationSelect id="designation" value={form.designation} required={leadCreateFields.standardRequired("designation")} onValueChange={(value) => setForm((f) => ({ ...f, designation: value }))} />
+                    </div>}
 
-                    <div className="grid gap-2">
-                      <Label htmlFor="message">Message</Label>
-                      <Textarea id="message" value={form.message} onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))} placeholder="Interested in..." rows={3} />
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                      <div className="grid gap-2">
-                        <Label htmlFor="source">Source</Label>
+                    <div className="contents">
+                      {leadCreateFields.standardVisible("source") && <div className="grid min-w-0 content-start gap-1.5">
+                        <Label htmlFor="source">{leadCreateFields.standardLabel("source", "Source")}{leadCreateFields.standardRequired("source") && <span className="text-destructive"> *</span>}</Label>
                         <Input id="source" value={form.source} onChange={(e) => setForm((f) => ({ ...f, source: e.target.value }))} placeholder="manual" />
-                      </div>
-                      <div className="grid gap-2">
-                        <Label htmlFor="priority">Priority</Label>
+                      </div>}
+                      {leadCreateFields.standardVisible("priority") && <div className="grid min-w-0 content-start gap-1.5">
+                        <Label htmlFor="priority">{leadCreateFields.standardLabel("priority", "Priority")}{leadCreateFields.standardRequired("priority") && <span className="text-destructive"> *</span>}</Label>
                         <Select value={form.priority} onValueChange={(v) => setForm((f) => ({ ...f, priority: v }))}>
                           <SelectTrigger id="priority"><SelectValue placeholder="Priority" /></SelectTrigger>
                           <SelectContent>
@@ -7341,16 +7322,21 @@ const renameLeadStatus = useMutation({
                             <SelectItem value="urgent">Urgent</SelectItem>
                           </SelectContent>
                         </Select>
-                      </div>
-                      <div className="grid gap-2">
-                        <Label htmlFor="value">Value</Label>
+                      </div>}
+                      {leadCreateFields.standardVisible("value") && <div className="grid min-w-0 content-start gap-1.5">
+                        <Label htmlFor="value">{leadCreateFields.standardLabel("value", "Value")}{leadCreateFields.standardRequired("value") && <span className="text-destructive"> *</span>}</Label>
                         <Input id="value" type="text" inputMode="decimal" value={form.value} onChange={(e) => setForm((f) => ({ ...f, value: sanitizeNumericInput(e.target.value) }))} placeholder="0" />
-                      </div>
+                      </div>}
                     </div>
 
+                    {leadCreateFields.standardVisible("message") && <div className="grid min-w-0 content-start gap-1.5 crm-form-field-wide">
+                      <Label htmlFor="message">{leadCreateFields.standardLabel("message", "Message")}{leadCreateFields.standardRequired("message") && <span className="text-destructive"> *</span>}</Label>
+                      <Textarea id="message" value={form.message} onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))} placeholder="Interested in..." rows={3} />
+                    </div>}
+
                     {isAdminOrManager && (
-                      <div className="grid gap-2">
-                        <Label htmlFor="assigned_to">Assign To</Label>
+                      (leadCreateFields.standardVisible("assigned_to") && <div className="grid min-w-0 content-start gap-1.5 crm-form-field-wide">
+                        <Label htmlFor="assigned_to">{leadCreateFields.standardLabel("assigned_to", "Assign To")}{leadCreateFields.standardRequired("assigned_to") && <span className="text-destructive"> *</span>}</Label>
                         <Select value={form.assigned_to || "__self__"} onValueChange={(v) => setForm((f) => ({ ...f, assigned_to: v === "__self__" ? "" : v }))}>
                           <SelectTrigger id="assigned_to"><SelectValue placeholder="Assign to me (default)" /></SelectTrigger>
                           <SelectContent>
@@ -7362,13 +7348,14 @@ const renameLeadStatus = useMutation({
                             ))}
                           </SelectContent>
                         </Select>
-                      </div>
+                      </div>)
                     )}
                   </div>
 
+                  <CustomFormFields controller={leadCreateFields} title="Lead" />
                   <DialogFooter>
-                    <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
-                    <Button type="submit" disabled={createLead.isPending}>
+                    <Button intent="secondary" type="button" variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
+                    <Button intent="primary" type="submit" disabled={createLead.isPending}>
                       {createLead.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       Create Lead
                     </Button>
@@ -7432,7 +7419,7 @@ const renameLeadStatus = useMutation({
       <Card className="rounded-2xl border-slate-200/70 shadow-sm dark:border-slate-800 dark:bg-[#0b1226]">
         <CardContent className="p-3 sm:p-4">
           <div className="flex gap-3 flex-wrap mb-4">
-            <div className="relative w-full min-w-0 sm:min-w-64 sm:flex-1">
+            <div className="relative flex-1 min-w-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <Input
                 placeholder="Search name, email, phone..."
@@ -7441,6 +7428,7 @@ const renameLeadStatus = useMutation({
                 className="h-9 rounded-lg border-slate-200 bg-slate-50/60 pl-9 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder:text-slate-500"
               />
             </div>
+            <ColumnCustomizer controller={columnPrefs} />
 
             {canBulk && (
               <DropdownMenu>
@@ -7542,22 +7530,6 @@ const renameLeadStatus = useMutation({
               </DropdownMenu>
             )}
 
-            {isSuperadmin && (
-              <Select value={tenantFilter} onValueChange={(v) => setTenantFilter(v)}>
-                <SelectTrigger className="h-9 w-full rounded-lg border-slate-200 bg-white sm:w-48 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100">
-                  <span className="flex items-center gap-2">
-                    <Building2 className="h-4 w-4 text-slate-500 dark:text-slate-300" />
-                    <SelectValue placeholder="Tenant" />
-                  </span>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All tenants</SelectItem>
-                  {tenants?.map((t) => (
-                    <SelectItem key={t.id} value={String(t.id)}>{tenantLabel(t)}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
 
             <Button
               className="relative h-9 rounded-lg bg-blue-600 px-4 text-white shadow-sm hover:bg-blue-700 dark:border dark:border-violet-500 dark:bg-slate-900/80 dark:shadow-[0_0_0_3px_rgba(139,92,246,0.22)] dark:hover:bg-slate-800"
@@ -7683,7 +7655,7 @@ const renameLeadStatus = useMutation({
           )}
 
           <div className={`rounded-xl border border-slate-200/70 overflow-hidden dark:border-slate-800 ${loadAllMode ? "max-h-[65vh] overflow-y-auto" : ""}`}>
-            <Table className="min-w-225">
+            <Table className="w-full">
               <TableHeader>
                 <TableRow className="bg-slate-50 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60 dark:hover:bg-slate-900/60">
                   {canBulk && (
@@ -7722,7 +7694,7 @@ const renameLeadStatus = useMutation({
                             <div className="mt-0.5 text-xs text-muted-foreground">Load all leads into one scrollable table</div>
                           </button>
                           <div className="flex justify-end border-t border-slate-200 px-4 py-3 dark:border-slate-700">
-                            <Button variant="outline" size="sm" className="rounded-full" onClick={() => setSelectMenuOpen(false)}>
+                            <Button intent="secondary" variant="outline" size="sm" className="rounded-full" onClick={() => setSelectMenuOpen(false)}>
                               Cancel
                             </Button>
                           </div>
@@ -7730,15 +7702,16 @@ const renameLeadStatus = useMutation({
                       </Popover>
                     </TableHead>
                   )}
-                  <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">Name</TableHead>
-                  <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">Contact</TableHead>
-                  <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">Status</TableHead>
-                  <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">Priority</TableHead>
-                  <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">Value</TableHead>
-                  <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">Source</TableHead>
-                  {!isExecutive && <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">Assigned To</TableHead>}
-                  {isSuperadmin && <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">Tenant</TableHead>}
-                  {canWrite && <TableHead className="w-32 text-left font-medium text-slate-500 dark:text-slate-300">Actions</TableHead>}
+                  {columnPrefs.has("name") && <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">{columnPrefs.label("name", "Name")}</TableHead>}
+                  {columnPrefs.has("contact") && <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">{columnPrefs.label("contact", "Contact")}</TableHead>}
+                  {columnPrefs.has("status") && <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">{columnPrefs.label("status", "Status")}</TableHead>}
+                  {columnPrefs.has("priority") && <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">{columnPrefs.label("priority", "Priority")}</TableHead>}
+                  {columnPrefs.has("value") && <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">{columnPrefs.label("value", "Value")}</TableHead>}
+                  {columnPrefs.has("source") && <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">{columnPrefs.label("source", "Source")}</TableHead>}
+                  {!isExecutive && (columnPrefs.has("assigned_to") && <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">{columnPrefs.label("assigned_to", "Assigned To")}</TableHead>)}
+                  {isSuperadmin && (columnPrefs.has("tenant") && <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">{columnPrefs.label("tenant", "Tenant")}</TableHead>)}
+                  <ExtraColumnHeaders controller={columnPrefs} fixed={["name","contact","status","priority","value","source","assigned_to","tenant"]} />
+                      {(canWrite || isSuperadmin) && <TableHead className="w-32 text-left font-medium text-slate-500 dark:text-slate-300 crm-table-action">Actions</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -7794,7 +7767,7 @@ const renameLeadStatus = useMutation({
                           />
                         </TableCell>
                       )}
-                      <TableCell className="text-left">
+                      {columnPrefs.has("name") && <TableCell className="text-left">
                         <div className="flex items-center justify-start gap-3">
                           <div
                             className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${avatarColors[lead.id % avatarColors.length]}`}
@@ -7808,8 +7781,8 @@ const renameLeadStatus = useMutation({
                             )}
                           </div>
                         </div>
-                      </TableCell>
-                      <TableCell className="text-left">
+                      </TableCell>}
+                      {columnPrefs.has("contact") && <TableCell className="text-left">
                         <div className="flex items-center justify-start gap-1.5 text-sm text-slate-700 dark:text-slate-200">
                           <Mail className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                           {lead.email || "—"}
@@ -7820,10 +7793,10 @@ const renameLeadStatus = useMutation({
                             {lead.phone}
                           </div>
                         )}
-                      </TableCell>
+                      </TableCell>}
 
                       {/* ⭐ STATUS — clickable dropdown */}
-                      <TableCell className="text-left" onClick={(e) => e.stopPropagation()}>
+                      {columnPrefs.has("status") && <TableCell className="text-left" onClick={(e) => e.stopPropagation()}>
                         {canChangeStatus ? (
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -7955,10 +7928,10 @@ const renameLeadStatus = useMutation({
                         ) : (
                           <StatusBadge status={lead.status} labels={statusLabels} />
                         )}
-                      </TableCell>
+                      </TableCell>}
 
                       {/* ⭐ PRIORITY — clickable dropdown */}
-                      <TableCell className="text-left" onClick={(e) => e.stopPropagation()}>
+                      {columnPrefs.has("priority") && <TableCell className="text-left" onClick={(e) => e.stopPropagation()}>
                         {canQuickAct ? (
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -7985,22 +7958,22 @@ const renameLeadStatus = useMutation({
                         ) : (
                           <PriorityBadge priority={lead.priority} />
                         )}
-                      </TableCell>
-                      <TableCell className="text-left text-sm font-semibold text-slate-800 dark:text-white">
+                      </TableCell>}
+                      {columnPrefs.has("value") && <TableCell className="text-left text-sm font-semibold text-slate-800 dark:text-white">
                         {amount > 0 ? formatCurrency(amount) : "—"}
-                      </TableCell>
-                      <TableCell className="text-left">
+                      </TableCell>}
+                      {columnPrefs.has("source") && <TableCell className="text-left">
                         <span
                           className={`inline-block rounded-md px-2.5 py-0.5 text-xs font-medium capitalize ${sourceColors[(lead.source || "").toLowerCase()] || "bg-slate-100 text-slate-600"
                             }`}
                         >
                           {lead.source}
                         </span>
-                      </TableCell>
+                      </TableCell>}
 
                       {/* ⭐ ASSIGNED TO — searchable dropdown */}
                       {!isExecutive && (
-                        <TableCell className="text-left text-sm" onClick={(e) => e.stopPropagation()}>
+                        (columnPrefs.has("assigned_to") && <TableCell className="text-left text-sm" onClick={(e) => e.stopPropagation()}>
                           {canAssign ? (
                             <AssigneeCell
                               lead={lead}
@@ -8021,26 +7994,27 @@ const renameLeadStatus = useMutation({
                           ) : (
                             <span className="text-muted-foreground">—</span>
                           )}
-                        </TableCell>
+                        </TableCell>)
                       )}
 
                       {isSuperadmin && (
-                        <TableCell className="text-left">
+                        (columnPrefs.has("tenant") && <TableCell className="text-left">
                           <span className="inline-block rounded-md bg-teal-50 px-2.5 py-0.5 text-xs font-medium text-teal-600 dark:bg-teal-500/20 dark:text-teal-300">
                             {(() => {
                               const t = tenants?.find((t) => t.id === lead.tenant_id);
                               return t ? tenantLabel(t) : lead.tenant_id;
                             })()}
                           </span>
-                        </TableCell>
+                        </TableCell>)
                       )}
 
                       {/* ⭐ ACTIONS — only direct buttons, no dropdown */}
-                      {canWrite && (
-                        <TableCell className="text-left" onClick={(e) => e.stopPropagation()}>
+                      <ExtraColumnCells controller={columnPrefs} fixed={["name","contact","status","priority","value","source","assigned_to","tenant"]} record={lead} />
+                      {(canWrite || isSuperadmin) && (
+                        <TableCell className="text-left crm-table-action" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center justify-start gap-1.5">
                             {/* View 360° — now a direct button */}
-                            <Button
+                            <Button intent="view"
                               variant="ghost"
                               size="icon"
                               className="h-7 w-7 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 hover:text-blue-700 dark:bg-blue-500/20 dark:text-blue-300 dark:hover:bg-blue-500/30 dark:hover:text-blue-200"
@@ -8053,7 +8027,7 @@ const renameLeadStatus = useMutation({
 
                             {/* Edit — now a direct button */}
                            {canEditLead && (
-  <Button
+  <Button intent="edit"
     variant="ghost"
     size="icon"
     onClick={() => openEditFromRow(lead)}
@@ -8065,7 +8039,7 @@ const renameLeadStatus = useMutation({
                             {canQuickAct && (
                               <>
                                 {/* Schedule */}
-                                <Button
+                                <Button intent="schedule"
                                   variant="ghost"
                                   size="icon"
                                   className="h-7 w-7 rounded-lg bg-indigo-50 text-indigo-600 hover:bg-indigo-100 hover:text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300 dark:hover:bg-indigo-500/30 dark:hover:text-indigo-200"
@@ -8080,7 +8054,7 @@ const renameLeadStatus = useMutation({
                                 <Button
                                   variant="ghost"
                                   size="icon"
-                                  className={`h-7 w-7 rounded-lg ${isPrioritized
+                                  className={`crm-row-icon ${isPrioritized
                                     ? "bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/20 dark:hover:bg-amber-500/30"
                                     : "bg-slate-50 hover:bg-amber-50 dark:bg-slate-800 dark:hover:bg-slate-700"
                                     }`}
@@ -8269,54 +8243,58 @@ const renameLeadStatus = useMutation({
 
       {/* Edit Lead Dialog */}
       <Dialog open={!!editingLead} onOpenChange={(open) => { if (!open) closeEditDialog(); }}>
-        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogContent formLayout>
           {editingLead && editForm && (
             <form onSubmit={handleUpdateSubmit}>
-              <DialogHeader><DialogTitle>Edit Lead</DialogTitle></DialogHeader>
-              <div className="grid gap-4 py-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="edit-name">Name</Label>
+              <DialogHeader><DialogTitle className="flex items-center gap-2.5"><span className="crm-form-icon"><Pencil /></span>Edit Lead</DialogTitle></DialogHeader>
+              <div className="crm-form-grid">
+                {leadEditFields.standardVisible("name") && <div className="grid gap-2">
+                  <Label htmlFor="edit-name">{leadEditFields.standardLabel("name", "Name")}{leadEditFields.standardRequired("name") && <span className="text-destructive"> *</span>}</Label>
                   <Input id="edit-name" value={editForm.name} onChange={(e) => setEditForm((f) => f && { ...f, name: e.target.value })} placeholder="Jane Doe" />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="edit-email">Email</Label>
+                </div>}
+                {leadEditFields.standardVisible("email") && <div className="grid gap-2">
+                  <Label htmlFor="edit-email">{leadEditFields.standardLabel("email", "Email")}{leadEditFields.standardRequired("email") && <span className="text-destructive"> *</span>}</Label>
                   <Input id="edit-email" type="email" value={editForm.email} onChange={(e) => setEditForm((f) => f && { ...f, email: e.target.value })} placeholder="jane@example.com" />
-                </div>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div className="grid gap-2">
-                    <Label htmlFor="edit-phone">Phone</Label>
+                </div>}
+                <div className="contents">
+                  {leadEditFields.standardVisible("phone") && <div className="grid gap-2">
+                    <Label htmlFor="edit-phone">{leadEditFields.standardLabel("phone", "Phone")}{leadEditFields.standardRequired("phone") && <span className="text-destructive"> *</span>}</Label>
                     <Input id="edit-phone" value={editForm.phone} onChange={(e) => setEditForm((f) => f && { ...f, phone: e.target.value })} placeholder="9876543210" />
-                  </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="edit-company">Company</Label>
+                  </div>}
+                  {leadEditFields.standardVisible("company") && <div className="grid gap-2">
+                    <Label htmlFor="edit-company">{leadEditFields.standardLabel("company", "Company")}{leadEditFields.standardRequired("company") && <span className="text-destructive"> *</span>}</Label>
                     <Input id="edit-company" value={editForm.company} onChange={(e) => setEditForm((f) => f && { ...f, company: e.target.value })} placeholder="Acme Inc." />
-                  </div>
+                  </div>}
                 </div>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                  <div className="grid gap-2">
-                    <Label htmlFor="edit-industry">Industry</Label>
+                <div className="contents">
+                  {leadEditFields.standardVisible("industry") && <div className="grid gap-2">
+                    <Label htmlFor="edit-industry">{leadEditFields.standardLabel("industry", "Industry")}{leadEditFields.standardRequired("industry") && <span className="text-destructive"> *</span>}</Label>
                     <Input id="edit-industry" value={editForm.industry} onChange={(e) => setEditForm((f) => f && { ...f, industry: e.target.value })} placeholder="e.g. IT" />
-                  </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="edit-city">City</Label>
-                    <Input id="edit-city" value={editForm.city} onChange={(e) => setEditForm((f) => f && { ...f, city: e.target.value })} placeholder="e.g. Noida" />
-                  </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="edit-country">Country</Label>
-                    <Input id="edit-country" value={editForm.country} onChange={(e) => setEditForm((f) => f && { ...f, country: e.target.value })} placeholder="e.g. India" />
-                  </div>
+                  </div>}
+                  {leadEditFields.standardVisible("country") && <div className="grid gap-2">
+                    <Label htmlFor="edit-country">{leadEditFields.standardLabel("country", "Country")}{leadEditFields.standardRequired("country") && <span className="text-destructive"> *</span>}</Label>
+                    <CountrySelect id="edit-country" value={editForm.country} required={leadEditFields.standardRequired("country")} onValueChange={(value) => setEditForm((f) => f && { ...f, country: value, state: "", city: "" })} />
+                  </div>}
+                {leadEditFields.standardVisible("state") && <div className="grid gap-2">
+                  <Label htmlFor="edit-state">{leadEditFields.standardLabel("state", "State")}{leadEditFields.standardRequired("state") && <span className="text-destructive"> *</span>}</Label>
+                  <StateSelect id="edit-state" country={editForm.country} value={editForm.state} disabled={!editForm.country} required={leadEditFields.standardRequired("state")} onValueChange={(value) => setEditForm((f) => f && { ...f, state: value, city: "" })} />
+                </div>}
+                  {leadEditFields.standardVisible("city") && <div className="grid gap-2">
+                    <Label htmlFor="edit-city">{leadEditFields.standardLabel("city", "City")}{leadEditFields.standardRequired("city") && <span className="text-destructive"> *</span>}</Label>
+                    <CitySelect id="edit-city" country={editForm.country} state={editForm.state} value={editForm.city} required={leadEditFields.standardRequired("city")} onValueChange={(value) => setEditForm((f) => f && { ...f, city: value })} onLocationChange={(location) => setEditForm((f) => f && { ...f, ...location })} />
+                  </div>}
                 </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="edit-designation">Designation</Label>
-                  <Input id="edit-designation" value={editForm.designation} onChange={(e) => setEditForm((f) => f && { ...f, designation: e.target.value })} placeholder="e.g. Marketing Manager" />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="edit-message">Message</Label>
+                {leadEditFields.standardVisible("designation") && <div className="grid gap-2">
+                  <Label htmlFor="edit-designation">{leadEditFields.standardLabel("designation", "Designation")}{leadEditFields.standardRequired("designation") && <span className="text-destructive"> *</span>}</Label>
+                  <DesignationSelect id="edit-designation" value={editForm.designation} required={leadEditFields.standardRequired("designation")} onValueChange={(value) => setEditForm((f) => f && { ...f, designation: value })} />
+                </div>}
+                {leadEditFields.standardVisible("message") && <div className="grid gap-2 crm-form-field-wide">
+                  <Label htmlFor="edit-message">{leadEditFields.standardLabel("message", "Message")}{leadEditFields.standardRequired("message") && <span className="text-destructive"> *</span>}</Label>
                   <Textarea id="edit-message" value={editForm.message} onChange={(e) => setEditForm((f) => f && { ...f, message: e.target.value })} rows={3} />
-                </div>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                  <div className="grid gap-2">
-                    <Label htmlFor="edit-status">Status</Label>
+                </div>}
+                <div className="contents">
+                  {leadEditFields.standardVisible("status") && <div className="grid gap-2">
+                    <Label htmlFor="edit-status">{leadEditFields.standardLabel("status", "Status")}{leadEditFields.standardRequired("status") && <span className="text-destructive"> *</span>}</Label>
                     <Select value={editForm.status} onValueChange={(v) => setEditForm((f) => f && { ...f, status: v })}>
                       <SelectTrigger id="edit-status"><SelectValue placeholder="Status" /></SelectTrigger>
                       <SelectContent>
@@ -8327,9 +8305,9 @@ const renameLeadStatus = useMutation({
 ))}
                       </SelectContent>
                     </Select>
-                  </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="edit-priority">Priority</Label>
+                  </div>}
+                  {leadEditFields.standardVisible("priority") && <div className="grid gap-2">
+                    <Label htmlFor="edit-priority">{leadEditFields.standardLabel("priority", "Priority")}{leadEditFields.standardRequired("priority") && <span className="text-destructive"> *</span>}</Label>
                     <Select value={editForm.priority} onValueChange={(v) => setEditForm((f) => f && { ...f, priority: v })}>
                       <SelectTrigger id="edit-priority"><SelectValue placeholder="Priority" /></SelectTrigger>
                       <SelectContent>
@@ -8339,18 +8317,19 @@ const renameLeadStatus = useMutation({
                         <SelectItem value="urgent">Urgent</SelectItem>
                       </SelectContent>
                     </Select>
-                  </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="edit-value">Value</Label>
+                  </div>}
+                  {leadEditFields.standardVisible("value") && <div className="grid gap-2">
+                    <Label htmlFor="edit-value">{leadEditFields.standardLabel("value", "Value")}{leadEditFields.standardRequired("value") && <span className="text-destructive"> *</span>}</Label>
                     <Input id="edit-value" type="text" inputMode="decimal" value={editForm.value} onChange={(e) => setEditForm((f) => f && { ...f, value: sanitizeNumericInput(e.target.value) })} placeholder="0" />
-                  </div>
+                  </div>}
                 </div>
               </div>
 
+              <CustomFormFields controller={leadEditFields} title="Lead" />
               <DialogFooter className="flex items-center justify-between sm:justify-between">
                 <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
                   <AlertDialogTrigger asChild>
-                    <Button type="button" variant="destructive" size="sm">
+                    <Button intent="danger" type="button" variant="destructive" size="sm">
                       <Trash2 className="mr-2 h-4 w-4" /> Delete
                     </Button>
                   </AlertDialogTrigger>
@@ -8372,8 +8351,8 @@ const renameLeadStatus = useMutation({
                 </AlertDialog>
 
                 <div className="flex gap-2">
-                  <Button type="button" variant="outline" onClick={closeEditDialog}>Cancel</Button>
-                  <Button type="submit" disabled={updateLead.isPending}>
+                  <Button intent="secondary" type="button" variant="outline" onClick={closeEditDialog}>Cancel</Button>
+                  <Button intent="primary" type="submit" disabled={updateLead.isPending}>
                     {updateLead.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                     Save Changes
                   </Button>
@@ -8386,7 +8365,7 @@ const renameLeadStatus = useMutation({
 
       {/* Schedule Activity Dialog */}
       <Dialog open={!!scheduleFor} onOpenChange={(open) => { if (!open) closeScheduleDialog(); }}>
-        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogContent formLayout>
           <form onSubmit={handleScheduleSubmit}>
             <DialogHeader>
               <DialogTitle>Schedule Activity</DialogTitle>
@@ -8429,7 +8408,7 @@ const renameLeadStatus = useMutation({
               </div>
 
               <div className="grid gap-2">
-                <Label htmlFor="sch-title">Title</Label>
+                <Label htmlFor="sch-title">Title <span className="text-destructive" aria-hidden="true">*</span></Label>
                 <Input
                   id="sch-title"
                   value={scheduleForm.title}
@@ -8457,7 +8436,7 @@ const renameLeadStatus = useMutation({
               </div>
 
               <div className="grid gap-2">
-                <Label htmlFor="sch-when">Date & Time</Label>
+                <Label htmlFor="sch-when">Date & Time <span className="text-destructive" aria-hidden="true">*</span></Label>
                 <div className="relative">
                   <Input
                     id="sch-when"
@@ -8530,8 +8509,9 @@ const renameLeadStatus = useMutation({
               </div>
             </div>
 
+            <CustomFormFields controller={scheduleFields} title="Lead schedule" />
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={closeScheduleDialog}>Cancel</Button>
+              <Button intent="secondary" type="button" variant="outline" onClick={closeScheduleDialog}>Cancel</Button>
               <Button type="submit" disabled={createSchedule.isPending}>
                 {createSchedule.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Schedule

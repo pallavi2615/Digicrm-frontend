@@ -103,7 +103,7 @@ export function CustomRoleDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent formLayout>
         <DialogHeader>
           <DialogTitle>Create custom role</DialogTitle>
           <DialogDescription>
@@ -128,7 +128,7 @@ export function CustomRoleDialog({
 
           <div className="space-y-1.5">
             <Label>Permissions</Label>
-            <div className="border rounded max-h-72 overflow-y-auto divide-y">
+            <div className="border rounded divide-y">
               {catalogLoading && (
                 <div className="p-4 flex justify-center">
                   <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
@@ -180,8 +180,8 @@ export function CustomRoleDialog({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button
+          <Button intent="secondary" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button intent="primary"
             disabled={label.trim().length < 2 || selected.size === 0 || create.isPending}
             onClick={() => create.mutate()}
           >

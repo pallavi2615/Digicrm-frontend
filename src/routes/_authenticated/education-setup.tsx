@@ -1,3 +1,4 @@
+import { CitySelect } from "@/components/forms/LocationSelect";
 import { defineRoute, useNavigate } from "@/lib/router-compat";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@/lib/react-data-client";
@@ -86,7 +87,7 @@ function EducationSetup() {
       <Card><CardHeader><CardTitle className="text-base">2. A few details</CardTitle></CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2">
           <div><Label>Institute name</Label><Input value={a.name} onChange={(e) => setA({ ...a, name: e.target.value })} placeholder="e.g. Vidya NEET Academy" /></div>
-          <div><Label>City</Label><Input value={a.city} onChange={(e) => setA({ ...a, city: e.target.value })} placeholder="e.g. Kota" /></div>
+          <div><Label>City</Label><CitySelect value={a.city} onValueChange={(value) => setA((f) => ({ ...f, city: value }))} /></div>
           <div><Label>Number of branches</Label><Input type="number" min={1} max={50} value={a.branches} onChange={(e) => setA({ ...a, branches: Math.max(1, Math.min(50, Number(e.target.value) || 1)) })} /></div>
           <div><Label>Teaching mode</Label><div className="flex gap-1">{["Offline", "Online", "Hybrid"].map((m) => <Button key={m} size="sm" type="button" variant={a.mode === m ? "default" : "outline"} onClick={() => setA({ ...a, mode: m })}>{m}</Button>)}</div></div>
           <div className="sm:col-span-2"><Label>{kind === "study_abroad" ? "Countries & services" : "Courses / programs you offer"}</Label><Textarea rows={2} value={a.programs} onChange={(e) => setA({ ...a, programs: e.target.value })} placeholder={kind === "study_abroad" ? "UK, Canada masters; IELTS coaching; visa filing" : kind === "education" ? "BBA, MBA, B.Tech CSE, B.Com" : "NEET 2-year, NEET dropper, Class 11 foundation"} /></div>
@@ -108,7 +109,7 @@ function EducationSetup() {
             <Section title="Branches">{plan.branches.map((b, i) => <Badge key={i} variant="secondary">{b.name} · {b.city}</Badge>)}</Section>
             {plan.batches.length > 0 && <Section title="Batches">{plan.batches.map((b, i) => <Badge key={i} variant="outline">{b.name}{b.timing ? ` · ${b.timing}` : ""}</Badge>)}</Section>}
             {kind !== "coaching" && <div className="flex items-center gap-2"><Switch id="s" checked={sample} onCheckedChange={setSample} /><Label htmlFor="s">Add sample enquiries so I can try it</Label></div>}
-            <Button className="w-full" onClick={() => create.mutate()} disabled={create.isPending}>{create.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}Create my {tpl.name}</Button>
+            <Button intent="primary" className="w-full" onClick={() => create.mutate()} disabled={create.isPending}>{create.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}Create my {tpl.name}</Button>
           </CardContent></Card>)}
     </div>
   );

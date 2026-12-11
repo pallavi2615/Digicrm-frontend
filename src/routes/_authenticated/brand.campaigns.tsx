@@ -1,3 +1,4 @@
+import { SearchableNativeSelect } from "@/components/ui/searchable-select";
 import { defineRoute, Link } from "@/lib/router-compat";
 import { useQuery } from "@/lib/react-data-client";
 import { useState } from "react";
@@ -44,7 +45,7 @@ function BrandCampaigns() {
             <div className="grid grid-cols-2 gap-2">
               <div><Label>Budget (₹)</Label><Input type="number" min={0} value={f.budget} onChange={(e) => setF({ ...f, budget: e.target.value })} /></div>
               <div><Label>Deadline</Label><Input type="date" value={f.deadline} onChange={(e) => setF({ ...f, deadline: e.target.value })} /></div>
-              <div><Label>Platform</Label><select className="w-full border rounded-md h-9 px-2 bg-background text-sm" value={f.platform} onChange={(e) => setF({ ...f, platform: e.target.value })}><option value="">Any</option>{PLATFORMS.map((p) => <option key={p}>{p}</option>)}</select></div>
+              <div><Label>Platform</Label><SearchableNativeSelect className="w-full border rounded-md h-9 px-2 bg-background text-sm" value={f.platform} onChange={(e) => setF({ ...f, platform: e.target.value })}><option value="">Any</option>{PLATFORMS.map((p) => <option key={p}>{p}</option>)}</SearchableNativeSelect></div>
               <div><Label>Min followers</Label><Input type="number" min={0} value={f.min_followers} onChange={(e) => setF({ ...f, min_followers: e.target.value })} /></div>
             </div>
             <div><Label>Category</Label><Input value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} placeholder="Beauty, Tech, Food…" /></div>

@@ -311,7 +311,7 @@ export function LeadQualificationFormBuilderDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
+      <DialogContent formLayout formSize="configuration">
         <DialogHeader>
           <DialogTitle>
             {isInitialSetup
@@ -324,6 +324,7 @@ export function LeadQualificationFormBuilderDialog({
               : "Changes create a new form version. Previously submitted qualification records remain unchanged."}
           </DialogDescription>
         </DialogHeader>
+        <div className="crm-configuration-body">
 
         {!tenantId ? (
           <div className="rounded-lg border p-4 text-sm text-red-600">
@@ -385,7 +386,7 @@ export function LeadQualificationFormBuilderDialog({
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <Label>Select industry template</Label>
-                  <Button type="button" size="sm" variant="ghost" onClick={() => setSetupMode("choose")}>Back</Button>
+                  <Button intent="secondary" type="button" size="sm" variant="ghost" onClick={() => setSetupMode("choose")}>Back</Button>
                 </div>
                 {templatesLoading ? (
                   <div className="flex min-h-20 items-center justify-center"><Loader2 className="h-5 w-5 animate-spin" /></div>
@@ -418,7 +419,7 @@ export function LeadQualificationFormBuilderDialog({
                   <div className="flex items-center justify-between gap-3">
                     <Label htmlFor="qualification-form-name">Form name</Label>
                     {isInitialSetup && (
-                      <Button type="button" size="sm" variant="ghost" onClick={() => setSetupMode("choose")}>Back</Button>
+                      <Button intent="secondary" type="button" size="sm" variant="ghost" onClick={() => setSetupMode("choose")}>Back</Button>
                     )}
                   </div>
                   <Input
@@ -450,7 +451,7 @@ export function LeadQualificationFormBuilderDialog({
                             <Button type="button" size="icon" variant="ghost" disabled={common || index === fields.length - 1 || COMMON_KEYS.has(fields[index + 1]?.key)} onClick={() => moveField(index, 1)}>
                               <ArrowDown className="h-4 w-4" />
                             </Button>
-                            <Button type="button" size="icon" variant="ghost" disabled={common} onClick={() => setFields((current) => current.filter((_, i) => i !== index))}>
+                            <Button intent="delete" type="button" size="icon" variant="ghost" disabled={common} onClick={() => setFields((current) => current.filter((_, i) => i !== index))}>
                               <Trash2 className="h-4 w-4 text-destructive" />
                             </Button>
                           </div>
@@ -509,9 +510,10 @@ export function LeadQualificationFormBuilderDialog({
           </div>
         )}
 
+        </div>
         <DialogFooter>
-          <Button type="button" variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button
+          <Button intent="secondary" type="button" variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button intent="primary"
             type="button"
             disabled={
               !tenantId || !status || saving || statusLoading ||
