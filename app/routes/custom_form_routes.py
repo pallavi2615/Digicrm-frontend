@@ -40,6 +40,8 @@ def save_configuration(form_key: str, payload: CustomFormConfiguration,
         raise HTTPException(403, "Only tenant admins can configure forms")
     check_form_key(form_key)
     tenant = get_form_tenant(db, tenant_id_for(user), lock=True)
+    from app.services.form_scope import require_enabled
+    require_enabled(db, tenant, form_key)
     from app.services.dynamic_entities import registered, check_access, publish
     if registered(db, form_key):
         check_access(db, user, form_key, tenant)

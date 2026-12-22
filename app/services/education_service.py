@@ -301,6 +301,8 @@ def delete_setup(db: Session, user, setup_id: int) -> bool:
     setup = get_setup(db, user, setup_id)
     if not setup:
         return False
+    from app.services.recycle_bin import archive
+    archive(db, user, setup)
     db.delete(setup)
     db.commit()
     return True

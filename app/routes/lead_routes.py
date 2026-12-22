@@ -1219,6 +1219,12 @@ def _trigger_loan_from_won_lead(db: Session, lead: Lead, user: User) -> Optional
     if not lead_is_won(lead):
         return None
     
+    from app.services.industry_module_service import tenant_template
+    from app.models.tenant import Tenant
+    tenant = db.query(Tenant).filter(Tenant.id == lead.tenant_id).first()
+    template = tenant_template(db, tenant) if tenant else None
+    if getattr(template, "module_category", None) not in ("fintech", "financial_services"):
+        return None
     # Check if loan already exists
     existing = db.query(LoanApplication).filter(
         LoanApplication.lead_id == lead.id,
@@ -1252,30 +1258,75 @@ def _trigger_loan_from_won_lead(db: Session, lead: Lead, user: User) -> Optional
 # ════════════════════════════════════════════════════════════
 # LIST (UPDATED: Pagination + Priority + Date Filters)
 # ════════════════════════════════════════════════════════════
+@router.get("/company-suggestions")
+def company_suggestions(user: User = Depends(require_feature_permission("leads", "view")), db: Session = Depends(get_db)):
+    q = scope_leads(db.query(Lead), user, db)
+    return [name for name, in q.with_entities(Lead.company_name).filter(Lead.company_name != "").distinct().order_by(Lead.company_name)]
+
+
+@router.get("/{lead_id}/won-files/{file_id}")
+def peek_file(lead_id: int, file_id: int, user: User = Depends(require_feature_permission("leads", "view")), db: Session = Depends(get_db)):
+    from fastapi.responses import JSONResponse
+    from app.models.lead import LeadWonFile
+    import base64
+    lead = db.query(Lead).filter(Lead.id == lead_id).first()
+    if not lead:
+        raise HTTPException(404, "Lead unavailable")
+    ensure_can_view_lead(user, lead, db)
+    row = db.query(LeadWonFile).filter(LeadWonFile.tenant_id == lead.tenant_id,
+                                       LeadWonFile.lead_id == lead.id, LeadWonFile.id == file_id).first()
+    if not row:
+        raise HTTPException(404, "File unavailable")
+    return JSONResponse({"mime":row.mime,"data":base64.b64encode(row.content).decode()},headers={"Cache-Control":"no-store"})
+
+
 @router.get("")
 def list_leads(
+    company_filter: Optional[str] = None,
+    dashboard_owner: Optional[int] = None,
+    dashboard_assignment: Optional[str] = None,
     status_filter: Optional[str] = Query(None, alias="status"),
     source: Optional[str] = None,
     priority: Optional[str] = None,
     search: Optional[str] = None,
+    assignee_name: Optional[str] = None,
+    assignee_id: Optional[int] = None,
     from_date: Optional[str] = Query(None),
     to_date: Optional[str] = Query(None),
     page: int = Query(1, ge=1, description="Page number"),
-    size: int = Query(20, ge=1, le=100, description="Items per page"),
+    size: int = Query(50, ge=1, le=500, description="Items per page"),
     user: User = Depends(require_feature_permission("leads", "view")),
     db: Session = Depends(get_db),
 ):
     query = db.query(Lead)
     query = scope_leads(query, user, db)
 
+    if company_filter:
+        query = query.filter(Lead.company_name == company_filter)
+    if dashboard_owner is not None:
+        query = query.filter(Lead.assigned_to == dashboard_owner)
+    if dashboard_assignment == "unassigned":
+        query = query.filter(Lead.assigned_to.is_(None))
+    elif dashboard_assignment == "assigned":
+        query = query.filter(Lead.assigned_to.isnot(None))
+    elif dashboard_assignment == "open":
+        query = query.filter((Lead.status.is_(None)) | (~Lead.status.in_(["won", "lost"])))
     if status_filter:
         query = query.filter(Lead.status == status_filter)
     if source:
         query = query.filter(Lead.source == source)
     if priority:
         query = query.filter(Lead.priority == priority)
+    if assignee_id is not None:
+        query = query.filter(Lead.assigned_to == assignee_id)
+    elif assignee_name and assignee_name.strip():
+        matching_users = db.query(User.id).filter(
+            User.full_name.icontains(assignee_name.strip(), autoescape=True)
+        )
+        query = query.filter(Lead.assigned_to.in_(matching_users))
     if search:
         query = query.filter(
+            (Lead.company_name.ilike(f"%{search}%")) |
             (Lead.name.ilike(f"%{search}%")) |
             (Lead.email.ilike(f"%{search}%")) |
             (Lead.phone.ilike(f"%{search}%"))
@@ -1301,7 +1352,7 @@ def list_leads(
 
     total_items = query.count()
     offset = (page - 1) * size
-    leads = query.order_by(desc(Lead.created_at)).offset(offset).limit(size).all()
+    leads = query.order_by(desc(Lead.created_at), desc(Lead.id)).offset(offset).limit(size).all()
 
     # ⭐ FETCH ALL ASSIGNED USERS AT ONCE
     assignee_ids = list(set([l.assigned_to for l in leads if l.assigned_to]))
@@ -1339,6 +1390,23 @@ def list_leads(
 # ════════════════════════════════════════════════════════════
 # STATS
 # ════════════════════════════════════════════════════════════
+@router.get("/assignee-suggestions")
+def get_assignee_suggestions(
+    search: str = "",
+    user: User = Depends(require_feature_permission("leads", "view")),
+    db: Session = Depends(get_db),
+):
+    leads = scope_leads(db.query(Lead), user, db)
+    assigned_ids = leads.filter(Lead.assigned_to.isnot(None)).with_entities(Lead.assigned_to)
+    query = db.query(User.id, User.full_name).filter(User.id.in_(assigned_ids))
+    if search.strip():
+        query = query.filter(User.full_name.icontains(search.strip(), autoescape=True))
+    return [
+        {"id": row.id, "full_name": row.full_name}
+        for row in query.order_by(User.full_name, User.id).limit(30).all()
+    ]
+
+
 @router.get("/stats")
 def lead_stats(
     user: User = Depends(require_feature_permission("leads", "view")),
@@ -1427,7 +1495,7 @@ def export_leads(
         output = io.StringIO()
         writer = csv.writer(output)
         export_columns = [
-            "id", "name", "email", "phone", "company_name", "designation",
+            "id", "name", "email", "phone", "alternate_phone", "company_name", "designation",
             "website", "industry", "country", "city", "message",
             "contact_person", "source", "status", "priority", "industry_group",
             "estimated_value", "expected_close_date", "company_id", "contact_id",
@@ -1439,7 +1507,7 @@ def export_leads(
                 lead.id,
                 lead.name or "",
                 lead.email or "",
-                lead.phone or "",
+                lead.phone or "", lead.alternate_phone or "",
                 lead.company_name or "",
                 lead.designation or "",
                 lead.website or "",
@@ -1475,7 +1543,7 @@ def export_leads(
             "id": lead.id,
             "name": lead.name,
             "email": lead.email,
-            "phone": lead.phone,
+            "phone": lead.phone, "alternate_phone": lead.alternate_phone,
             "company_name": lead.company_name,
             "designation": lead.designation,
             "website": lead.website,
@@ -1513,7 +1581,7 @@ def export_leads(
 # ════════════════════════════════════════════════════════════
 IMPORT_MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
 IMPORT_COLUMNS = {
-    "name", "email", "phone", "company", "company_name", "designation",
+    "name", "email", "phone", "alternate_phone", "company", "company_name", "designation",
     "website", "industry", "country", "city", "message", "contact_person",
     "source", "status", "priority", "industry_group", "estimated_value",
     "expected_close_date", "company_id", "contact_id", "assigned_to",
@@ -1642,7 +1710,7 @@ def download_lead_import_sample(
     output = io.StringIO()
     writer = csv.writer(output)
     columns = [
-        "name", "email", "phone", "company_name", "designation", "website",
+        "name", "email", "phone", "alternate_phone", "company_name", "designation", "website",
         "industry", "country", "city", "message", "contact_person", "source",
         "status", "priority", "industry_group", "estimated_value",
         "expected_close_date", "company_id", "contact_id", "assigned_to",
@@ -1650,7 +1718,7 @@ def download_lead_import_sample(
     ]
     writer.writerow(columns)
     writer.writerow([
-        "Alex Morgan", "alex.morgan@example.com", "9876543210",
+        "Alex Morgan", "alex.morgan@example.com", "9876543210", "",
         "Example Technologies", "Operations Manager", "https://example.com",
         "Technology", "India", "Noida", "Interested in a product demo",
         "Alex Morgan", "website", "new", "medium", "Technology", "50000.00",
@@ -1691,6 +1759,12 @@ async def import_leads(
     created_leads: List[Lead] = []
     seen_emails = set()
 
+    from app.models.tenant import Tenant
+    from app.services.dynamic_entities import resolved
+    tenant = db.query(Tenant).filter(Tenant.id == tenant_id).one()
+    email_required = any(f["key"] == "email" and f["visible"] and f["required"]
+                         for f in resolved(db, tenant, "leads")["standard_fields"])
+
     for idx, row in enumerate(reader, start=2):
         try:
             cleaned = {
@@ -1705,10 +1779,10 @@ async def import_leads(
                 cleaned["company_name"] = cleaned["company"]
             cleaned.pop("company", None)
 
-            # These fields are returned for display only and are not writable lead columns.
-            email_value = cleaned.get("email")
-            if email_value is None:
+            if not cleaned.get("email") and email_required:
                 raise ValueError("email is required")
+            if not any(cleaned.get(k) for k in ("name", "email", "phone")):
+                raise ValueError("provide a name, email or phone")
 
             if cleaned.get("custom_fields") is not None:
                 custom_fields = cleaned["custom_fields"]
@@ -1729,26 +1803,28 @@ async def import_leads(
             status_value = cleaned.get("status")
             if status_value is None:
                 status_value = "new"
-            status_value = str(status_value).strip()
+            status_value = str(status_value).strip().lower()
+            if status_value in ("contacted", "qualified", "proposal_sent", "won") and (cleaned["estimated_value"] or 0) <= 0:
+                raise ValueError("A positive amount is required for this stage")
             if not status_value or len(status_value) > 50:
                 raise ValueError("status must contain between 1 and 50 characters")
 
             lead_in = LeadCreate(**{
                 key: value for key, value in cleaned.items()
                 if key in {
-                    "name", "email", "phone", "company_name", "designation", "website",
+                    "name", "email", "phone", "alternate_phone", "company_name", "designation", "website",
                     "industry", "country", "city", "message", "source", "priority",
                     "estimated_value", "expected_close_date", "assigned_to", "company_id",
                     "contact_id", "industry_group", "custom_fields",
                 }
             })
 
-            email_key = str(lead_in.email).strip().lower()
-            if email_key in seen_emails:
-                raise ValueError("duplicate email in this import file")
-            existing_email = db.query(Lead.id).filter(func.lower(Lead.email) == email_key).first()
-            if existing_email:
-                raise ValueError("a lead with this email already exists")
+            email_key = lead_in.email.lower() if lead_in.email else None
+            if email_key:
+                if email_key in seen_emails:
+                    raise ValueError("duplicate email in this import file")
+                if db.query(Lead.id).filter(func.lower(Lead.email) == email_key).first():
+                    raise ValueError("a lead with this email already exists")
 
             assigned_to = lead_in.assigned_to
             if current_user.role == EXECUTIVE_ROLE:
@@ -1782,8 +1858,8 @@ async def import_leads(
             lead = Lead(
                 tenant_id=tenant_id,
                 name=lead_in.name,
-                email=str(lead_in.email),
-                phone=lead_in.phone,
+                email=lead_in.email,
+                phone=lead_in.phone, alternate_phone=lead_in.alternate_phone,
                 company_name=lead_in.company_name,
                 designation=lead_in.designation,
                 website=lead_in.website,
@@ -1819,7 +1895,8 @@ async def import_leads(
 
             imported += 1
             created_leads.append(lead)
-            seen_emails.add(email_key)
+            if email_key:
+                seen_emails.add(email_key)
 
         except Exception as exc:
             failed += 1
@@ -1895,8 +1972,8 @@ def create_lead(
         tenant_id=user.tenant_id,
         name=payload.name,
         email=payload.email,
-        phone=payload.phone,
-        company_name=payload.company_name or payload.company,
+        phone=payload.phone, alternate_phone=payload.alternate_phone,
+        company_name=payload.company_name if hasattr(payload, 'company_name') else payload.company,
         designation=payload.designation or (payload.custom_fields or {}).get("designation"),
         industry=payload.industry or (payload.custom_fields or {}).get("industry"),
         city=payload.city or (payload.custom_fields or {}).get("city"),
@@ -1963,11 +2040,14 @@ def get_lead_360(
     tenant = db.query(Tenant).filter(Tenant.id == lead.tenant_id).first()
     configured_detail = detail_fields(db, "leads", tenant, cf)
 
+    from app.services.lead_workflow import stage_details
     profile = {
+        **stage_details(db, lead),
+        "stage_labels": (tenant.settings or {}).get("lead_status_labels", {}) if tenant else {},
         "id": lead.id,
         "name": lead.name,
         "email": lead.email,
-        "phone": lead.phone,
+        "phone": lead.phone, "alternate_phone": lead.alternate_phone,
         "designation": getattr(lead, "designation", None) or cf.get("designation"),
         "company_name": getattr(lead, "company_name", None),
         "industry": cf.get("industry") or getattr(lead, "industry", None),
@@ -2231,6 +2311,7 @@ DEFAULT_LEAD_STATUS_LABELS = {
     "contacted": "Contacted",
     "qualified": "Qualified",
     "proposal_sent": "Proposal Sent",
+    "negotiation": "Negotiation",
     "won": "Won",
     "lost": "Lost",
 }
@@ -2343,7 +2424,18 @@ def update_lead(
     old_assigned_to = lead.assigned_to
 
     update_data = payload.model_dump(exclude_unset=True)
+    if update_data.pop("status", lead.status) != lead.status:
+        raise HTTPException(422, "Use the lead status workflow")
+    if lead.status in ("contacted","qualified","proposal_sent","won") and "estimated_value" in update_data and not (update_data["estimated_value"] or 0) > 0:
+        raise HTTPException(422, "Amount is required")
     form_version = update_data.pop("form_version", None)
+    if "email" in update_data and form_version is None and "configured_fields" not in update_data:
+        from app.models.tenant import Tenant
+        from app.services.dynamic_entities import resolved
+        tenant = db.query(Tenant).filter(Tenant.id == lead.tenant_id).one()
+        if not update_data["email"] and any(f["key"] == "email" and f["visible"] and f["required"]
+                                           for f in resolved(db, tenant, "leads")["standard_fields"]):
+            raise HTTPException(422, "Email is required")
     if form_version is not None or "configured_fields" in update_data:
         submitted_version = validate_standard(db, lead.tenant_id, "leads", {**{c.name: getattr(lead, c.name) for c in lead.__table__.columns}, **update_data}, form_version)
         if update_data.get("configured_fields") is None:
@@ -2393,8 +2485,9 @@ def update_lead(
         except Exception as e:
             logger.exception("Notification failed: %s", e)
 
-    # ⭐ AUTO-CREATE LOAN IF LEAD IS WON
-    _trigger_loan_from_won_lead(db, lead, user)
+    if before["estimated_value"] != lead.estimated_value:
+        from app.services.lead_workflow import add_event
+        add_event(db, lead, user, lead.status or "new", lead.status or "new", "", before["estimated_value"])
 
     db.commit()
     db.refresh(lead)
@@ -2413,19 +2506,29 @@ def update_lead_status(
     user: User = Depends(require_feature_permission("leads", "edit")),
     db: Session = Depends(get_db),
 ):
-    lead = db.query(Lead).filter(Lead.id == lead_id).first()
+    lead = db.query(Lead).filter(Lead.id == lead_id).with_for_update().populate_existing().first()
     if not lead:
         raise HTTPException(404, "Lead not found")
     ensure_can_view_lead(user, lead, db)
 
-    old_status = lead.status
+    from app.services.lead_workflow import record_change
+    old_status = lead.status or "new"
     new_status = payload.status
-
+    if payload.save_only and old_status != new_status:
+        raise HTTPException(409, "Current stage changed")
+    if new_status not in DEFAULT_LEAD_STATUS_LABELS and new_status != old_status:
+        from app.routes.pipelines_routes import _get_stages
+        if new_status not in {x["key"] for x in _get_stages(db,lead.tenant_id)}:
+            raise HTTPException(422, "Unknown stage")
+    record_change(db, lead, user, payload)
     if old_status == new_status:
+        db.commit()
+        db.refresh(lead)
         return _attach_assignee_details(lead, db)
 
     lead.status = new_status
     db.flush()
+    db.refresh(lead)
 
     AuditService(db).log_updated_obj(
         entity_obj=lead, tenant_id=lead.tenant_id, user=user,
@@ -2486,6 +2589,8 @@ def delete_lead(
     user: User = Depends(require_feature_permission("leads", "delete")),
     db: Session = Depends(get_db),
 ):
+    if user.role in ("executive","sales_executive"):
+        raise HTTPException(403, "Delete is unavailable for executives")
     lead = db.query(Lead).filter(Lead.id == lead_id).first()
     if not lead:
         raise HTTPException(404, "Lead not found")
@@ -2493,6 +2598,8 @@ def delete_lead(
     # Permission check
     ensure_can_view_lead(user, lead, db)
 
+    from app.services.recycle_bin import archive
+    archive(db, user, lead)
     try:
         # ⭐ 1. Delete Lead Schedules (Meetings/Calls)
         db.query(LeadSchedule).filter(LeadSchedule.lead_id == lead_id).delete(synchronize_session=False)

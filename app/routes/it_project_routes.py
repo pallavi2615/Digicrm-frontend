@@ -260,6 +260,8 @@ def delete_it_project(
     if not project:
         raise HTTPException(404, "Project not found")
 
+    from app.services.recycle_bin import archive
+    archive(db, user, project)
     db.delete(project)
     db.commit()
     return None

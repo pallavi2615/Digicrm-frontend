@@ -287,7 +287,10 @@ OWNER_FIELD = "owner_id"
 
 def _scope(query, user, db):
     """Apply role-based scoping."""
-    return scope_query(query, user, db, owner_field=OWNER_FIELD)
+    from app.models.lead import Lead
+    won = db.query(Lead.id).filter(Lead.tenant_id == Company.tenant_id,
+        Lead.company_id == Company.id, Lead.status == "won").exists()
+    return scope_query(query.filter(won), user, db, owner_field=OWNER_FIELD)
 
 
 def _get_company_or_404(db: Session, company_id: int, user: User) -> Company:
@@ -330,7 +333,7 @@ def list_companies(
     has_employees: Optional[bool] = None,
     has_revenue: Optional[bool] = None,
     page: int = Query(1, ge=1, description="Page number"),
-    size: int = Query(20, ge=1, le=100, description="Items per page"),
+    size: int = Query(50, ge=1, le=500, description="Items per page"),
     user: User = Depends(require_feature_permission("companies", "view")),
     db: Session = Depends(get_db),
 ):
@@ -574,12 +577,16 @@ def delete_company(
     user: User = Depends(require_feature_permission("companies", "delete")),
     db: Session = Depends(get_db),
 ):
+    if user.role in ("executive","sales_executive"):
+        raise HTTPException(403, "Delete is unavailable for executives")
     company = _get_company_or_404(db, company_id, user)
 
     AuditService(db).log_deleted_obj(
         entity_obj=company, tenant_id=company.tenant_id, user=user, request=request,
     )
 
+    from app.services.recycle_bin import archive
+    archive(db, user, company)
     db.delete(company)
     db.commit()
     return None
@@ -663,7 +670,7 @@ def delete_company(
 #     industry_group: Optional[str] = None,
 #     status: Optional[str] = None,
 #     page: int = Query(1, ge=1, description="Page number"),
-#     size: int = Query(20, ge=1, le=100, description="Items per page"),
+#     size: int = Query(50, ge=1, le=500, description="Items per page"),
 #     user: User = Depends(require_feature_permission("companies", "view")),
 #     db: Session = Depends(get_db),
 # ):

@@ -951,7 +951,7 @@ router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
 
 SUPER_ADMIN_ROLE = "super_admin"
 
-DEFAULT_DASHBOARD_HEADLINE = "dashboard"
+DEFAULT_DASHBOARD_HEADLINE = "Dashboard"
 MAX_DASHBOARD_HEADLINE_LENGTH = 100
 
 
@@ -1847,3 +1847,43 @@ def get_dashboard_tasks(
         }
         for t in rows
     ]
+
+from app.services.dashboard_layout import View, read_layout
+from app.services.dashboard_views import build_view
+
+
+@router.get("/view")
+def dashboard_view(
+    view: View,
+    start: Optional[date] = None,
+    end: Optional[date] = None,
+    member: Optional[int] = None,
+    user: User = Depends(require_feature_permission("dashboard", "view")),
+    db: Session = Depends(get_db),
+):
+    if bool(start) != bool(end) or (start and (start > end or end == date.max)):
+        raise HTTPException(422, "Choose a valid date range")
+    tenant = _dashboard_tenant(user, db)
+    if not tenant and (user.role != SA_CONST or db.info.get("selected_tenant_id")):
+        raise HTTPException(404, "Workspace not found")
+    industry = _resolve_industry_key(user, db) or ("general" if tenant else "platform")
+    result = build_view(db, user, tenant, industry, view, start, end, member)
+    result["layout"] = read_layout(db, user, tenant.id if tenant else 0, industry, view)
+    return result
+
+
+@router.get("/calendar-items")
+def dashboard_calendar_items(
+    origin: str,
+    start: Optional[date] = None,
+    end: Optional[date] = None,
+    category: Optional[str] = None,
+    owner: Optional[int] = None,
+    user: User = Depends(require_feature_permission("dashboard", "view")),
+    db: Session = Depends(get_db),
+):
+    from app.services.dashboard_views import calendar_items
+
+    if bool(start) != bool(end) or (start and (start > end or end == date.max)):
+        raise HTTPException(422, "Choose a valid date range")
+    return calendar_items(db, user, origin, start, end, category, owner)

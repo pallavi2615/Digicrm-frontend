@@ -289,6 +289,8 @@ def delete_it_ticket(
     if not ticket:
         raise HTTPException(404, "Ticket not found")
 
+    from app.services.recycle_bin import archive
+    archive(db, user, ticket)
     db.delete(ticket)
     db.commit()
     return None

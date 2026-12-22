@@ -83,6 +83,8 @@ def delete_project(db: Session, user: Any, project_id: int) -> bool:
     if not project:
         return False
 
+    from app.services.recycle_bin import archive
+    archive(db, user, project, soft=True)
     project.is_active = False
     db.commit()
     return True
@@ -242,6 +244,8 @@ def delete_property(db: Session, user: Any, property_id: int) -> bool:
     if not prop:
         return False
 
+    from app.services.recycle_bin import archive
+    archive(db, user, prop, soft=True)
     prop.is_active = False
     db.commit()
     return True

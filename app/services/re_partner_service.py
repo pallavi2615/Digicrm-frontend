@@ -195,6 +195,8 @@ def delete_assignment_rule(db: Session, user: Any, rule_id: int) -> bool:
     if not rule:
         return False
 
+    from app.services.recycle_bin import archive
+    archive(db, user, rule)
     db.delete(rule)
     db.commit()
     return True

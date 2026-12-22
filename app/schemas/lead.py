@@ -1,16 +1,27 @@
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from typing import Optional, Dict, Any, List
 from datetime import datetime, date
 from decimal import Decimal
 
 
 # ============ CREATE ============
-class LeadCreate(BaseModel):
+class LeadEmailInput(BaseModel):
+    email: Optional[EmailStr] = None
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def blank_as_null(cls, value):
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
+
+
+class LeadCreate(LeadEmailInput):
     configured_fields: Optional[dict] = None
     form_version: Optional[int] = None
     name: Optional[str] = None
-    email: EmailStr   
     phone: Optional[str] = None
+    alternate_phone: Optional[str] = Field(None, max_length=20)
     company: Optional[str] = None
     company_name: Optional[str] = None
     designation: Optional[str] = None
@@ -34,12 +45,12 @@ class LeadCreate(BaseModel):
 
 
 # ============ UPDATE ============
-class LeadUpdate(BaseModel):
+class LeadUpdate(LeadEmailInput):
     configured_fields: Optional[dict] = None
     form_version: Optional[int] = None
     name: Optional[str] = None
-    email: Optional[EmailStr] = None
     phone: Optional[str] = None
+    alternate_phone: Optional[str] = Field(None, max_length=20)
     company: Optional[str] = None
     company_name: Optional[str] = None
     designation: Optional[str] = None
@@ -64,7 +75,23 @@ class LeadUpdate(BaseModel):
 
 
 # ============ STATUS ============
+class WonDocument(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    data: str = Field(max_length=7000000)
+
+
+class QualificationData(BaseModel):
+    form_id: int
+    answers: Dict[str, Any]
+
+
 class LeadStatusUpdate(BaseModel):
+    expected_status: Optional[str] = None
+    save_only: bool = False
+    remark: str = Field("", max_length=4000)
+    amount: Optional[Decimal] = Field(None, gt=0, max_digits=14, decimal_places=2)
+    documents: Dict[str, WonDocument] = Field(default_factory=dict)
+    qualification: Optional[QualificationData] = None
     status: str = Field(..., min_length=1, max_length=50)
 
 
@@ -75,6 +102,7 @@ class LeadResponse(BaseModel):
     name: Optional[str] = None
     email: Optional[str] = None
     phone: Optional[str] = None
+    alternate_phone: Optional[str] = Field(None, max_length=20)
     company: Optional[str] = None
     company_name: Optional[str] = None
     designation: Optional[str] = None
@@ -109,6 +137,7 @@ class WebhookPayload(BaseModel):
     name: Optional[str] = None
     email: Optional[str] = None
     phone: Optional[str] = None
+    alternate_phone: Optional[str] = Field(None, max_length=20)
     company: Optional[str] = None
     designation: Optional[str] = None
     website: Optional[str] = None

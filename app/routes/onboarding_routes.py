@@ -1358,6 +1358,8 @@ def get_my_modules(request: Request, db: Session = Depends(get_db), current_user
         print(f"👤 Normal user ({tenant.name}): Found {len(all_modules)} modules")
 
     # Build tree structure
+    if current_user.role != "admin":
+        all_modules = [m for m in all_modules if m.key != "form_configuration"]
     module_map = {}
     for m in all_modules:
         module_map[m.key] = {

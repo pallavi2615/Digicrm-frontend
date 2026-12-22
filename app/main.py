@@ -126,7 +126,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+class PublicUploads(StaticFiles):
+    def lookup_path(self, path):
+        # Retained KYC documents must only be served via the scoped download API.
+        full_path, stat = super().lookup_path(path)
+        if full_path:
+            relative = os.path.relpath(full_path, os.path.realpath(self.directory))
+            if relative.split(os.sep)[0].casefold() == "kyc":
+                return "", None
+        return full_path, stat
+
+
+app.mount("/uploads", PublicUploads(directory="uploads"), name="uploads")
 
 # Only create tables that are NOT marked with skip_create
 tables_to_create = [
@@ -154,6 +165,8 @@ app.include_router(followup_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(task_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(calendar_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(meeting_routes.router, prefix=settings.API_V1_PREFIX)
+from app.routes import bin_routes
+app.include_router(bin_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(ticket_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(automation_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(audit_routes.router, prefix=settings.API_V1_PREFIX)

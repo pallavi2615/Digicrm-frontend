@@ -533,6 +533,9 @@ def _enrich_task(db: Session, task: Task) -> dict:
 # ════════════════════════════════════════════════════════════
 @router.get("")
 def list_tasks(
+    due_start: Optional[date] = None,
+    due_end: Optional[date] = None,
+    dashboard_overdue: bool = False,
     status: Optional[str] = None,
     industry_group: Optional[str] = None,
     priority: Optional[str] = None,
@@ -547,6 +550,13 @@ def list_tasks(
     db: Session = Depends(get_db),
 ):
     query = _scope(db.query(Task), user, db)
+
+    if due_start:
+        query = query.filter(Task.due_date >= due_start)
+    if due_end:
+        query = query.filter(Task.due_date <= due_end)
+    if dashboard_overdue:
+        query = query.filter(Task.due_date < date.today(), Task.status.in_(["pending", "in_progress"]))
 
     if scope == "my":
         query = query.filter(Task.assigned_to == user.id)

@@ -1,5 +1,5 @@
 from sqlalchemy import (
-    Column, BigInteger, Integer, String, Text, DateTime, Date,
+    Column, LargeBinary, BigInteger, Integer, String, Text, DateTime, Date,
     ForeignKey, JSON, Numeric
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID   # ← ⭐ ADD THIS LINE
@@ -25,7 +25,8 @@ class Lead(Base):
 
     # Basic
     name = Column(String(200))
-    email = Column(String(255), unique=True, nullable=False)
+    email = Column(String(255), unique=True, nullable=True)
+    alternate_phone = Column(String(20))
     phone = Column(String(20), index=True)
     company_name = Column(String(255))
     designation = Column(String(150))
@@ -69,3 +70,31 @@ class Lead(Base):
     custom_fields = Column(JSONB, default={})
     created_at = Column(DateTime, server_default=func.now(), index=True)
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+class LeadStageEvent(Base):
+    __tablename__ = "lead_stage_events"
+    __table_args__ = {"info": {"skip_create": True}}
+    id = Column(BigInteger, primary_key=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
+    lead_id = Column(Integer, ForeignKey("leads.id", ondelete="CASCADE"), nullable=False)
+    stage = Column(Text, nullable=False)
+    previous_stage = Column(Text)
+    remark = Column(Text)
+    amount = Column(Numeric(14, 2))
+    previous_amount = Column(Numeric(14, 2))
+    actor = Column(Text)
+    recorded_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class LeadWonFile(Base):
+    __tablename__ = "lead_won_files"
+    __table_args__ = {"info": {"skip_create": True}}
+    id = Column(BigInteger, primary_key=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
+    lead_id = Column(Integer, ForeignKey("leads.id", ondelete="CASCADE"), nullable=False)
+    kind = Column(Text, nullable=False)
+    filename = Column(Text, nullable=False)
+    mime = Column(Text, nullable=False)
+    content = Column(LargeBinary, nullable=False)
+    uploaded_by = Column(Integer)
+    uploaded_at = Column(DateTime(timezone=True), server_default=func.now())

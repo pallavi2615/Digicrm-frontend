@@ -77,6 +77,15 @@ def resolved(db, tenant, key, ind=None):
         AND f.industry_key IN ('',:ind) ORDER BY ff.position''', v=version, key=key, tid=tenant.id, ind=ind)
     standard = [dict(r['config']) for r in rows if r['source_type']=='standard']
     fields = [dict(r['config']) for r in rows if r['source_type']=='custom']
+    if key == 'leads':
+        # Overlay new defaults without mutating historical form versions.
+        phone = next((f for f in standard if f['key']=='phone'), None)
+        if phone and not any(f['key']=='alternate_phone' for f in standard):
+            standard.insert(standard.index(phone)+1, {**phone, 'key':'alternate_phone',
+                'label':'Alternate Number','visible':True,'required':False})
+        for f in standard:
+            if f['key'] in ('value','estimated_value') and f['label'] in ('Value','Estimated Value'):
+                f['label']='Amount'
     # Old definitions are authoritative for pre-existing tenants. Merge any
     # new industry defaults without changing IDs or losing original answers.
     legacy = ((tenant.settings or {}).get('custom_form_definitions_v1') or {}).get(key)

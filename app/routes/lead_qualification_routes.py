@@ -698,6 +698,8 @@ def create_tenant_form_from_scratch(
     _require_initial_configuration_permission(user)
     tenant = _get_tenant_for_user(db, user, tenant_id)
 
+    from app.services.form_scope import require_enabled
+    require_enabled(db, tenant, "lead_qualification")
     if _tenant_has_qualification_form(db, tenant.id):
         raise HTTPException(
             status_code=409,
@@ -754,6 +756,8 @@ def create_tenant_form_from_template(
         tenant_id,
     )
 
+    from app.services.form_scope import require_enabled
+    require_enabled(db, tenant, "lead_qualification")
     template = db.query(LeadQualificationForm).filter(
         LeadQualificationForm.id == template_id,
         LeadQualificationForm.tenant_id.is_(None),
@@ -854,6 +858,9 @@ def customize_qualification_form(
                     detail="You cannot customize another tenant's form.",
                 )
 
+        from app.services.form_scope import require_enabled
+        require_enabled(db, _get_tenant_for_user(db, user, form.tenant_id), "lead_qualification")
+
     if not form.is_active:
         raise HTTPException(
             status_code=409,
@@ -906,24 +913,18 @@ def submit_qualification(
     db: Session = Depends(get_db),
 ):
 
+    # Validate only. The final stage transaction revalidates and persists.
+    prepare_qualification(lead_id, payload, user, db, validate_only=True)
+    return {"valid": True}
+
+
+def prepare_qualification(lead_id, payload, user, db, validate_only=False):
     try:
         lead = _get_lead_for_user(
             db,
             user,
             lead_id,
         )
-
-        current_status = (
-            lead.status.value
-            if hasattr(lead.status, "value")
-            else lead.status
-        )
-
-        if str(current_status).strip().lower() == "qualified":
-            raise HTTPException(
-                status_code=409,
-                detail="This lead is already qualified. No new submission is required.",
-            )
 
         tenant = db.query(Tenant).filter(
             Tenant.id == lead.tenant_id
@@ -997,29 +998,9 @@ def submit_qualification(
             submitted_by=user.id,
         )
 
-        db.add(response)
-
-        # Qualification status changes only after valid form submission.
-        lead.status = "qualified"
-
-        db.flush()
-        db.commit()
-        db.refresh(response)
-
-        return {
-            "message": "Qualification details saved successfully.",
-            "lead_id": lead.id,
-            "lead_status": lead.status,
-            "response": {
-                "id": response.id,
-                "form_id": response.form_id,
-                "form_version": response.form_version,
-                "answers": response.answers,
-                "submitted_by": response.submitted_by,
-                "submitted_at": response.submitted_at,
-            },
-        }
-
+        if not validate_only:
+            db.add(response)
+        return response
     except HTTPException:
         db.rollback()
         raise

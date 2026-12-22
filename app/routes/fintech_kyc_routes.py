@@ -223,12 +223,9 @@ def delete_kyc(doc_id: int, db: Session = Depends(get_db), user: User = Depends(
     loan = get_tenant_loan_or_404(db, doc.loan_id, user)
     if loan.stage in (LoanStage.SANCTIONED, LoanStage.DISBURSED):
         raise HTTPException(409, "Documents of a sanctioned/disbursed loan cannot be deleted")
-    path = stored_path(KYC_DIR, doc.file_url or "")
+    from app.services.recycle_bin import archive
+    archive(db, user, doc)
     db.delete(doc)
     db.commit()
-    if os.path.isfile(path):
-        try:
-            os.remove(path)
-        except OSError:
-            pass
-    return {"message": "Document deleted"}
+    # Keep the file available for restoration.
+    return {"message": "Document moved to Bin"}

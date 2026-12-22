@@ -511,10 +511,13 @@ def get_pipeline_stats(
 # ════════════════════════════════════════════════════════════
 # MOVE DEAL TO STAGE
 # ════════════════════════════════════════════════════════════
+from app.schemas.lead import LeadStatusUpdate
+
+
 @router.patch("/deals/{lead_id}/stage")
 def move_deal_to_stage(
     lead_id: int,
-    payload: MoveDealRequest,
+    payload: LeadStatusUpdate,
     request: Request,
     user: User = Depends(require_feature_permission("pipeline", "edit")),
     db: Session = Depends(get_db),
@@ -533,48 +536,10 @@ def move_deal_to_stage(
         stages_data = _get_stages(db, lead.tenant_id)
         valid_keys = [s["key"] for s in stages_data]
 
-    if payload.status not in valid_keys:
+    if payload.status not in valid_keys and not (payload.save_only and payload.status == lead.status):
         raise HTTPException(400, f"Invalid stage. Valid: {', '.join(valid_keys)}")
 
-    old_status = lead.status or "new"
-    lead.status = payload.status
-
-    if old_status != payload.status:
-        AuditService(db).log_updated_obj(
-            entity_obj=lead,
-            tenant_id=lead.tenant_id,
-            user=user,
-            changes={"status": {"before": old_status, "after": payload.status}},
-            request=request,
-        )
-
-        # ⭐ AUTO-SCHEDULE for call statuses
-        if payload.status in ("attempt_to_call", "call_again"):
-            from datetime import datetime, timezone, timedelta
-            from app.models.lead_schedule import LeadSchedule, ScheduleStatus
-
-            schedule = LeadSchedule(
-                tenant_id=lead.tenant_id,
-                lead_id=lead.id,
-                user_id=lead.assigned_to or user.id,
-                activity_type="call",
-                activity_label="Follow-up Call",
-                title=f"Call Again: {lead.name or lead.email or f'Lead #{lead.id}'}",
-                notes=f"Auto-created from pipeline move to '{payload.status}'",
-                scheduled_at=datetime.now(timezone.utc) + timedelta(days=1),
-                duration_minutes=15,
-                reminder_minutes_before=10,
-                priority="high" if payload.status == "call_again" else "medium",
-                status=ScheduleStatus.PENDING,
-            )
-            db.add(schedule)
-
-    db.commit()
-    db.refresh(lead)
-
-    return {
-        "success": True,
-        "deal_id": lead.id,
-        "new_status": lead.status,
-        "message": f"Deal moved to '{payload.status}'",
-    }
+    from app.routes.lead_routes import update_lead_status
+    old = lead.status
+    result = update_lead_status(lead_id, payload, request, user, db)
+    return {"success": True, "deal_id": lead_id, "old_status": old, "new_status": result.status}

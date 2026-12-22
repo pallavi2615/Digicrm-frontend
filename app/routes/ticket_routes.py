@@ -1891,6 +1891,8 @@ def delete_ticket(
         entity_obj=ticket, tenant_id=ticket.tenant_id, user=user, request=request,
     )
 
+    from app.services.recycle_bin import archive
+    archive(db, user, ticket)
     db.delete(ticket)
     db.commit()
     return None

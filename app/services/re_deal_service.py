@@ -172,6 +172,8 @@ def delete_deal(db: Session, user: Any, deal_id: int) -> bool:
     if not deal:
         return False
 
+    from app.services.recycle_bin import archive
+    archive(db, user, deal)
     db.delete(deal)
     db.commit()
     return True

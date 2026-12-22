@@ -143,7 +143,7 @@ def resolve_keys(modules, template, requested, *, strict=True):
             continue
         selected.add(key)
     # Only explicit always-on flags lock a module; is_core is classification.
-    selected.update(k for k, m in modules.items() if m.is_always_on)
+    selected.update(k for k, m in modules.items() if m.is_always_on or k == "form_configuration")
     # Ancestors, descendants and dependencies must all be eligible.
     while True:
         before = set(selected)

@@ -121,9 +121,13 @@ def delete_lender(lender_id: int, hard: bool = Query(False), db: Session = Depen
             raise HTTPException(409, "Cannot hard delete: lender has loan policy history; disable it instead")
         if db.query(BankLogin.id).filter(BankLogin.lender_id == lender_id, BankLogin.tenant_id == user.tenant_id).first():
             raise HTTPException(409, "Cannot hard delete: lender has bank login records; disable it instead")
+        from app.services.recycle_bin import archive
+        archive(db, user, lender)
         db.delete(lender)
         db.commit()
-        return {"message": "Lender permanently deleted"}
+        return {"message": "Lender moved to Bin"}
+    from app.services.recycle_bin import archive
+    archive(db, user, lender, soft=True)
     lender.is_active = False
     db.commit()
     return {"message": "Lender disabled (soft delete)"}

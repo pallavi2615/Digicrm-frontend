@@ -135,6 +135,8 @@ def delete_lead(db: Session, user: Any, lead_id: int) -> bool:
     if not lead:
         return False
 
+    from app.services.recycle_bin import archive
+    archive(db, user, lead)
     db.delete(lead)
     db.commit()
     return True

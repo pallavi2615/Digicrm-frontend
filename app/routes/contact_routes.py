@@ -290,7 +290,10 @@ OWNER_FIELD = "owner_id"
 
 
 def _scope(query, user, db):
-    return scope_query(query, user, db, owner_field=OWNER_FIELD)
+    from app.models.lead import Lead
+    won = db.query(Lead.id).filter(Lead.tenant_id == Contact.tenant_id,
+        Lead.contact_id == Contact.id, Lead.status == "won").exists()
+    return scope_query(query.filter(won), user, db, owner_field=OWNER_FIELD)
 
 
 def _get_contact_or_404(db: Session, contact_id: int, user: User) -> Contact:
@@ -338,7 +341,7 @@ def list_contacts(
     industry_group: Optional[str] = None,
     tile_filter: Optional[str] = Query(None, description="Contacts tile filter: email, company, or priority"),
     page: int = Query(1, ge=1, description="Page number"),
-    size: int = Query(20, ge=1, le=100, description="Items per page"),
+    size: int = Query(50, ge=1, le=500, description="Items per page"),
     user: User = Depends(require_feature_permission("contacts", "view")),
     db: Session = Depends(get_db),
 ):
@@ -586,12 +589,16 @@ def delete_contact(
     user: User = Depends(require_feature_permission("contacts", "delete")),
     db: Session = Depends(get_db),
 ):
+    if user.role in ("executive","sales_executive"):
+        raise HTTPException(403, "Delete is unavailable for executives")
     contact = _get_contact_or_404(db, contact_id, user)
 
     AuditService(db).log_deleted_obj(
         entity_obj=contact, tenant_id=contact.tenant_id, user=user, request=request,
     )
 
+    from app.services.recycle_bin import archive
+    archive(db, user, contact)
     db.delete(contact)
     db.commit()
     return None
@@ -682,7 +689,7 @@ def delete_contact(
 #     status: Optional[str] = None,
 #     industry_group: Optional[str] = None,
 #     page: int = Query(1, ge=1, description="Page number"),
-#     size: int = Query(20, ge=1, le=100, description="Items per page"),
+#     size: int = Query(50, ge=1, le=500, description="Items per page"),
 #     user: User = Depends(require_feature_permission("contacts", "view")),
 #     db: Session = Depends(get_db),
 # ):

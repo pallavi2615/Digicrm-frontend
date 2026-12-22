@@ -1505,3 +1505,7 @@ def delete_user(
     db.delete(target)
     db.commit()
     return None
+
+# Personal dashboard preferences share the existing account namespace.
+from app.services.dashboard_layout import save_dashboard_layout
+router.add_api_route("/me/dashboard-layout", save_dashboard_layout, methods=["PUT"])

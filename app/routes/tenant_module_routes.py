@@ -130,6 +130,14 @@ def get_my_modules(request: Request, db: Session = Depends(get_db), current_user
         print(f"👤 Normal user ({tenant.name}): Found {len(all_modules)} modules")
 
     # Build tree structure
+    if current_user.role != "admin":
+        all_modules = [m for m in all_modules if m.key != "form_configuration"]
+    else:
+        from app.services.form_scope import eligible_forms
+        template = ims.tenant_template(db, tenant)
+        navigation_scope["configurable_forms"] = eligible_forms(all_modules, getattr(template, "module_category", None))
+    if current_user.role not in ("admin", "super_admin"):
+        all_modules = [m for m in all_modules if m.key != "bin"]
     module_map = {}
     for m in all_modules:
         module_map[m.key] = {
@@ -159,6 +167,19 @@ def get_my_modules(request: Request, db: Session = Depends(get_db), current_user
         "marketing": "Megaphone", "support": "Headphones", "ops": "Zap",
         "analytics": "BarChart3", "system": "Settings", "admin": "Crown",
     }
+    # Match the shared/industry distinction used by the module resolver.
+    # Only reorder groups already permitted for this user and tenant.
+    CATEGORY_ORDER = ["core", "sales", "marketing", "support", "ops", "analytics", "system", "admin"]
+
+    def sidebar_position(group):
+        key = group["key"]
+        if key not in ims.SUPERADMIN_COMMON and key != "other":
+            return 2
+        if key not in CATEGORY_ORDER:
+            return 999
+        index = CATEGORY_ORDER.index(key)
+        return index if index < 2 else index + 1
+
     groups = {}
     for node in top_level:
         cat = (node["category"] or "other").lower()
@@ -173,7 +194,7 @@ def get_my_modules(request: Request, db: Session = Depends(get_db), current_user
 
     sorted_groups = sorted(
         groups.values(),
-        key=lambda g: ims.navigation_category_order(g["key"])
+        key=sidebar_position
     )
 
     print(f"✅ Returning {len(sorted_groups)} groups with {sum(len(g['items']) for g in sorted_groups)} modules")

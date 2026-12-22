@@ -237,6 +237,7 @@ def _apply_stage(db, loan, user, p: LoanStageUpdate):
 # ═════════════════════════ CRUD ═════════════════════════
 @router.get("/loans", response_model=List[LoanResponse])
 def list_loans(
+    dashboard_stage_date: bool = False,
     stage: Optional[LoanStage] = Query(None),
     loan_type: Optional[str] = Query(None),
     lender_id: Optional[int] = Query(None),
@@ -266,10 +267,20 @@ def list_loans(
             LoanApplication.application_number.ilike(like), LoanApplication.applicant_email.ilike(like),
             LoanApplication.applicant_pan.ilike(like),
         ))
+    date_column = LoanApplication.created_at
+    if dashboard_stage_date:
+        from sqlalchemy import func
+        decision = {
+            LoanStage.SANCTIONED: LoanApplication.sanctioned_at,
+            LoanStage.DISBURSED: LoanApplication.disbursed_at,
+            LoanStage.REJECTED: LoanApplication.rejected_at,
+        }.get(stage)
+        if decision is not None:
+            date_column = func.coalesce(decision, date_column)
     if date_from:
-        q = q.filter(LoanApplication.created_at >= date_from)
+        q = q.filter(date_column >= date_from)
     if date_to:
-        q = q.filter(LoanApplication.created_at <= date_to)
+        q = q.filter(date_column <= date_to)
     return q.order_by(desc(LoanApplication.created_at)).offset(skip).limit(limit).all()
 
 
@@ -361,6 +372,8 @@ def delete_loan(loan_id: int, db: Session = Depends(get_db), user: User = Depend
     loan = get_tenant_loan_or_404(db, loan_id, user)
     if loan.stage in (LoanStage.DISBURSED, LoanStage.SANCTIONED):
         raise HTTPException(400, "Cannot delete a sanctioned/disbursed loan. Reject it instead.")
+    from app.services.recycle_bin import archive
+    archive(db, user, loan)
     db.delete(loan)
     db.commit()
     return {"message": "Loan application deleted"}
