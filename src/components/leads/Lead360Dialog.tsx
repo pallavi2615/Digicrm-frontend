@@ -843,6 +843,9 @@ const initials = (name?: string | null) => {
 };
 
 /* ═════════════════════════ MAIN ═════════════════════════ */
+import { EditableNotes, StageHistory, WonFiles } from "./StageFlow";
+import { isStoredSuperAdmin } from "@/lib/tenant-context";
+
 export function Lead360Dialog({ leadId, open, onOpenChange, onEdit, onSchedule }: Props) {
   const qc = useQueryClient();
   const [tab, setTab] = useState<TabId>("overview");
@@ -977,7 +980,7 @@ export function Lead360Dialog({ leadId, open, onOpenChange, onEdit, onSchedule }
                 <div className="grid grid-cols-3 gap-2">
 <Tile
   icon={Banknote}
-  label="Value"
+  label="Amount"
   value={p.estimated_value > 0 ? currency.format(p.estimated_value) : "—"}
   cls="border-blue-100 bg-blue-50 dark:border-blue-500/30 dark:bg-blue-500/10"
 />
@@ -1051,6 +1054,7 @@ export function Lead360Dialog({ leadId, open, onOpenChange, onEdit, onSchedule }
                       <Row icon={User} label="Name">{p.name || "—"}</Row>
                       <Row icon={Mail} label="Email"><CopyValue value={p.email} onCopy={copy} /></Row>
                       <Row icon={Phone} label="Phone"><CopyValue value={p.phone} onCopy={copy} /></Row>
+                      <Row icon={Phone} label="Alternate Number"><CopyValue value={p.alternate_phone} onCopy={copy} /></Row>
                       <Row icon={Building2} label="Company">{p.company_name || "—"}</Row>
                       <Row icon={Briefcase} label="Designation">{p.designation || "—"}</Row>
                       <Row icon={Activity} label="Industry">{p.industry || "—"}</Row>
@@ -1083,6 +1087,10 @@ export function Lead360Dialog({ leadId, open, onOpenChange, onEdit, onSchedule }
                       <Row icon={CalendarClock} label="Created">{fmtDateTime(p.created_at)}</Row>
                       {(p.configured_fields ?? []).map((field: {key: string; label: string; value: unknown}) => <Row key={field.key} icon={Activity} label={field.label}>{formatDynamicValue(field.value)}</Row>)}
                     </div>
+                  </Section>
+
+                  <Section title="Status Remarks and Amount Pipeline" icon={Activity} tone={overviewTone}>
+                    <StageHistory key={p.id} p={p} />
                   </Section>
 
                   {(p.status === "qualified" || qualificationHistory.length > 0) && (
@@ -1159,26 +1167,11 @@ export function Lead360Dialog({ leadId, open, onOpenChange, onEdit, onSchedule }
                   )}
 
                   <Section title="Notes" icon={StickyNote} tone={overviewTone}>
-                    {p.message ? (
-                      <p className="whitespace-pre-wrap wrap-break-word text-sm text-slate-700 dark:text-slate-200">{p.message}</p>
-                    ) : (
-                      <p className="text-sm text-muted-foreground">No notes yet.</p>
-                    )}
+                    <EditableNotes key={p.id} p={p} allowed={!!onEdit && !isStoredSuperAdmin()} />
                   </Section>
-
-                  {data.company && (
-                    <Section title="Company" icon={Building2} tone={overviewTone}>
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-500/15 text-blue-500">
-                          <Building2 className="h-5 w-5" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-medium">{data.company.name}</div>
-                          <div className="truncate text-xs text-muted-foreground">
-                            {[data.company.industry, data.company.location].filter(Boolean).join(" · ")}
-                          </div>
-                        </div>
-                      </div>
+                  {(p.status === "won" || p.documents?.length > 0) && (
+                    <Section title="Documents" icon={FileText} tone={overviewTone}>
+                      <WonFiles key={p.id} p={p} />
                     </Section>
                   )}
 

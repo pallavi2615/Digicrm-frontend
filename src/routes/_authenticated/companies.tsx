@@ -932,6 +932,7 @@ import { usePermissions } from "@/hooks/use-permissions";
 import { notifyPermissionDenied } from "@/components/permission-denied";
 import { defineRoute } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from "@/lib/react-data-client";
+import { ImportCsvDialogs, csvPayload } from "@/components/ImportCsvDialogs";
 import { apiFetch, apiUpload, apiDownload } from "@/lib/api";
 import { useAuth } from "@/hooks/use-auth";
 import { useCurrency } from "@/hooks/use-currency";
@@ -1150,7 +1151,7 @@ const FIELD =
   "h-9 rounded-lg border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-100";
 const FIELD_LABEL = "text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400";
 
-const PAGE_SIZES = [5, 10, 25, 50];
+const PAGE_SIZES = [50, 100, 500];
 
 function CompaniesPage() {
   const { format: formatCurrency } = useCurrency();
@@ -1164,8 +1165,11 @@ function CompaniesPage() {
   const isSuperAdmin = authLoading || hasRole("super_admin");
   const canCreate = !isSuperAdmin;
   const canEdit = !isSuperAdmin;
-  const canDelete = !isSuperAdmin;
+  const {user: deleteActor} = useAuth();
+  const canDelete = !isSuperAdmin && !hasRole("sales_executive") && !["executive","sales_executive"].includes(String(deleteActor?.role));
   const qc = useQueryClient();
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -1178,7 +1182,7 @@ function CompaniesPage() {
   const [form, setForm] = useState(empty);
   const [page, setPage] = useState(1); // 1-based, same as the API
   const [tileFilter, setTileFilter] = useState<"all" | "active" | "employees" | "revenue">("all");
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(50);
 
   // Debounce the search box so we hit the API once typing pauses
   useEffect(() => {
@@ -1283,17 +1287,9 @@ function CompaniesPage() {
   });
 
   const importCsv = useMutation({
-    mutationFn: (file: File) => {
-      const fd = new FormData();
-      fd.append("file", file);
-      return apiUpload<ImportResult>(`${BASE}/import`, fd);
-    },
-    onSuccess: (r) => {
-      if (r.failed > 0) {
-        toast.warning(`Imported ${r.imported} of ${r.total_rows} rows (${r.failed} failed)`);
-      } else {
-        toast.success(`Imported ${r.imported} companies`);
-      }
+    mutationFn: async (file: File) => apiUpload<ImportResult>(`${BASE}/import`, await csvPayload(file)),
+    onSuccess: (result) => {
+      setImportResult(result);
       refreshAll();
     },
     onError: (e: Error) => toast.error(e.message),
@@ -1334,6 +1330,16 @@ function CompaniesPage() {
           </div>
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          {canCreate && (
+            <ImportCsvDialogs
+              entity="companies"
+              open={guideOpen}
+              onOpenChange={setGuideOpen}
+              onChooseFile={() => { setGuideOpen(false); fileRef.current?.click(); }}
+              result={importResult}
+              onDismiss={() => setImportResult(null)}
+            />
+          )}
           <input
             ref={fileRef}
             type="file"
@@ -1349,7 +1355,7 @@ function CompaniesPage() {
             <Button intent="import"
               variant="outline"
               className="h-9 rounded-lg border-0 bg-violet-600 text-white shadow-sm hover:bg-violet-700 hover:text-white dark:border dark:border-violet-400/50 dark:bg-violet-600/30 dark:hover:bg-violet-600/50"
-              onClick={() => fileRef.current?.click()}
+              onClick={() => setGuideOpen(true)}
               disabled={importCsv.isPending}
             >
               {importCsv.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />} Import
@@ -1438,8 +1444,8 @@ function CompaniesPage() {
                 {companies.map((c) => (
                   <TableRow
                     key={c.id}
-                    className="cursor-pointer border-slate-100 transition-colors hover:bg-blue-50/40 dark:border-slate-800/80 dark:hover:bg-slate-800/40"
-                    onClick={() => setViewing(c)}
+                    className="border-slate-100 transition-colors hover:bg-blue-50/40 dark:border-slate-800/80 dark:hover:bg-slate-800/40"
+
                   >
                     {columnPrefs.has("name") && <TableCell className="text-left">
                       <div className="flex items-center justify-start gap-3">

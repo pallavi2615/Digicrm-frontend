@@ -1,21 +1,19 @@
 import { SearchableNativeSelect } from "@/components/ui/searchable-select";
-import { useId, useState } from "react";
+import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Settings2, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import type { CustomFormController, CustomField } from "@/hooks/use-custom-form";
-import { CustomFormBuilderDialog } from "@/components/forms/CustomFormBuilderDialog";
 
 type Props = { controller: CustomFormController; title: string; disabled?: boolean; className?: string };
 
-export function CustomFormFields({ controller, title, disabled = false, className = "" }: Props) {
-  const [builderOpen, setBuilderOpen] = useState(false);
+export function CustomFormFields({ controller, disabled = false, className = "" }: Props) {
   const uid = useId();
   if (controller.loading) return <div className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading additional fields…</div>;
   if (controller.error) return <div className="flex items-center gap-2 text-sm text-destructive">{controller.error}<Button type="button" variant="outline" size="sm" onClick={controller.retry}>Retry</Button></div>;
-  if (!controller.ready || (!controller.fields.length && !controller.canConfigure)) return null;
+  if (!controller.ready || !controller.fields.length) return null;
 
   const renderField = (field: CustomField) => {
     const id = `${uid}-${field.key}`;
@@ -34,9 +32,7 @@ export function CustomFormFields({ controller, title, disabled = false, classNam
   return <section className={`space-y-3 ${className}`}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       {controller.fields.length > 0 ? <h4 className="text-sm font-medium">Additional fields</h4> : <span />}
-      {controller.canConfigure && <Button intent="outline" type="button" variant="outline" size="sm" disabled={disabled} onClick={() => setBuilderOpen(true)}><Settings2 className="mr-2 h-4 w-4" /> Configure fields</Button>}
     </div>
     {controller.fields.length > 0 && <div className="crm-form-grid">{controller.fields.map(renderField)}</div>}
-    {controller.canConfigure && <CustomFormBuilderDialog title={title} controller={controller} open={builderOpen} onOpenChange={setBuilderOpen} />}
   </section>;
 }

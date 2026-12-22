@@ -476,9 +476,26 @@ type MyModulesResponse = {
   modules: NavGroup[];
 };
 
+
+// Prefer the most specific route, including detail pages beneath a module.
+function activeRoot(items: NavItem[], pathname: string) {
+  let best = 0;
+  let selected: NavItem | undefined;
+  function visit(item: NavItem, root: NavItem) {
+    const path = item.url?.split(/[?#]/)[0].replace(/\/+$/, "") || (item.url === "/" ? "/" : "");
+    if (path.length > best && (pathname === path || pathname.startsWith(path + "/"))) {
+      best = path.length;
+      selected = root;
+    }
+    item.children?.forEach(child => visit(child, root));
+  }
+  items.forEach(item => visit(item, item));
+  return selected;
+}
+
 export function AppSidebar() {
-  const { state } = useSidebar();
-  const collapsed = state === "collapsed";
+  const { state, isMobile, setOpen } = useSidebar();
+  const collapsed = !isMobile && state === "collapsed";
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   // Added: get current user's role
@@ -619,13 +636,23 @@ export function AppSidebar() {
     ],
   };
 
+  // Keep Bin last in both layouts, only when returned by the navigation API.
+  const binItem = groups.flatMap(group => group?.items || []).find(item => item?.key === "bin");
+  const menuGroups = groups
+    .map(group => ({ ...group, items: (group?.items || []).filter(item => item && item.key !== "bin") }))
+    .filter(group => group.items.length > 0);
+  const roots = menuGroups.flatMap(group => group.items);
+  if (isSuperAdmin) roots.push(...cmsGroup.items);
+  if (binItem) roots.push(binItem);
+  const current = activeRoot(roots, pathname);
+
   return (
     <Sidebar
       collapsible="icon"
       className="**:data-[sidebar=sidebar]:bg-[linear-gradient(180deg,#0b1b45_0%,#07112b_100%)]"
     >
-      <SidebarHeader className="border-b border-white/10 px-2 py-3">
-        <div className="flex items-center gap-3 px-1">
+      <SidebarHeader className="shrink-0 overflow-hidden px-0 py-3">
+        <div className="flex items-center gap-3 pl-1 transition-[padding] duration-300 ease-in-out motion-reduce:transition-none md:group-data-[state=expanded]:pl-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/5 ring-1 ring-white/10">
             <img
               src={branding.logo || "/logo.png"}
@@ -636,18 +663,55 @@ export function AppSidebar() {
               onError={(e) => { (e.currentTarget as HTMLImageElement).src = "/logo.png"; }}
             />
           </div>
-          {!collapsed && (
-            <div className="flex flex-col leading-tight min-w-0">
-              <span className="truncate text-[17px] font-bold text-white">
-                {branding.workspace_name || "DigiCRM AI"}
-              </span>
-              <span className="text-[11px] uppercase tracking-[0.18em] text-slate-400">Enterprise</span>
-            </div>
-          )}
+          <div
+            aria-hidden={collapsed}
+            className={`flex min-w-0 flex-col leading-tight transition-opacity duration-150 motion-reduce:transition-none ${collapsed ? "opacity-0" : "opacity-100 delay-100"}`}
+          >
+            <span className="truncate text-[17px] font-bold text-white">
+              {branding.workspace_name || "DigiCRM AI"}
+            </span>
+            <span className="text-[11px] uppercase tracking-[0.18em] text-slate-400">Enterprise</span>
+          </div>
         </div>
       </SidebarHeader>
 
-      <SidebarContent className="px-2 py-2 scrollbar-thin">
+      {/* Clip the two menu layouts while the outer sidebar animates its width. */}
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        <SidebarContent
+          aria-hidden={!collapsed}
+          className={`absolute inset-y-0 left-0 w-(--sidebar-width-icon) gap-0 overflow-x-hidden py-1 group-data-[collapsible=icon]:overflow-y-auto [scrollbar-width:none] transition-[opacity,visibility] duration-150 motion-reduce:transition-none ${collapsed ? "visible opacity-100 delay-100" : "invisible pointer-events-none opacity-0"}`}
+        >
+          <SidebarMenu className="ml-2 w-8 shrink-0 gap-0">
+            {isLoading ? (
+              <Loader2 aria-label="Loading menu" className="m-2 size-4 animate-spin text-slate-400" />
+            ) : roots.map(item => {
+              const Icon = getIcon(item.icon || "Circle");
+              const parent = !!item.children?.length;
+              const icon = <Icon aria-hidden="true" />;
+              return (
+                <SidebarMenuItem key={item.key}>
+                  <SidebarMenuButton
+                    asChild={!parent}
+                    aria-label={item.title}
+                    tooltip={item.title}
+                    isActive={current === item}
+                    className="size-8 justify-center rounded-lg p-2 text-slate-300 hover:bg-white/10 hover:text-white data-[active=true]:bg-blue-600 data-[active=true]:text-white"
+                    onClick={parent ? () => {
+                      setOpenItems(previous => new Set(previous).add(item.key));
+                      setOpen(true);
+                    } : undefined}
+                  >
+                    {parent ? icon : <Link to={item.url || "#"}>{icon}</Link>}
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              );
+            })}
+          </SidebarMenu>
+        </SidebarContent>
+        <SidebarContent
+          aria-hidden={collapsed}
+          className={`absolute inset-y-0 left-0 w-full md:w-[calc(var(--sidebar-width)-1px)] overflow-x-hidden px-2 py-2 scrollbar-thin transition-[opacity,visibility] duration-150 motion-reduce:transition-none [&_[data-sidebar=menu-button][data-size]]:w-full! [&_[data-sidebar=menu-button][data-size]]:h-10! [&_[data-sidebar=menu-button][data-size]]:px-3! ${collapsed ? "invisible pointer-events-none opacity-0" : "visible opacity-100 delay-100"}`}
+        >
         {isLoading ? (
           <div className="flex items-center gap-2 p-4 text-sm text-slate-400">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -657,7 +721,7 @@ export function AppSidebar() {
           <div className="p-4 text-sm text-slate-400">No modules found</div>
         ) : (
           <>
-            {(groups || []).map((group) => {
+            {menuGroups.map((group) => {
               if (!group) return null;
 
               const GroupIcon = getIcon(group.icon || "Layers");
@@ -690,9 +754,17 @@ export function AppSidebar() {
                 </SidebarGroupContent>
               </SidebarGroup>
             )}
+            {binItem && (
+              <SidebarGroup className="py-1.5">
+                <SidebarGroupContent>
+                  <SidebarMenu>{renderModule(binItem, 0)}</SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            )}
           </>
         )}
-      </SidebarContent>
+        </SidebarContent>
+      </div>
     </Sidebar>
   );
 }

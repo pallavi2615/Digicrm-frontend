@@ -349,6 +349,20 @@ function TasksPage() {
   const role = String((user as any)?.role ?? "").toLowerCase().trim().replace(/[\s-]+/g, "_");
   const canViewTeam = TEAM_ROLES.includes(role);
 
+  const [dashboard, setDashboard] = useState(() => {
+    const p = new URLSearchParams(window.location.search);
+    return p.has("dashboard") ? p : null;
+  });
+  function applyScope(params: URLSearchParams) {
+    if (!dashboard) { params.append("scope", effectiveScope); return; }
+    const status = dashboard.get("taskStatus");
+    if (status === "overdue") params.set("dashboard_overdue", "true");
+    else if (status) params.set("status", status);
+    for (const [key, param] of [["start","due_start"],["end","due_end"],["owner","assigned_to"]]) {
+      const v = dashboard.get(key);
+      if (v) params.set(param,v);
+    }
+  }
   const [scope, setScope] = useState<TaskScope>("my");
   const effectiveScope: TaskScope = canViewTeam ? scope : "my";
 
@@ -385,10 +399,10 @@ function TasksPage() {
 
   // -------- Fetch tasks (scoped & paginated) --------
   const { data: tasksData, isLoading, refetch, isFetching } = useQuery({
-    queryKey: ["tasks", effectiveScope, page, pageSize, search, filter, memberFilter],
+    queryKey: ["tasks", effectiveScope, page, pageSize, search, filter, memberFilter, dashboard?.toString()],
     queryFn: async () => {
       const params = new URLSearchParams();
-      params.append("scope", effectiveScope);
+      applyScope(params);
       params.append("page", String(page));
       params.append("size", String(pageSize));
 
@@ -407,13 +421,13 @@ function TasksPage() {
 
   // -------- Fetch ALL tasks (only when "Select all entries" is chosen) --------
   const { data: allTasksData, isFetching: loadingAll } = useQuery({
-    queryKey: ["tasks", "all", effectiveScope, search, filter, memberFilter],
+    queryKey: ["tasks", "all", effectiveScope, search, filter, memberFilter, dashboard?.toString()],
     enabled: loadAllMode,
     queryFn: async () => {
       const all: Task[] = [];
       for (let p = 1; p <= FETCH_MAX_BATCHES; p++) {
         const params = new URLSearchParams();
-        params.append("scope", effectiveScope);
+        applyScope(params);
         params.append("page", String(p));
         params.append("size", "100");
         if (search) params.append("search", search);
@@ -677,6 +691,9 @@ function TasksPage() {
           </div>
           <div>
             <h1 className="text-3xl font-bold tracking-tight">Tasks</h1>
+            {dashboard && <Button variant="outline" onClick={() => { setDashboard(null); setPage(1); setLoadAllMode(false); }}>
+              Dashboard · {dashboard.get("taskStatus") || "All tasks"} {dashboard.get("start")} {dashboard.get("end")} {dashboard.get("owner") && " · Member " + dashboard.get("owner")} ×
+            </Button>}
             <p className="mt-1 text-sm text-muted-foreground">
               {totalItems} tasks · {effectiveScope === "team" ? "Track what your team is working on." : "Track your daily to-dos and deadlines."}
             </p>
@@ -699,7 +716,7 @@ function TasksPage() {
           {([{ key: "my", label: "My Tasks", icon: User }, { key: "team", label: "My Team Tasks", icon: Users }] as { key: TaskScope; label: string; icon: any }[]).map(({ key, label, icon: Icon }) => {
             const active = effectiveScope === key;
             return (
-              <button key={key} type="button" onClick={() => { setScope(key); setMemberFilter("all"); setSelected([]); setPage(1); }} className={`flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-medium transition-all ${active ? "bg-blue-600 text-white shadow-md" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
+              <button key={key} type="button" onClick={() => { setDashboard(null); setScope(key); setMemberFilter("all"); setSelected([]); setPage(1); }} className={`flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-medium transition-all ${active ? "bg-blue-600 text-white shadow-md" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
                 <Icon className="h-4 w-4" /> {label}
               </button>
             );

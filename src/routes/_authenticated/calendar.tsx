@@ -174,7 +174,11 @@ async function fetchAllTasks(): Promise<Task[]> {
 }
 
 function TaskMeetingCalendarPage() {
-  const [cursor, setCursor] = useState(() => { const d = new Date(); d.setDate(1); return d; });
+  const [dashboard, setDashboard] = useState(() => {
+    const p = new URLSearchParams(window.location.search);
+    return p.has("dashboard") && p.has("origin") ? p : null;
+  });
+  const [cursor, setCursor] = useState(() => { const d = dashboard?.get("start") ? new Date(dashboard.get("start") + "T12:00:00") : new Date(); d.setDate(1); return d; });
   const qc = useQueryClient();
   const perms = usePermissions();
   const [selected, setSelected] = useState<Date | null>(null);
@@ -195,9 +199,10 @@ function TaskMeetingCalendarPage() {
 
   // -------- Fetch calendar events + meetings + tasks + lead schedules, merge into one list --------
   const { data: events, isLoading } = useQuery({
-    queryKey: ["calendar", "meetings", "tasks", "schedules"],
+    queryKey: ["calendar", "meetings", "tasks", "schedules", dashboard?.toString()],
     refetchOnWindowFocus: true,
     queryFn: async (): Promise<Ev[]> => {
+      if (dashboard) return apiFetch<Ev[]>("/api/v1/dashboard/calendar-items?" + dashboard.toString());
       // allSettled: one failing endpoint must not blank the whole calendar
       const [cal, mtg, tsk, sch] = await Promise.allSettled([
         apiFetch<any>("/api/v1/calendar"),
@@ -351,6 +356,7 @@ function TaskMeetingCalendarPage() {
                 Tasks, Meetings &amp; Schedules
               </span>
             </div>
+            {dashboard && <Button variant="outline" onClick={() => setDashboard(null)}>Dashboard · {dashboard.get("origin")} {dashboard.get("category")} {dashboard.get("start")} {dashboard.get("end")} ×</Button>}
             <p className="text-muted-foreground text-sm mt-0.5">Meetings, task deadlines and lead schedules at a glance.</p>
           </div>
         </div>

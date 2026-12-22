@@ -1,6 +1,6 @@
 
 import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@/lib/react-data-client";
+import { useMutation, useQuery } from "@/lib/react-data-client";
 import { apiFetch } from "@/lib/api";
 import { toast } from "sonner";
 
@@ -25,7 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-import { Loader2, Settings2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 type LeadQualificationField = {
   key: string;
@@ -78,9 +78,7 @@ type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   lead: QualificationLead | null;
-  onSubmitted?: () => void;
-  onConfigure?: () => void;
-  onCustomize?: () => void;
+  onNext: (data: {form_id:number; answers:Record<string,unknown>}) => void;
 };
 
 const COMMON_FIELDS = ["name", "email", "phone", "phone_number"];
@@ -89,11 +87,9 @@ export function LeadQualificationDialog({
   open,
   onOpenChange,
   lead,
-  onSubmitted,
-  onConfigure,
-  onCustomize,
+  onNext,
 }: Props) {
-  const qc = useQueryClient();
+
 
   const [answers, setAnswers] = useState<Record<string, any>>({});
 
@@ -195,22 +191,7 @@ export function LeadQualificationDialog({
     },
 
     onSuccess: () => {
-      toast.success("Qualification details saved successfully.");
-
-      qc.invalidateQueries({ queryKey: ["leads"] });
-      qc.invalidateQueries({ queryKey: ["lead-360"] });
-      qc.invalidateQueries({
-        queryKey: ["lead-qualification-active"],
-      });
-      qc.invalidateQueries({
-        queryKey: ["lead-qualification-configuration-status"],
-      });
-      qc.invalidateQueries({
-        queryKey: ["lead-qualification-history"],
-      });
-
-      onOpenChange(false);
-      onSubmitted?.();
+      if (form) onNext({ form_id: form.id, answers });
     },
 
     onError: (err) => {
@@ -374,31 +355,6 @@ export function LeadQualificationDialog({
               </DialogDescription>
             </div>
 
-            {!isConfigurationLoading && configurationStatus?.can_configure && (
-              <Button intent="outline"
-                type="button"
-                variant="outline"
-                size="sm"
-                className="shrink-0 gap-2"
-                onClick={onConfigure}
-              >
-                <Settings2 className="h-4 w-4" />
-                Configure Qualification Form
-              </Button>
-            )}
-
-            {!isConfigurationLoading && configurationStatus?.can_customize && (
-              <Button intent="outline"
-                type="button"
-                variant="outline"
-                size="sm"
-                className="shrink-0 gap-2"
-                onClick={onCustomize}
-              >
-                <Settings2 className="h-4 w-4" />
-                Customize Form
-              </Button>
-            )}
           </div>
         </DialogHeader>
 
@@ -414,8 +370,8 @@ export function LeadQualificationDialog({
           </div>
         ) : !form ? (
           <div className="py-8 text-center text-sm text-muted-foreground">
-            {configurationStatus?.can_configure
-              ? "No active qualification form is available yet. Configure the form to get started."
+            {!isConfigurationLoading && configurationStatus?.can_configure
+              ? "No active qualification form is available yet. Open Settings → Form Configuration → Lead qualification."
               : "No active qualification form is available."}
           </div>
         ) : (
@@ -458,7 +414,7 @@ export function LeadQualificationDialog({
             {submitQualification.isPending && (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             )}
-            Save Qualification Details
+            Next
           </Button>
         </DialogFooter>
       </DialogContent>

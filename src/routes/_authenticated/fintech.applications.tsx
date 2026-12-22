@@ -65,12 +65,15 @@ function ApplicationsPage() {
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
-  const [stage, setStage] = useState("");
-  const [loanType, setLoanType] = useState("");
+  const landing = new URLSearchParams(window.location.search);
+  const drill = (name: string) => landing.has("dashboard") ? landing.get(name) || "" : "";
+  const [stageDate, setStageDate] = useState(drill("stageDate") === "1");
+  const [stage, setStage] = useState(drill("stage"));
+  const [loanType, setLoanType] = useState(drill("loanType"));
   const [lenderId, setLenderId] = useState("");
   const [agentId, setAgentId] = useState("");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+  const [dateFrom, setDateFrom] = useState(drill("start"));
+  const [dateTo, setDateTo] = useState(drill("end"));
   const [selected, setSelected] = useState<number[]>([]);
   const [active, setActive] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
@@ -93,22 +96,22 @@ function ApplicationsPage() {
     try {
       const data = await api<Loan[]>("/loans", {
         query: {
-          stage, loan_type: loanType, lender_id: lenderId, search: q, agent_id: agentId,
-          date_from: dateFrom ? `${dateFrom}T00:00:00` : "", date_to: dateTo ? `${dateTo}T23:59:59` : "",
+          dashboard_stage_date: stageDate ? "true" : "", stage, loan_type: loanType, lender_id: lenderId, search: q, agent_id: agentId,
+          date_from: dateFrom ? `${dateFrom}T00:00:00` : "", date_to: dateTo ? `${dateTo}T23:59:59.999999` : "",
           skip, limit: PAGE,
         },
       });
       setRows((p) => (replace ? data : [...p, ...data]));
       setMore(data.length === PAGE);
     } catch (e: any) { setError(e.message); } finally { setLoading(false); }
-  }, [stage, loanType, lenderId, q, agentId, dateFrom, dateTo]);
+  }, [stageDate, stage, loanType, lenderId, q, agentId, dateFrom, dateTo]);
 
   useEffect(() => { setSelected([]); fetchPage(0, true); }, [fetchPage]);
 
   const patchRow = (l: Loan) => setRows((p) => p.map((r) => (r.id === l.id ? { ...r, ...l } : r)));
   const allChecked = rows.length > 0 && selected.length === rows.length;
   const hasFilters = !!(stage || loanType || lenderId || search || agentId || dateFrom || dateTo);
-  const clearFilters = () => { setSearch(""); setStage(""); setLoanType(""); setLenderId(""); setAgentId(""); setDateFrom(""); setDateTo(""); };
+  const clearFilters = () => { setStageDate(false); setSearch(""); setStage(""); setLoanType(""); setLenderId(""); setAgentId(""); setDateFrom(""); setDateTo(""); };
 
   async function applyBulk() {
     if (!bulkStage || !selected.length) return;
@@ -182,6 +185,7 @@ function ApplicationsPage() {
               <input className={inputCls + " pl-9"} placeholder="Search by name, phone, email, PAN, application no…" value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
             <div className="flex flex-wrap gap-2 items-center">
+              {stageDate && <button className="rounded-lg bg-blue-500/10 p-2 text-xs text-blue-500" onClick={() => setStageDate(false)}>Stage date (creation fallback) ×</button>}
               <SearchableNativeSelect className={inputCls + " w-auto!"} value={stage} onChange={(e) => setStage(e.target.value)}>
                 <option value="">All stages</option>
                 {STAGES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}

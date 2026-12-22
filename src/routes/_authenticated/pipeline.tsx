@@ -1,3 +1,4 @@
+import { StageFlow, type Move } from "@/components/leads/StageFlow";
 // import { defineRoute, Link } from "@/lib/router-compat";
 // import { useQuery, useQueryClient, useMutation } from "@/lib/react-data-client";
 // import { apiFetch } from "@/lib/api";
@@ -875,6 +876,7 @@ function PipelinePage() {
   const { user } = useAuth();
   const { format: formatCurrency } = useCurrency(); // ⭐ UseCurrency Hook
 
+  const [move,setMove] = useState<Move | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const perms = usePermissions();
   const canEdit = perms.canEdit("pipeline");
@@ -928,23 +930,17 @@ function PipelinePage() {
       await apiFetch(`/api/v1/leads/${detail.id}`, {
         method: "PUT",
         body: JSON.stringify({
-          name: detail.company_name,
-          email: detail.email,
-          phone: detail.phone,
-          company: detail.company_name,
-          message: detail.notes ?? "",
-          status: edit.status,
           priority: edit.priority,
-          value: edit.estimated_value === "" ? 0 : Number(edit.estimated_value),
-          assigned_to: null,
-          score: 0,
-          custom_fields: {},
+          expected_close_date: edit.expected_close_date || null,
+          ...(edit.notes !== (detail.notes ?? "") ? {message:edit.notes}:{}),
+          ...(edit.status===detail.status?{estimated_value:Number(edit.estimated_value)}:{}),
         }),
       });
     } catch (e) {
       return notifyPermissionDenied(e as Error);
     }
     toast.success("Deal updated");
+    if(edit.status!==detail.status)setMove({id:Number(detail.id),target:edit.status,label:stageLabel(edit.status),initialAmount:edit.estimated_value});
     setDetail(null);
     qc.invalidateQueries({ queryKey: ["pipeline-deals"] });
     qc.invalidateQueries({ queryKey: ["kpi"] });
@@ -974,20 +970,10 @@ function PipelinePage() {
     })),
   );
 
-  const handleDrop = async (status: Status) => {
-    if (!dragId) return;
-    const id = dragId; setDragId(null);
-    try {
-      await apiFetch(`/api/v1/pipeline/deals/${id}/stage`, {
-        method: "PATCH",
-        body: JSON.stringify({ status }),
-      });
-    } catch (e) {
-      return toast.error((e as Error).message);
-    }
-    toast.success(`Moved to ${stageLabel(status)}`);
-    qc.invalidateQueries({ queryKey: ["pipeline-deals"] });
-    qc.invalidateQueries({ queryKey: ["kpi"] });
+  const handleDrop = (status:Status) => {
+    if(!dragId)return;
+    setMove({id:Number(dragId), target:status, label:stageLabel(status)});
+    setDragId(null);
   };
 
   if (isLoading) return <div className="flex items-center justify-center h-64"><Loader2 className="h-6 w-6 animate-spin" /></div>;
@@ -1200,6 +1186,7 @@ function PipelinePage() {
         </CardContent>
       </Card>
 
+      {move && <StageFlow pipeline move={move} close={()=>setMove(null)}/>}
       <Dialog open={!!detail} onOpenChange={(o) => !o && setDetail(null)}>
         <DialogContent className={`${DETAIL_DIALOG} sm:max-w-2xl`}>
           <DialogHeader className="px-8 pt-7 pb-4 space-y-0">
@@ -1236,7 +1223,7 @@ function PipelinePage() {
                         <SelectContent>{["low", "medium", "high", "urgent"].map((s) => <SelectItem key={s} value={s} className="capitalize">{s}</SelectItem>)}</SelectContent>
                       </Select>
                     </div>
-                    <div className="space-y-1.5"><Label>Deal value</Label><Input className={DETAIL_INPUT} type="number" min={0} value={edit.estimated_value} onChange={(e) => setEdit({ ...edit, estimated_value: e.target.value })} /></div>
+                    <div className="space-y-1.5"><Label>Amount</Label><Input className={DETAIL_INPUT} type="number" min={0} value={edit.estimated_value} onChange={(e) => setEdit({ ...edit, estimated_value: e.target.value })} /></div>
                     <div className="space-y-1.5"><Label>Expected close</Label><Input className={DETAIL_INPUT} type="date" value={edit.expected_close_date} onChange={(e) => setEdit({ ...edit, expected_close_date: e.target.value })} /></div>
                   </div>
                   <div className="space-y-1.5"><Label>Notes</Label><Textarea className="rounded-xl" rows={3} value={edit.notes} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} /></div>
@@ -1244,7 +1231,7 @@ function PipelinePage() {
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <InfoTile icon={KanbanSquare} label="Stage" value={stageLabel(detail.status)} tone="blue" />
-                  <InfoTile icon={IndianRupee} label="Value" value={formatCurrency(Number(detail.estimated_value ?? 0))} tone="green" />
+                  <InfoTile icon={IndianRupee} label="Amount" value={formatCurrency(Number(detail.estimated_value ?? 0))} tone="green" />
                   <InfoTile icon={Flame} label="Priority" value={detail.priority} tone="orange" />
                   <InfoTile icon={CalendarDays} label="Expected close" value={detail.expected_close_date ?? null} tone="purple" />
                 </div>

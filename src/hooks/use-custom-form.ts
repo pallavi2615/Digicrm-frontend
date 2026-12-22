@@ -62,7 +62,7 @@ export function useCustomForm({ formKey, open, recordId, stored }: Options) {
   const standardVisible = (key: string) => standardFields.find(f => f.key === key)?.visible ?? true;
   const standardLabel = (key: string, fallback: string) => standardFields.find(f => f.key === key)?.label ?? fallback;
   const standardRequired = (key: string) => standardFields.find(f => f.key === key)?.required ?? false;
-  // Form configuration is available only when creating a new record.
+  // Form configuration is available only in Settings.
   const canConfigure = ready && recordId == null && config.can_configure && user?.role === "admin";
   const setValue = (key: string, value: FieldValue) => setValues(prev => ({ ...prev, [key]: value }));
 
@@ -84,7 +84,7 @@ export function useCustomForm({ formKey, open, recordId, stored }: Options) {
   }
 
   async function saveConfiguration(next: CustomField[], standard?: StandardField[]) {
-    if (!canConfigure || !config) throw new Error("Only tenant admins can configure forms when creating a new record.");
+    if (!canConfigure || !config) throw new Error("Only tenant admins can configure forms in Settings.");
     const attempt = generation.current;
     const response = await apiFetch<CustomFormConfig>(endpoint, {
       method: "PUT", body: JSON.stringify({ version: config.version, fields: next, ...(standard ? { standard_fields: standard } : {}) }),

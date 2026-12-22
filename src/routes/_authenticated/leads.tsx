@@ -1030,7 +1030,7 @@
 //   };
 
 //   const updateLead = useMutation({
-//     mutationFn: async ({ id, payload, customFields }: {
+//     mutationFn: async ({ id, payload, customFields, nextStage }: {
 //       id: number;
 //       payload: UpdateLeadPayload;
 //       customFields?: Record<string, any>;
@@ -3968,7 +3968,7 @@
 // //   };
 
 // //   const updateLead = useMutation({
-// //     mutationFn: async ({ id, payload, customFields }: {
+// //     mutationFn: async ({ id, payload, customFields, nextStage }: {
 // //       id: number;
 // //       payload: UpdateLeadPayload;
 // //       customFields?: Record<string, any>;
@@ -5863,6 +5863,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Command, CommandInput, CommandList, CommandItem } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -5871,7 +5872,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import {
-  Loader2, Users, RefreshCw, Plus, Trash2, Upload, Download,
+  Building2, Loader2, Users, RefreshCw, Plus, Trash2, Upload, Download,
   Pencil, UserPlus, ChevronDown, Star,
   CalendarClock, Filter, X, Search, Mail, Phone, User,
   ArrowUp, ArrowDown, Minus, Flame, Sparkles, PhoneCall, BadgeCheck,
@@ -5882,8 +5883,8 @@ import {
 import { toast } from "sonner";
 import { Lead360Dialog } from "@/components/leads/Lead360Dialog";
 import { ExportLeadsDialog } from "@/components/leads/ExportLeadsDialog";
-import { LeadQualificationDialog } from "@/components/leads/LeadQualificationDialog";
-import { LeadQualificationFormBuilderDialog } from "@/components/leads/LeadQualificationFormBuilderDialog";
+import { StageFlow, type Move } from "@/components/leads/StageFlow";
+import { CopyField } from "@/components/dynamic/ColumnCustomizer";
 
 const VALID_STATUSES = ["new", "attempt_to_call", "call_again", "contacted", "qualified", "proposal_sent", "won", "lost"];
 
@@ -5897,6 +5898,7 @@ const STATUS_OPTIONS = [
   { value: "contacted", label: "Contacted" },
   { value: "qualified", label: "Qualified" },
   { value: "proposal_sent", label: "Proposal Sent" },
+  { value: "negotiation", label: "Negotiation" },
   { value: "won", label: "Won" },
   { value: "lost", label: "Lost" },
 ];
@@ -5957,6 +5959,7 @@ export const Route = defineRoute("/_authenticated/leads")({
 });
 
 interface Lead {
+  alternate_phone?: string | null;
   id: number;
   tenant_id: number;
   name: string | null;
@@ -5972,6 +5975,7 @@ interface Lead {
   value: string | number;
   estimated_value: string | number;
   assigned_to: number | null;
+  assigned_to_name?: string | null;
   contact_id?: number | null;
   industry?: string | null;
   city?: string | null;
@@ -6036,6 +6040,7 @@ interface CreateLeadPayload {
   name: string;
   email: string;
   phone: string;
+  alternate_phone: string;
   company: string;
   industry: string;
   city: string;
@@ -6053,6 +6058,7 @@ interface UpdateLeadPayload {
   name: string;
   email: string;
   phone: string;
+  alternate_phone: string;
   company: string;
   industry: string;
   city: string;
@@ -6083,8 +6089,8 @@ interface ScheduleForm {
   meeting_url: string;
 }
 
-const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
-const DEFAULT_PAGE_SIZE = 10;
+const PAGE_SIZE_OPTIONS = [50, 100, 500];
+const DEFAULT_PAGE_SIZE = 50;
 const FETCH_MAX_BATCHES = 50;
 
 // ════════════════════════════════════════════════════════════
@@ -6181,7 +6187,7 @@ function getInitials(name: string | null | undefined, fallback?: string | null):
 }
 
 const emptyForm: CreateLeadPayload = {
-  name: "", email: "", phone: "", company: "",
+  name: "", email: "", phone: "", alternate_phone: "", company: "",
   industry: "", city: "", country: "", state: "", designation: "",
   message: "", source: "manual", priority: "medium", value: "",
   assigned_to: "",
@@ -6244,6 +6250,7 @@ function toUpdatePayload(input: Lead): UpdateLeadPayload {
     name: lead.name ?? "",
     email: lead.email ?? "",
     phone: lead.phone ?? "",
+    alternate_phone: lead.alternate_phone ?? "",
     company: lead.company ?? "",
     industry: getExtra(lead, "industry"),
     city: getExtra(lead, "city"),
@@ -6286,65 +6293,6 @@ function getUserDisplayName(
   return u.full_name || u.name || u.email || null;
 }
 
-async function mirrorLeadToCompany(
-  lead: Lead,
-  extras?: { industry?: string; city?: string; country?: string }
-): Promise<number | null> {
-  const name = (lead.company || lead.company_name || "").trim();
-  if (!name) return null;
-  let existing: CompanyLite[] = [];
-  try {
-    const res = await apiFetch<CompanyLite[] | { items: CompanyLite[] }>("/api/v1/companies");
-    existing = Array.isArray(res) ? res : res.items ?? [];
-  } catch { existing = []; }
-  const match = existing.find((c) => c.name?.trim().toLowerCase() === name.toLowerCase());
-  if (match) return match.id;
-  const payload: Record<string, unknown> = { name, tags: [], status: "active" };
-  if (lead.message?.trim()) payload.notes = lead.message.trim();
-  if (extras?.industry?.trim()) payload.industry = extras.industry.trim();
-  const location = [extras?.city?.trim(), extras?.country?.trim()].filter(Boolean).join(", ");
-  if (location) payload.location = location;
-  const created = await apiFetch<CompanyLite>("/api/v1/companies", {
-    method: "POST", body: JSON.stringify(payload),
-  });
-  return created?.id ?? null;
-}
-
-async function mirrorLeadToContact(lead: Lead, companyId?: number | null): Promise<void> {
-  const email = lead.email?.trim() || null;
-  const phone = lead.phone?.trim() || null;
-  if (!email) return;
-  if (lead.contact_id) return;
-  let existing: ContactLite[] = [];
-  try {
-    const res = await apiFetch<ContactLite[] | { items: ContactLite[] }>(
-      `/api/v1/contacts?search=${encodeURIComponent(email)}&limit=50`
-    );
-    existing = Array.isArray(res) ? res : res.items ?? [];
-  } catch { existing = []; }
-  const match = existing.find((c) => c.email?.toLowerCase() === email.toLowerCase());
-  if (match) {
-    if (companyId && !match.company_id) {
-      await apiFetch(`/api/v1/contacts/${match.id}`, {
-        method: "PUT", body: JSON.stringify({ company_id: companyId }),
-      });
-    }
-    return;
-  }
-  const fullName = (lead.name || "").trim();
-  const [firstName, ...rest] = fullName.split(/\s+/);
-  const lastName = rest.join(" ") || null;
-  const payload: Record<string, unknown> = {
-    first_name: firstName || fullName || email.split("@")[0] || "Unknown",
-    email, tags: [], status: "active",
-  };
-  if (lastName) payload.last_name = lastName;
-  if (phone) payload.phone = phone;
-  if (lead.designation?.trim()) payload.designation = lead.designation.trim();
-  if (lead.message?.trim()) payload.notes = lead.message.trim();
-  if (companyId) payload.company_id = companyId;
-  await apiFetch("/api/v1/contacts", { method: "POST", body: JSON.stringify(payload) });
-}
 
 async function findContactForLead(lead: Lead): Promise<ContactFull | null> {
   if (lead.contact_id) {
@@ -6367,22 +6315,12 @@ async function findContactForLead(lead: Lead): Promise<ContactFull | null> {
 
 async function setLeadPriority(lead: Lead, on: boolean): Promise<void> {
   const full = await fetchLeadDetail(lead);
-  let contact = await findContactForLead(full);
-  if (!contact && on) {
-    let companyId: number | null = null;
-    try { companyId = await mirrorLeadToCompany(full); } catch { }
-    await mirrorLeadToContact(full, companyId);
-    contact = await findContactForLead({ ...full, contact_id: null });
+  const contact = full.status === "won" ? await findContactForLead(full) : null;
+  if (contact) {
+    const tags = (contact.tags ?? []).filter(t => t !== PRIORITY_TAG);
+    if (on) tags.push(PRIORITY_TAG);
+    await apiFetch(`/api/v1/contacts/${contact.id}`, {method:"PUT",body:JSON.stringify({tags})});
   }
-  if (!contact) {
-    throw new Error(`No contact found for lead #${lead.id} (an email is required)`);
-  }
-  const tags = (contact.tags ?? []).filter((t) => t !== PRIORITY_TAG);
-  if (on) tags.push(PRIORITY_TAG);
-  await apiFetch(`/api/v1/contacts/${contact.id}`, {
-    method: "PUT",
-    body: JSON.stringify({ tags }),
-  });
   await apiFetch(`/api/v1/leads/${lead.id}`, {
     method: "PUT",
     body: JSON.stringify({
@@ -6459,17 +6397,51 @@ const renameLeadStatus = useMutation({
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [search, setSearch] = useState("");
   const { status: urlStatus } = Route.useSearch();
-  const [statusFilter, setStatusFilter] = useState(urlStatus ?? "all");
+  const landing = new URLSearchParams(window.location.search);
+  const drill = (key: string) => landing.has("dashboard") ? landing.get(key) || "" : "";
+  const [dashboardFilter, setDashboardFilter] = useState(() => {
+    const p = new URLSearchParams();
+    if (drill("owner")) p.set("dashboard_owner", drill("owner"));
+    if (drill("assignment")) p.set("dashboard_assignment", drill("assignment"));
+    if (drill("source")) p.set("source", drill("source"));
+    return p.toString();
+  });
+  const initialStatus = drill("status") || urlStatus || "all";
+  const [statusFilter, setStatusFilter] = useState(initialStatus);
   useEffect(() => {
-    setStatusFilter(urlStatus ?? "all");
+    setStatusFilter(initialStatus);
     setPage(0);
-  }, [urlStatus]);
-  const [priorityFilter, setPriorityFilter] = useState("all");
+  }, [initialStatus]);
+  const [assigneeFilter, setAssigneeFilter] = useState("");
+  const [assigneeOpen, setAssigneeOpen] = useState(false);
+  const [assigneeId, setAssigneeId] = useState<number | null>(null);
+  const [assigneeText, setAssigneeText] = useState("");
+  const [priorityFilter, setPriorityFilter] = useState(drill("priority") || "all");
   // Tenant scope is supplied globally by apiFetch via X-Tenant-ID.
   const selectedTenantId = activeTenantId();
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setAssigneeFilter(assigneeText.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [assigneeText]);
+
+  const suggestionTerm = assigneeId === null ? assigneeFilter : "";
+  const suggestions = useQuery({
+    queryKey: ["lead-assignee-suggestions", user?.id, selectedTenantId, suggestionTerm],
+    enabled: assigneeOpen && !authLoading && !!user,
+    queryFn: () => apiFetch<{ id: number; full_name: string }[]>(
+      `/api/v1/leads/assignee-suggestions?search=${encodeURIComponent(suggestionTerm)}`
+    ),
+  });
+
+  const selectAssignee = (id: number | null, name: string) => {
+    setAssigneeText(name);
+    setAssigneeFilter(name.trim());
+    setAssigneeId(id);
+    setAssigneeOpen(false);
+  };
+  const [dateFrom, setDateFrom] = useState(drill("start"));
+  const [dateTo, setDateTo] = useState(drill("end"));
+  const [filtersOpen, setFiltersOpen] = useState(landing.has("dashboard"));
 
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState<CreateLeadPayload>(emptyForm);
@@ -6483,10 +6455,13 @@ const renameLeadStatus = useMutation({
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
   const [view360Id, setView360Id] = useState<number | null>(null);
-  const [qualificationLead, setQualificationLead] = useState<Lead | null>(null);
-  const [qualificationOpen, setQualificationOpen] = useState(false);
-  const [qualificationBuilderOpen, setQualificationBuilderOpen] = useState(false);
-  const [qualificationQueue, setQualificationQueue] = useState<Lead[]>([]);
+  const [moves, setMoves] = useState<Move[]>([]);
+  const [companyFilter, setCompanyFilter] = useState("");
+  const {data: companyNames = []} = useQuery({
+    queryKey: ["lead-company-names", user?.id, selectedTenantId],
+    queryFn: () => apiFetch<string[]>("/api/v1/leads/company-suggestions"),
+    enabled: !authLoading,
+  });
 
   const [scheduleFor, setScheduleFor] = useState<Lead | null>(null);
   const scheduleFields = useCustomForm({ formKey: "lead_schedules", open: !!scheduleFor });
@@ -6504,18 +6479,22 @@ const renameLeadStatus = useMutation({
   const pendingSelectAll = useRef(false);
 
   const { data: leadsData, isLoading, isFetching, error } = useQuery({
-    queryKey: ["leads", isSuperadmin, page, pageSize, search, statusFilter, priorityFilter, selectedTenantId, dateFrom, dateTo],
+    queryKey: ["leads", isSuperadmin, page, pageSize, search, companyFilter, statusFilter, priorityFilter, assigneeFilter, assigneeId, dashboardFilter, landing.has("dashboard"), selectedTenantId, dateFrom, dateTo],
     enabled: !authLoading,
     queryFn: async () => {
-      const base = isSuperadmin ? "/api/v1/superadmin/leads" : "/api/v1/leads";
+      const base = "/api/v1/leads";
       const params = new URLSearchParams();
 
       params.append("page", String(page + 1));
       params.append("size", String(pageSize));
 
-      if (search) params.append("search", search);
+      if (assigneeId !== null) params.set("assignee_id", String(assigneeId));
+      else if (assigneeFilter) params.set("assignee_name", assigneeFilter);
+      if (companyFilter) params.set("company_filter", companyFilter);
+      if (search.trim()) params.set("search", search.trim());
       if (statusFilter !== "all") params.append("status", statusFilter);
       if (priorityFilter !== "all") params.append("priority", priorityFilter);
+      new URLSearchParams(dashboardFilter).forEach((v, k) => params.set(k, v));
       if (dateFrom) params.append("from_date", dateFrom);
       if (dateTo) params.append("to_date", dateTo);
 
@@ -6531,17 +6510,21 @@ const renameLeadStatus = useMutation({
     },
   });
   const { data: allLeadsItems, isFetching: loadingAll } = useQuery({
-    queryKey: ["leads", "all", isSuperadmin, search, statusFilter, priorityFilter, selectedTenantId, dateFrom, dateTo],
+    queryKey: ["leads", "all", isSuperadmin, search, companyFilter, statusFilter, priorityFilter, assigneeFilter, assigneeId, dashboardFilter, landing.has("dashboard"), selectedTenantId, dateFrom, dateTo],
     enabled: !authLoading && loadAllMode,
     queryFn: async () => {
-      const base = isSuperadmin ? "/api/v1/superadmin/leads" : "/api/v1/leads";
+      const base = "/api/v1/leads";
       const all: Lead[] = [];
       for (let p = 1; p <= FETCH_MAX_BATCHES; p++) {
         const params = new URLSearchParams({ page: String(p), size: "100" });
-        if (search) params.append("search", search);
+        if (assigneeId !== null) params.set("assignee_id", String(assigneeId));
+        else if (assigneeFilter) params.set("assignee_name", assigneeFilter);
+        if (companyFilter) params.set("company_filter", companyFilter);
+      if (search.trim()) params.set("search", search.trim());
         if (statusFilter !== "all") params.append("status", statusFilter);
         if (priorityFilter !== "all") params.append("priority", priorityFilter);
-        if (dateFrom) params.append("from_date", dateFrom);
+        new URLSearchParams(dashboardFilter).forEach((v, k) => params.set(k, v));
+      if (dateFrom) params.append("from_date", dateFrom);
         if (dateTo) params.append("to_date", dateTo);
         const res = await apiFetch<LeadsPaginatedResponse | Lead[]>(`${base}?${params.toString()}`);
         if (Array.isArray(res)) return res;
@@ -6553,9 +6536,9 @@ const renameLeadStatus = useMutation({
   });
 
   const { data: stats } = useQuery({
-    queryKey: ["leads", "stats"],
+    queryKey: ["leads", "stats", user?.id, selectedTenantId],
     queryFn: () => apiFetch<LeadStats>("/api/v1/leads/stats"),
-    enabled: !authLoading && !isSuperadmin,
+    enabled: !authLoading,
   });
 
   const { data: tenants } = useQuery({
@@ -6604,7 +6587,7 @@ const renameLeadStatus = useMutation({
   const canBulk = !isSuperadmin && (isAdminOrManager || isExecutive);
   const canAssign = !isSuperadmin && (isAdminRole || isManagerRole);
   const canQuickAct = !isSuperadmin;
-  const canChangeStatus = true;
+  const canChangeStatus = canWrite;
 
   // const assignableUsers = useMemo(() => {
   //   const allowed = isAdminRole
@@ -6647,22 +6630,19 @@ const renameLeadStatus = useMutation({
     qc.invalidateQueries({ queryKey: ["leads"] });
     qc.invalidateQueries({ queryKey: ["contacts"] });
     qc.invalidateQueries({ queryKey: ["companies"] });
+    qc.invalidateQueries({ queryKey: ["lead-company-names"] });
     qc.invalidateQueries({ queryKey: ["pipeline-deals"] });
     qc.invalidateQueries({ queryKey: ["kpi"] });
   };
 
   const bulkAction = useMutation({
     mutationFn: async (args: {
-      kind: "status" | "assign" | "priority";
+      kind: "assign" | "priority";
       leads: Lead[];
       value: any;
     }) => {
       const results = await Promise.allSettled(
         args.leads.map((l) => {
-          if (args.kind === "status")
-            return apiFetch(`/api/v1/leads/${l.id}`, {
-              method: "PUT", body: JSON.stringify({ status: args.value }),
-            });
           if (args.kind === "assign")
             return apiFetch(`/api/v1/leads/${l.id}`, {
               method: "PUT", body: JSON.stringify({ assigned_to: args.value }),
@@ -6694,21 +6674,6 @@ const renameLeadStatus = useMutation({
   });
 
     
-  const changeStatus = useMutation({
-    mutationFn: ({ id, status }: { id: number; status: string }) =>
-      // ⭐ PUT ki jagah PATCH endpoint use karein
-      apiFetch(`/api/v1/leads/${id}/status`, {
-        method: "PATCH", 
-        body: JSON.stringify({ status }),
-      }),
-    onSuccess: () => {
-      toast.success("Status updated");
-      invalidateLeadRelated();
-    },
-    onError: (err) =>
-      toast.error(err instanceof Error ? err.message : "Failed to update status"),
-  });
-
   const changePriority = useMutation({
     mutationFn: ({ id, priority }: { id: number; priority: string }) =>
       apiFetch(`/api/v1/leads/${id}`, {
@@ -6835,14 +6800,6 @@ const renameLeadStatus = useMutation({
         designation: created.designation || payload.designation || null,
         message: created.message || payload.message || null,
       };
-      let companyId: number | null = null;
-      try {
-        companyId = await mirrorLeadToCompany(newLead, {
-          industry: payload.industry, city: payload.city, country: payload.country,
-        });
-      } catch (err) { console.error("[leads] mirror to companies failed:", err); }
-      try { await mirrorLeadToContact(newLead, companyId); }
-      catch (err) { console.error("[leads] mirror to contacts failed:", err); }
       return newLead;
     },
     onSuccess: () => {
@@ -6863,18 +6820,15 @@ const renameLeadStatus = useMutation({
       toast.error("Add at least a name, email, or phone");
       return;
     }
-    if (!form.email.trim()) {
-      toast.warning("No email provided — a matching contact will not be created automatically.");
-    }
     createLead.mutate(form);
   };
 
   const updateLead = useMutation({
-    mutationFn: async ({ id, payload, customFields }: {
+    mutationFn: async ({ id, payload, customFields, nextStage }: {
       id: number;
       payload: UpdateLeadPayload;
       customFields?: Record<string, any>;
-      qualifyAfterSave?: boolean;
+      nextStage?: string;
     }) => {
       const numericValue = toNumber(payload.value);
       const saved = await apiFetch<Lead>(`/api/v1/leads/${id}`, {
@@ -6885,7 +6839,7 @@ const renameLeadStatus = useMutation({
           state: undefined,
           company: payload.company.trim(),
           company_name: payload.company.trim(),
-          estimated_value: numericValue,
+          estimated_value: nextStage ? undefined : numericValue,
           custom_fields: {
             ...(customFields ?? {}),
             designation: payload.designation.trim(),
@@ -6905,32 +6859,6 @@ const renameLeadStatus = useMutation({
         designation: saved.designation || payload.designation || null,
         message: saved.message || payload.message || null,
       };
-      let companyId: number | null = null;
-      try {
-        companyId = await mirrorLeadToCompany(updated, {
-          industry: payload.industry, city: payload.city, country: payload.country,
-        });
-      } catch (err) { console.error("[leads] sync company failed:", err); }
-      try {
-        if (updated.contact_id) {
-          const contactPayload: Record<string, unknown> = {};
-          if (updated.name) {
-            const [first, ...rest] = updated.name.trim().split(/\s+/);
-            contactPayload.first_name = first || updated.name;
-            contactPayload.last_name = rest.join(" ") || null;
-          }
-          if (updated.email?.trim()) contactPayload.email = updated.email.trim();
-          if (updated.phone?.trim()) contactPayload.phone = updated.phone.trim();
-          if (updated.designation?.trim()) contactPayload.designation = updated.designation.trim();
-          if (updated.message?.trim()) contactPayload.notes = updated.message.trim();
-          if (companyId) contactPayload.company_id = companyId;
-          await apiFetch(`/api/v1/contacts/${updated.contact_id}`, {
-            method: "PUT", body: JSON.stringify(contactPayload),
-          });
-        } else {
-          await mirrorLeadToContact(updated, companyId);
-        }
-      } catch (err) { console.error("[leads] sync contact failed:", err); }
       return updated;
     },
     onSuccess: (updated, variables) => {
@@ -6941,11 +6869,7 @@ const renameLeadStatus = useMutation({
       qc.invalidateQueries({ queryKey: ["lead-360"] });
       qc.invalidateQueries({ queryKey: ["companies-lite"] });
 
-      if (variables.qualifyAfterSave) {
-        setQualificationQueue([]);
-        setQualificationLead(updated);
-        setQualificationOpen(true);
-      }
+      if (variables.nextStage) setMoves([{id:updated.id,target:variables.nextStage,label:statusLabel(variables.nextStage,statusLabels),initialAmount:editForm?.value}]);
     },
     onError: (err) => {
       toast.error(err instanceof Error ? err.message : "Failed to update lead");
@@ -7042,17 +6966,12 @@ const renameLeadStatus = useMutation({
     e.preventDefault();
     if (!canWrite || !editingLead || !editForm) return;
 
-    const shouldQualify =
-      String(editForm.status).trim().toLowerCase() === "qualified" &&
-      String(editingLead.status).trim().toLowerCase() !== "qualified";
-
+    const changing = editingLead.status !== editForm.status;
     updateLead.mutate({
       id: editingLead.id,
-      payload: shouldQualify
-        ? { ...editForm, status: editingLead.status }
-        : editForm,
+      payload: changing ? {...editForm, status:editingLead.status, value:String(getLeadAmount(editingLead))} : editForm,
       customFields: editingLead.custom_fields,
-      qualifyAfterSave: shouldQualify,
+      nextStage: changing ? editForm.status : undefined,
     });
   };
 
@@ -7074,15 +6993,19 @@ const renameLeadStatus = useMutation({
   const items = loadAllMode ? (allLeadsItems ?? []) : pageItems;
   const meta = leadsData?.meta;
 
-  const activeFilterCount =
+  const activeFilterCount = (companyFilter ? 1 : 0) +
     (statusFilter !== "all" ? 1 : 0) +
     (priorityFilter !== "all" ? 1 : 0) +
+    (assigneeFilter.trim() ? 1 : 0) +
     (dateFrom ? 1 : 0) +
     (dateTo ? 1 : 0);
 
   const clearFilters = () => {
+    setCompanyFilter("");
+    setDashboardFilter("");
     setStatusFilter("all");
     setPriorityFilter("all");
+    selectAssignee(null, "");
     setDateFrom("");
     setDateTo("");
     setPage(0);
@@ -7107,12 +7030,12 @@ const renameLeadStatus = useMutation({
 
   useEffect(() => {
     setPage(0);
-  }, [search, statusFilter, priorityFilter, selectedTenantId, dateFrom, dateTo, pageSize]);
+  }, [search, companyFilter, statusFilter, priorityFilter, assigneeFilter, assigneeId, dashboardFilter, landing.has("dashboard"), selectedTenantId, dateFrom, dateTo, pageSize]);
 
   useEffect(() => {
     setSelectedIds(new Set());
     setLoadAllMode(false);
-  }, [search, statusFilter, priorityFilter, selectedTenantId, dateFrom, dateTo, page, pageSize]);
+  }, [search, companyFilter, statusFilter, priorityFilter, assigneeFilter, assigneeId, dashboardFilter, landing.has("dashboard"), selectedTenantId, dateFrom, dateTo, page, pageSize]);
 
   // all rows load hone ke baad sabko select kar do
   useEffect(() => {
@@ -7267,13 +7190,17 @@ const renameLeadStatus = useMutation({
 
                     {leadCreateFields.standardVisible("email") && <div className="grid min-w-0 content-start gap-1.5">
                       <Label htmlFor="email">{leadCreateFields.standardLabel("email", "Email")}{leadCreateFields.standardRequired("email") && <span className="text-destructive"> *</span>}</Label>
-                      <Input id="email" type="email" required value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="jane@example.com" />
+                      <Input id="email" type="email" required={leadCreateFields.standardRequired("email")} value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="jane@example.com" />
                     </div>}
 
                     <div className="contents">
                       {leadCreateFields.standardVisible("phone") && <div className="grid min-w-0 content-start gap-1.5">
                         <Label htmlFor="phone">{leadCreateFields.standardLabel("phone", "Phone")}{leadCreateFields.standardRequired("phone") && <span className="text-destructive"> *</span>}</Label>
                         <Input id="phone" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="9876543210" />
+                      </div>}
+                      {leadCreateFields.standardVisible("alternate_phone") && <div className="grid min-w-0 content-start gap-1.5">
+                        <Label htmlFor="alternate_phone">{leadCreateFields.standardLabel("alternate_phone", "Alternate Number")}{leadCreateFields.standardRequired("alternate_phone") && <span className="text-destructive"> *</span>}</Label>
+                        <Input id="alternate_phone" value={form.alternate_phone} onChange={(e) => setForm((f) => ({ ...f, alternate_phone: e.target.value }))} placeholder="9876543210" />
                       </div>}
                       {leadCreateFields.standardVisible("company") && <div className="grid min-w-0 content-start gap-1.5">
                         <Label htmlFor="company">{leadCreateFields.standardLabel("company", "Company")}{leadCreateFields.standardRequired("company") && <span className="text-destructive"> *</span>}</Label>
@@ -7324,7 +7251,7 @@ const renameLeadStatus = useMutation({
                         </Select>
                       </div>}
                       {leadCreateFields.standardVisible("value") && <div className="grid min-w-0 content-start gap-1.5">
-                        <Label htmlFor="value">{leadCreateFields.standardLabel("value", "Value")}{leadCreateFields.standardRequired("value") && <span className="text-destructive"> *</span>}</Label>
+                        <Label htmlFor="value">{leadCreateFields.standardLabel("value", "Amount")}{leadCreateFields.standardRequired("value") && <span className="text-destructive"> *</span>}</Label>
                         <Input id="value" type="text" inputMode="decimal" value={form.value} onChange={(e) => setForm((f) => ({ ...f, value: sanitizeNumericInput(e.target.value) }))} placeholder="0" />
                       </div>}
                     </div>
@@ -7367,8 +7294,11 @@ const renameLeadStatus = useMutation({
         </div>
       </div>
 
-            {/* Stats Cards */}
-      {stats && !isSuperadmin && (
+            {dashboardFilter && <Button variant="outline" onClick={() => { setDashboardFilter(""); setPage(0); }}>
+        {Array.from(new URLSearchParams(dashboardFilter), ([k,v]) => k.replace("dashboard_", "") + " = " + v).join(" · ")} ×
+      </Button>}
+      {/* Stats Cards */}
+      {stats && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           <StatCard 
             label="Total" 
@@ -7422,14 +7352,13 @@ const renameLeadStatus = useMutation({
             <div className="relative flex-1 min-w-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <Input
-                placeholder="Search name, email, phone..."
+                placeholder="Search name, company, email, phone..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="h-9 rounded-lg border-slate-200 bg-slate-50/60 pl-9 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder:text-slate-500"
               />
             </div>
             <ColumnCustomizer controller={columnPrefs} />
-
             {canBulk && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -7458,25 +7387,8 @@ const renameLeadStatus = useMutation({
                         <DropdownMenuItem
                           key={s.value}
                           onClick={() => {
-                            if (s.value === "qualified") {
-                              const pendingLeads = selectedLeads.filter(
-                                (lead) => String(lead.status).trim().toLowerCase() !== "qualified"
-                              );
-
-                              if (pendingLeads.length === 0) {
-                                toast.info("All selected leads are already qualified.");
-                                return;
-                              }
-
-                              setQualificationQueue(pendingLeads.slice(1));
-                              setQualificationLead(pendingLeads[0]);
-                              setQualificationOpen(true);
-                              setSelectedIds(new Set());
-                              return;
-                            }
-
-                            setQualificationQueue([]);
-                            bulkAction.mutate({ kind: "status", leads: selectedLeads, value: s.value });
+                            setMoves(selectedLeads.map(l=>({id:l.id,target:s.value,label:statusLabel(s.value,statusLabels)})));
+                            setSelectedIds(new Set());
                           }}
                         >
                           {statusLabel(s.value, statusLabels)}
@@ -7556,7 +7468,7 @@ const renameLeadStatus = useMutation({
                   <div>
                     <div className="text-sm font-semibold text-slate-900 dark:text-white">Filters</div>
                     <div className="text-xs text-muted-foreground">
-                      Narrow down leads by status, priority and created date
+                      Filter by status, priority, assignee or date
                     </div>
                   </div>
                 </div>
@@ -7571,12 +7483,13 @@ const renameLeadStatus = useMutation({
                 </Button>
               </div>
 
-              <div className="grid gap-4 px-4 py-4 sm:grid-cols-2 sm:px-5 lg:grid-cols-4">
+              <div className="grid gap-4 px-4 py-4 sm:grid-cols-2 sm:px-5 lg:grid-cols-3 xl:grid-cols-6">
                 <FilterField icon={CircleDot} label="Status">
                   <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v)}>
                     <SelectTrigger className="h-9 rounded-lg border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-100"><SelectValue placeholder="Status" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">All statuses</SelectItem>
+                      {statusFilter !== "all" && !VALID_STATUSES.includes(statusFilter) && <SelectItem value={statusFilter}>{statusFilter}</SelectItem>}
                       {STATUS_OPTIONS.map((s) => (
   <SelectItem key={s.value} value={s.value}>
     {statusLabel(s.value, statusLabels)}
@@ -7597,6 +7510,60 @@ const renameLeadStatus = useMutation({
                       <SelectItem value="urgent">Urgent</SelectItem>
                     </SelectContent>
                   </Select>
+                </FilterField>
+
+                <FilterField icon={Building2} label="Company" htmlFor="lead-company-filter">
+                  <Select value={companyFilter ? "name:" + companyFilter : "all"}
+                    onValueChange={v => { setCompanyFilter(v === "all" ? "" : v.slice(5)); setPage(0); }}>
+                    <SelectTrigger id="lead-company-filter" className="h-9 w-full min-w-0 rounded-lg">
+                      <SelectValue placeholder="All Companies" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Companies</SelectItem>
+                      {companyNames.map(name => <SelectItem key={name} value={"name:" + name}>{name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </FilterField>
+
+                <FilterField icon={Users} label="Assignee" htmlFor="lead-assignee-filter">
+                  <Popover open={assigneeOpen} onOpenChange={setAssigneeOpen}>
+                    <PopoverTrigger asChild>
+                      <Button id="lead-assignee-filter" type="button" variant="outline"
+                        className="h-9 w-full min-w-0 justify-between rounded-lg px-3 font-normal">
+                        <span className="truncate">{assigneeText || "All assignees"}</span>
+                        <ChevronDown className="h-4 w-4 shrink-0 opacity-60" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] min-w-56 p-0">
+                      <Command shouldFilter={false}>
+                        <CommandInput placeholder="Search assignee..." aria-label="Search assignee"
+                          value={assigneeId === null ? assigneeText : ""}
+                          onValueChange={(text) => {
+                            if (assigneeId !== null) setAssigneeFilter(text.trim());
+                            setAssigneeId(null);
+                            setAssigneeText(text);
+                          }} />
+                        <CommandList className="max-h-56">
+                          {suggestions.isFetching || assigneeText.trim() !== assigneeFilter ? (
+                            <div className="p-3 text-sm text-muted-foreground">Searching…</div>
+                          ) : suggestions.error ? (
+                            <div className="p-3 text-sm text-destructive">Unable to load assignees</div>
+                          ) : !suggestions.data?.length ? (
+                            <div className="p-3 text-sm text-muted-foreground">No assignee found</div>
+                          ) : suggestions.data.map(person => (
+                            <CommandItem key={person.id} value={String(person.id)}
+                              onSelect={() => selectAssignee(person.id, person.full_name)}>
+                              <span className="truncate">{person.full_name}</span>
+                              <span className="ml-auto text-xs text-muted-foreground">#{person.id}</span>
+                              {assigneeId === person.id && <span className="text-blue-600">✓</span>}
+                            </CommandItem>
+                          ))}
+                        </CommandList>
+                      </Command>
+                      <Button type="button" variant="ghost" className="w-full justify-start border-t"
+                        onClick={() => selectAssignee(null, "")}>All assignees</Button>
+                    </PopoverContent>
+                  </Popover>
                 </FilterField>
 
                 <FilterField icon={CalendarDays} label="Created from" htmlFor="date-from">
@@ -7706,7 +7673,7 @@ const renameLeadStatus = useMutation({
                   {columnPrefs.has("contact") && <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">{columnPrefs.label("contact", "Contact")}</TableHead>}
                   {columnPrefs.has("status") && <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">{columnPrefs.label("status", "Status")}</TableHead>}
                   {columnPrefs.has("priority") && <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">{columnPrefs.label("priority", "Priority")}</TableHead>}
-                  {columnPrefs.has("value") && <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">{columnPrefs.label("value", "Value")}</TableHead>}
+                  {columnPrefs.has("value") && <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">{columnPrefs.label("value", "Amount")}</TableHead>}
                   {columnPrefs.has("source") && <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">{columnPrefs.label("source", "Source")}</TableHead>}
                   {!isExecutive && (columnPrefs.has("assigned_to") && <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">{columnPrefs.label("assigned_to", "Assigned To")}</TableHead>)}
                   {isSuperadmin && (columnPrefs.has("tenant") && <TableHead className="text-left font-medium text-slate-500 dark:text-slate-300">{columnPrefs.label("tenant", "Tenant")}</TableHead>)}
@@ -7745,7 +7712,7 @@ const renameLeadStatus = useMutation({
 
                 {!showLoading && !error && items.map((lead) => {
                   const amount = getLeadAmount(lead);
-                  const assigneeName = getUserDisplayName(lead.assigned_to, users);
+                  const assigneeName = lead.assigned_to_name || getUserDisplayName(lead.assigned_to, users);
                   const assigneeUser = lead.assigned_to
                     ? userDirectory.find((x) => String(x.id) === String(lead.assigned_to)) ?? null
                     : null;
@@ -7753,8 +7720,7 @@ const renameLeadStatus = useMutation({
                   return (
                     <TableRow
                       key={lead.id}
-                      className={`cursor-pointer border-slate-100 transition-colors hover:bg-blue-50/40 dark:border-slate-800/80 dark:hover:bg-slate-800/40 ${selectedIds.has(lead.id) ? "bg-blue-50/60 dark:bg-blue-500/10" : ""}`}
-                      onClick={() => setView360Id(lead.id)}
+                      className={`border-slate-100 transition-colors hover:bg-blue-50/40 dark:border-slate-800/80 dark:hover:bg-slate-800/40 ${selectedIds.has(lead.id) ? "bg-blue-50/60 dark:bg-blue-500/10" : ""}`}
                     >
                       {canBulk && (
                         <TableCell className="text-left" onClick={(e) => e.stopPropagation()}>
@@ -7785,12 +7751,12 @@ const renameLeadStatus = useMutation({
                       {columnPrefs.has("contact") && <TableCell className="text-left">
                         <div className="flex items-center justify-start gap-1.5 text-sm text-slate-700 dark:text-slate-200">
                           <Mail className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                          {lead.email || "—"}
+                          <CopyField value={lead.email} />
                         </div>
                         {lead.phone && (
                           <div className="mt-0.5 flex items-center justify-start gap-1.5 text-xs text-muted-foreground">
                             <Phone className="h-3 w-3 shrink-0 text-slate-400" />
-                            {lead.phone}
+                            <CopyField value={lead.phone} phone />
                           </div>
                         )}
                       </TableCell>}
@@ -7881,19 +7847,7 @@ const renameLeadStatus = useMutation({
           <button
             type="button"
             onClick={() => {
-  if (lead.status === s.value) return;
-
-  if (s.value === "qualified") {
-    setQualificationQueue([]);
-    setQualificationLead(lead);
-    setQualificationOpen(true);
-    return;
-  }
-
-  changeStatus.mutate({
-    id: lead.id,
-    status: s.value,
-  });
+  setMoves([{id:lead.id,target:s.value,label:statusLabel(s.value,statusLabels)}]);
 }}
             className={`${PILL_ITEM} min-w-0 flex-1`}
           >
@@ -8200,7 +8154,7 @@ const renameLeadStatus = useMutation({
                 />
                 <DetailRow label="Source" value={viewingLead.source} />
                 <DetailRow
-                  label="Value"
+                  label="Amount"
                   value={getLeadAmount(viewingLead) > 0 ? formatCurrency(getLeadAmount(viewingLead)) : null}
                 />
                 {viewingLead.assigned_to && (
@@ -8254,12 +8208,16 @@ const renameLeadStatus = useMutation({
                 </div>}
                 {leadEditFields.standardVisible("email") && <div className="grid gap-2">
                   <Label htmlFor="edit-email">{leadEditFields.standardLabel("email", "Email")}{leadEditFields.standardRequired("email") && <span className="text-destructive"> *</span>}</Label>
-                  <Input id="edit-email" type="email" value={editForm.email} onChange={(e) => setEditForm((f) => f && { ...f, email: e.target.value })} placeholder="jane@example.com" />
+                  <Input id="edit-email" type="email" required={leadEditFields.standardRequired("email")} value={editForm.email} onChange={(e) => setEditForm((f) => f && { ...f, email: e.target.value })} placeholder="jane@example.com" />
                 </div>}
                 <div className="contents">
                   {leadEditFields.standardVisible("phone") && <div className="grid gap-2">
                     <Label htmlFor="edit-phone">{leadEditFields.standardLabel("phone", "Phone")}{leadEditFields.standardRequired("phone") && <span className="text-destructive"> *</span>}</Label>
                     <Input id="edit-phone" value={editForm.phone} onChange={(e) => setEditForm((f) => f && { ...f, phone: e.target.value })} placeholder="9876543210" />
+                  </div>}
+                  {leadEditFields.standardVisible("alternate_phone") && <div className="grid gap-2">
+                    <Label htmlFor="edit-alternate_phone">{leadEditFields.standardLabel("alternate_phone", "Alternate Number")}{leadEditFields.standardRequired("alternate_phone") && <span className="text-destructive"> *</span>}</Label>
+                    <Input id="edit-alternate_phone" value={editForm.alternate_phone} onChange={(e) => setEditForm((f) => f && { ...f, alternate_phone: e.target.value })} placeholder="9876543210" />
                   </div>}
                   {leadEditFields.standardVisible("company") && <div className="grid gap-2">
                     <Label htmlFor="edit-company">{leadEditFields.standardLabel("company", "Company")}{leadEditFields.standardRequired("company") && <span className="text-destructive"> *</span>}</Label>
@@ -8319,7 +8277,7 @@ const renameLeadStatus = useMutation({
                     </Select>
                   </div>}
                   {leadEditFields.standardVisible("value") && <div className="grid gap-2">
-                    <Label htmlFor="edit-value">{leadEditFields.standardLabel("value", "Value")}{leadEditFields.standardRequired("value") && <span className="text-destructive"> *</span>}</Label>
+                    <Label htmlFor="edit-value">{leadEditFields.standardLabel("value", "Amount")}{leadEditFields.standardRequired("value") && <span className="text-destructive"> *</span>}</Label>
                     <Input id="edit-value" type="text" inputMode="decimal" value={editForm.value} onChange={(e) => setEditForm((f) => f && { ...f, value: sanitizeNumericInput(e.target.value) })} placeholder="0" />
                   </div>}
                 </div>
@@ -8327,7 +8285,7 @@ const renameLeadStatus = useMutation({
 
               <CustomFormFields controller={leadEditFields} title="Lead" />
               <DialogFooter className="flex items-center justify-between sm:justify-between">
-                <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+                {isAdminOrManager && <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
                   <AlertDialogTrigger asChild>
                     <Button intent="danger" type="button" variant="destructive" size="sm">
                       <Trash2 className="mr-2 h-4 w-4" /> Delete
@@ -8348,7 +8306,7 @@ const renameLeadStatus = useMutation({
                       </AlertDialogAction>
                     </AlertDialogFooter>
                   </AlertDialogContent>
-                </AlertDialog>
+                </AlertDialog>}
 
                 <div className="flex gap-2">
                   <Button intent="secondary" type="button" variant="outline" onClick={closeEditDialog}>Cancel</Button>
@@ -8565,60 +8523,8 @@ const renameLeadStatus = useMutation({
         onOpenChange={setImportGuideOpen}
         onChooseFile={() => { setImportGuideOpen(false); handleImportClick(); }}
       />
-      <LeadQualificationDialog
-        open={qualificationOpen}
-        onOpenChange={setQualificationOpen}
-        lead={qualificationLead}
-        onSubmitted={() => {
-          invalidateLeadRelated();
-
-          if (qualificationQueue.length > 0) {
-            const [nextLead, ...remainingLeads] = qualificationQueue;
-            setQualificationQueue(remainingLeads);
-            setQualificationLead(nextLead);
-            setQualificationOpen(true);
-          } else {
-            setQualificationLead(null);
-            setQualificationQueue([]);
-          }
-        }}
-        onConfigure={() => {
-          if (!qualificationLead?.tenant_id) {
-            toast.error("Tenant information is missing for this lead.");
-            return;
-          }
-          setQualificationOpen(false);
-          setQualificationBuilderOpen(true);
-        }}
-        onCustomize={() => {
-          if (!qualificationLead?.tenant_id) {
-            toast.error("Tenant information is missing for this lead.");
-            return;
-          }
-          setQualificationOpen(false);
-          setQualificationBuilderOpen(true);
-        }}
-      />
-      <LeadQualificationFormBuilderDialog
-        open={qualificationBuilderOpen}
-        onOpenChange={(nextOpen) => {
-          setQualificationBuilderOpen(nextOpen);
-          if (!nextOpen && qualificationLead) {
-            setQualificationOpen(true);
-          }
-        }}
-        tenantId={qualificationLead?.tenant_id ?? null}
-        onSaved={() => {
-          qc.invalidateQueries({
-            queryKey: ["lead-qualification-active", qualificationLead?.tenant_id],
-          });
-          qc.invalidateQueries({
-            queryKey: ["lead-qualification-configuration-status", qualificationLead?.tenant_id],
-          });
-          setQualificationBuilderOpen(false);
-          setQualificationOpen(true);
-        }}
-      />
+      {moves.length > 0 && <StageFlow key={moves[0].id} move={moves[0]}
+        close={advance=>setMoves(prev=>advance?prev.slice(1):[])} />}
       {/* ⭐ 360° Lead View — right-side panel (see components/leads/Lead360Dialog.tsx) */}
       <Lead360Dialog
         leadId={view360Id}

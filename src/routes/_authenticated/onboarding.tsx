@@ -1646,7 +1646,7 @@ import { apiFetch } from "@/lib/api";
 type Country = { name: string; currency: string; timezone: string; timezones?: string[]; language: string; languages?: string[]; phone_code: string; date_format?: string; };
 type ModuleMaster = { key: string; name: string; description: string; icon: string; category: string; is_core: boolean; is_always_on: boolean; default_enabled: boolean; dependencies: string[]; parent_key?: string; children?: ModuleMaster[]; };
 type IndustryConfig = { modules: string[]; template_default_modules: string[]; mandatory_modules: string[]; available_modules: ModuleMaster[]; pipeline_stages: string[]; business_types: string[]; module_category: string };
-const requiredModule = (m: ModuleMaster) => m.is_always_on;
+const requiredModule = (m: ModuleMaster) => m.is_always_on || m.key === "form_configuration";
 const uniqueStages = (values: string[]) => {
   const seen = new Set<string>();
   return values.map(s => s.trim()).filter(s => {
@@ -2108,6 +2108,7 @@ export function OnboardingPage() {
       {step === 2 && (
         <div className="flex flex-col lg:flex-row gap-6">
           <div className="flex-1 space-y-6">
+            <p className="text-xs text-muted-foreground">Dashboard and CRM Core are always on. Industry defaults marked Required are preselected, but can be deselected. Related modules follow their group and dependencies.</p>
             <div className="grid gap-3 sm:grid-cols-2">
               {Object.entries(modulesByCategory).map(([cat, list]) => (
                 <div key={cat} className="col-span-2 space-y-2 mt-4 first:mt-0">
@@ -2154,7 +2155,7 @@ export function OnboardingPage() {
                   <div><p className="text-2xl font-bold">{modules.length}</p><p className="text-[11px] text-muted-foreground">Modules</p></div>
                   <div className="text-right"><p className="text-2xl font-bold">{seats}</p><p className="text-[11px] text-muted-foreground">Seats</p></div>
                 </div>
-                <div className="space-y-2 max-h-75 overflow-y-auto pr-1">
+                <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
                   {modules.map(key => {
                     const mod = byKey[key];
                     if (!mod) return null;

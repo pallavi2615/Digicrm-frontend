@@ -14,9 +14,10 @@ interface Props {
 
 const COLUMNS: { name: string; note: string; required?: boolean }[] = [
   { name: "name", note: "Full name of the lead", required: true },
-  { name: "email", note: "Needed to auto-create a matching contact", required: true },
+  { name: "email", note: "Required only when enabled in the lead form. Leave blank if optional." },
   { name: "phone", note: "Digits only, e.g. 9876543210" },
-  { name: "company_name", note: "A company record is created if it doesn't exist" },
+  { name: "alternate_phone", note: "Optional alternate phone number" },
+  { name: "company_name", note: "Company name" },
   { name: "designation", note: "e.g. Manager, Director, CEO" },
   { name: "website", note: "Full URL, e.g. https://techcorp.com" },
   { name: "industry", note: "e.g. IT, Finance, Design" },
@@ -34,9 +35,9 @@ const COLUMNS: { name: string; note: string; required?: boolean }[] = [
 const HEADERS = COLUMNS.map((c) => c.name);
 
 const SAMPLE_ROWS: string[][] = [
-  ["Rahul Sharma", "rahul@example.com", "9876543210", "Tech Corp", "Manager", "https://techcorp.com", "IT", "India", "Delhi", "Interested in CRM", "website", "new", "high", "50000", "2026-12-01", "15"],
-  ["Priya Singh", "priya@example.com", "8765432109", "Design Studio", "Director", "https://design.com", "Design", "India", "Mumbai", "Need demo", "referral", "contacted", "medium", "25000", "2026-11-25", ""],
-  ["Amit Kumar", "amit@example.com", "7654321098", "Finance Ltd", "CEO", "https://finance.com", "Finance", "India", "Bangalore", "Follow up next week", "manual", "qualified", "low", "100000", "2026-12-15", "15"],
+  ["Rahul Sharma", "rahul@example.com", "9876543210", "", "Tech Corp", "Manager", "https://techcorp.com", "IT", "India", "Delhi", "Interested in CRM", "website", "new", "high", "50000", "2026-12-01", "15"],
+  ["Priya Singh", "priya@example.com", "8765432109", "", "Design Studio", "Director", "https://design.com", "Design", "India", "Mumbai", "Need demo", "referral", "contacted", "medium", "25000", "2026-11-25", ""],
+  ["Amit Kumar", "amit@example.com", "7654321098", "", "Finance Ltd", "CEO", "https://finance.com", "Finance", "India", "Bangalore", "Follow up next week", "manual", "qualified", "low", "100000", "2026-12-15", "15"],
 ];
 
 const csvCell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);

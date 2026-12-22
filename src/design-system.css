@@ -3,7 +3,7 @@
   --crm-control-height: 2.25rem;
   --crm-control-radius: calc(var(--radius) - 2px);
   --crm-action-size: 2rem;
-  --crm-form-width: 52rem;
+  --crm-form-width: 58rem;
   --crm-form-wide-width: 72rem;
   --crm-form-max-height: calc(100dvh - 1.5rem);
   --crm-configuration-width: 48rem;

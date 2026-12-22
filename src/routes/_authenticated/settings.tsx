@@ -115,7 +115,7 @@ interface RoleChangeListResponse {
 }
 
 function SettingsPage() {
-  const { roles, isAdmin } = useAuth();
+  const { roles, isAdmin, user: settingsUser } = useAuth();
   const qc = useQueryClient();
 
   /* ---------------- Profile (GET/PUT /users/me) ---------------- */
@@ -285,6 +285,11 @@ function SettingsPage() {
         <p className="text-muted-foreground text-sm mt-1">
           Manage your profile and workspace preferences.
         </p>
+        {settingsUser?.role === "admin" && (
+          <Button asChild intent="outline" className="mt-3">
+            <a href="/settings-form-configuration">Form Configuration</a>
+          </Button>
+        )}
       </div>
 
       {/* ============ PROFILE CARD ============ */}

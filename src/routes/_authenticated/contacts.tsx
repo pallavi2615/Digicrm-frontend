@@ -390,7 +390,7 @@
 //                   <span>Rows per page</span>
 //                   <Select value={String(pageSize)} onValueChange={(v) => { setPageSize(Number(v)); setPage(1); }}>
 //                     <SelectTrigger className="w-20 h-9 rounded-xl"><SelectValue /></SelectTrigger>
-//                     <SelectContent>{[5, 10, 25, 50].map(n => <SelectItem key={n} value={String(n)}>{n}</SelectItem>)}</SelectContent>
+//                     <SelectContent>{[50, 100, 500].map(n => <SelectItem key={n} value={String(n)}>{n}</SelectItem>)}</SelectContent>
 //                   </Select>
 //                 </div>
 //               </div>
@@ -507,6 +507,7 @@ import { usePermissions } from "@/hooks/use-permissions";
 import { notifyPermissionDenied } from "@/components/permission-denied";
 import { defineRoute } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@/lib/react-data-client";
+import { ImportCsvDialogs, csvPayload } from "@/components/ImportCsvDialogs";
 import { apiFetch, apiUpload, apiDownload } from "@/lib/api";
 import { useAuth } from "@/hooks/use-auth";
 import { useMemo, useRef, useState } from "react";
@@ -646,8 +647,11 @@ function ContactsPage() {
   const isSuperAdmin = authLoading || hasRole("super_admin");
   const canCreate = !isSuperAdmin;
   const canEdit = !isSuperAdmin;
-  const canDelete = !isSuperAdmin;
+  const {user: deleteActor} = useAuth();
+  const canDelete = !isSuperAdmin && !hasRole("sales_executive") && !["executive","sales_executive"].includes(String(deleteActor?.role));
   const qc = useQueryClient();
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   
   const [search, setSearch] = useState("");
@@ -661,7 +665,7 @@ function ContactsPage() {
   const [form, setForm] = useState(empty);
   
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(50);
 
     const { data: companies } = useQuery<CompanyLite[]>({
     queryKey: ["companies-lite"],
@@ -764,8 +768,12 @@ function ContactsPage() {
   });
 
   const importCsv = useMutation({
-    mutationFn: (file: File) => { const fd = new FormData(); fd.append("file", file); return apiUpload<ImportResult>(`${BASE}/import`, fd); },
-    onSuccess: (r) => { if (r.failed > 0) { toast.warning(`Imported ${r.imported} of ${r.total_rows} rows (${r.failed} failed)`); } else { toast.success(`Imported ${r.imported} contacts`); } qc.invalidateQueries({ queryKey: ["contacts"] }); qc.invalidateQueries({ queryKey: ["contacts-stats"] }); },
+    mutationFn: async (file: File) => apiUpload<ImportResult>(`${BASE}/import`, await csvPayload(file)),
+    onSuccess: (result) => {
+      setImportResult(result);
+      qc.invalidateQueries({ queryKey: ["contacts"] });
+      qc.invalidateQueries({ queryKey: ["contacts-stats"] });
+    },
     onError: (e: Error) => toast.error(e.message),
   });
 
@@ -810,9 +818,19 @@ function ContactsPage() {
         </div>
 
         <div className="flex gap-2 flex-wrap">
+          {canCreate && (
+            <ImportCsvDialogs
+              entity="contacts"
+              open={guideOpen}
+              onOpenChange={setGuideOpen}
+              onChooseFile={() => { setGuideOpen(false); fileRef.current?.click(); }}
+              result={importResult}
+              onDismiss={() => setImportResult(null)}
+            />
+          )}
           <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; if (file) importCsv.mutate(file); e.target.value = ""; }} />
           <Button intent="outline" variant="outline" className="rounded-xl gap-2" onClick={() => qc.invalidateQueries({ queryKey: ["contacts"] })} disabled={isFetching}><RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} /> Refresh</Button>
-          {canCreate && (<Button intent="import" className="rounded-xl gap-2 bg-violet-600 text-white hover:bg-violet-500 shadow-md shadow-violet-600/20" onClick={() => fileRef.current?.click()} disabled={importCsv.isPending}>{importCsv.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Import</Button>)}
+          {canCreate && (<Button intent="import" className="rounded-xl gap-2 bg-violet-600 text-white hover:bg-violet-500 shadow-md shadow-violet-600/20" onClick={() => setGuideOpen(true)} disabled={importCsv.isPending}>{importCsv.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Import</Button>)}
           <Button intent="export" variant="outline" className="rounded-xl gap-2 border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10" onClick={() => exportCsv.mutate()} disabled={exportCsv.isPending}>{exportCsv.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Export</Button>
           {canCreate && (<Button intent="primary" className="rounded-xl gap-2 bg-blue-600 text-white hover:bg-blue-500 shadow-md shadow-blue-600/20" onClick={() => { setEditing(null); setForm(empty); setOpen(true); }}><Plus className="h-4 w-4" /> New Contact</Button>)}
         </div>
@@ -867,7 +885,7 @@ function ContactsPage() {
                   const priority = isPriorityContact(c);
                   const company = companyName(c.company_id);
                   return (
-                    <TableRow key={c.id} data-testid="contact-row" data-contact-id={c.id} className={`cursor-pointer transition-colors ${priority ? "bg-amber-50 hover:bg-amber-100 border-l-4 border-l-amber-400 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 dark:border-l-amber-500" : "hover:bg-muted/30"}`} onClick={() => setViewing(c)}>
+                    <TableRow key={c.id} data-testid="contact-row" data-contact-id={c.id} className={`transition-colors ${priority ? "bg-amber-50 hover:bg-amber-100 border-l-4 border-l-amber-400 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 dark:border-l-amber-500" : "hover:bg-muted/30"}`} >
                       {columnPrefs.has("name") && <TableCell>
                         <div className="flex items-center gap-3">
                           <Avatar className="h-10 w-10"><AvatarFallback className={`text-xs font-bold ${avatarTone(name)}`}>{initials}</AvatarFallback></Avatar>
@@ -904,7 +922,7 @@ function ContactsPage() {
                   <span>Rows per page</span>
                   <Select value={String(pageSize)} onValueChange={(v) => { setPageSize(Number(v)); setPage(1); }}>
                     <SelectTrigger className="w-20 h-9 rounded-xl"><SelectValue /></SelectTrigger>
-                    <SelectContent>{[5, 10, 25, 50].map(n => <SelectItem key={n} value={String(n)}>{n}</SelectItem>)}</SelectContent>
+                    <SelectContent>{[50, 100, 500].map(n => <SelectItem key={n} value={String(n)}>{n}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
               </div>

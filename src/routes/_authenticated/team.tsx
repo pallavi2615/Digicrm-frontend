@@ -893,6 +893,10 @@ interface InviteResponse {
 }
 
 function TeamPage() {
+  const [dashboardActive, setDashboardActive] = useState(() => {
+    const p = new URLSearchParams(window.location.search);
+    return p.has("dashboard") && p.get("status") === "active";
+  });
   const { roles, isAdmin, canManageTenantData } = useAuth();
   const qc = useQueryClient();
 
@@ -979,6 +983,7 @@ function TeamPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold">Team</h1>
+        {dashboardActive && <Button variant="outline" onClick={() => setDashboardActive(false)}>Active members ×</Button>}
         <p className="text-muted-foreground text-sm mt-1">
           Manage your team members, roles and reporting lines.
         </p>
@@ -992,7 +997,7 @@ function TeamPage() {
               <CardTitle className="text-base">Team Members</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
-              {(teamMembers ?? []).map((m) => {
+              {(teamMembers ?? []).filter(m => !dashboardActive || m.status === "active").map((m) => {
                 const current = normalizeRole(m.role);
                 const isSelf = m.id === me?.id;
                 const targetIsSuperAdmin = current === "super_admin";

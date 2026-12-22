@@ -28,7 +28,7 @@ export function useColumnPreferences(entity: string, fallback: string[]) {
     const attempt = ++generation.current;
     try {
       const next = await apiFetch<Layout>(endpoint, columns === null ? { method: "DELETE" } : { method: "PUT", body: JSON.stringify({ visible_columns: columns }) });
-      if (attempt === generation.current) setState({ context, layout: next });
+      if (attempt === generation.current) {setState({ context, layout: next }); return true;}
     } catch (e) { toast.error(e instanceof Error ? e.message : "Unable to save columns"); }
     finally { pending.current = false; setBusy(false); }
   };

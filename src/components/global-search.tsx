@@ -11,51 +11,11 @@ import {
   CommandSeparator,
 } from "@/components/ui/command";
 
-import {
-  Users,
-  UserCircle,
-  Building2,
-  CheckSquare,
-  LayoutDashboard,
-  KanbanSquare,
-  Sparkles,
-  BarChart3,
-  Bell,
-  Settings,
-  FileText,
-  ScrollText,
-  Calendar,
-  Video,
-  Zap,
-  LifeBuoy,
-  Radio,
-  TrendingUp,
-  Layers,
-  ShieldCheck,
-  Wallet,
-  HandCoins,
-  Inbox,
-  Activity,
-  Crown,
-  Clock,
-  Landmark,
-  Home,
-  Laptop,
-  Package,
-  Stethoscope,
-  GraduationCap,
-  Car,
-  Plane,
-  Factory,
-} from "lucide-react";
-
-import {
-  ALL_CRMS,
-  useActiveIndustry,
-  groupForRoute,
-} from "@/lib/active-industry";
-
-import type { IndustryGroup } from "@/lib/industry-taxonomy";
+import * as Icons from "lucide-react";
+import { apiFetch } from "@/lib/api";
+import { useAuth, type AppRole } from "@/hooks/use-auth";
+import { activeTenantId } from "@/lib/tenant-context";
+import { MODULES, can, moduleFor } from "@/lib/permissions";
 
 interface SearchItem {
   id: string;
@@ -71,456 +31,76 @@ interface Props {
   onOpenChange: (value: boolean) => void;
 }
 
-/*
- * Same existing application routes that are present
- * in the sidebar.
- *
- * No database/API search.
- */
-const navigationItems: SearchItem[] = [
-  // Workspace
-  {
-    id: "dashboard",
-    label: "Dashboard",
-    route: "/dashboard",
-    group: "Workspace",
-    icon: LayoutDashboard,
-  },
-  {
-    id: "leads",
-    label: "Leads",
-    route: "/leads",
-    group: "Workspace",
-    icon: Users,
-  },
-  {
-    id: "followups",
-    label: "Follow-ups",
-    route: "/followups",
-    group: "Workspace",
-    icon: Clock,
-  },
-  {
-    id: "contacts",
-    label: "Contacts",
-    route: "/contacts",
-    group: "Workspace",
-    icon: UserCircle,
-  },
-  {
-    id: "companies",
-    label: "Companies",
-    route: "/companies",
-    group: "Workspace",
-    icon: Building2,
-  },
-  {
-    id: "pipeline",
-    label: "Pipeline",
-    route: "/pipeline",
-    group: "Workspace",
-    icon: KanbanSquare,
-  },
-  {
-    id: "tasks",
-    label: "Tasks",
-    route: "/tasks",
-    group: "Workspace",
-    icon: CheckSquare,
-  },
-  {
-    id: "calendar",
-    label: "Calendar",
-    route: "/calendar",
-    group: "Workspace",
-    icon: Calendar,
-  },
-  {
-    id: "meetings",
-    label: "Meetings",
-    route: "/meetings",
-    group: "Workspace",
-    icon: Video,
-  },
+interface MenuNode {
+  key: string;
+  title: string;
+  url: string;
+  icon: string;
+  children?: MenuNode[];
+}
+type Menu = { modules: { label: string; items: MenuNode[] }[] };
+type Access = { role: AppRole; permissions: Record<string, string[]>; nav: Record<string, boolean> };
 
-  // Support
-  {
-    id: "tickets",
-    label: "Tickets",
-    route: "/tickets",
-    group: "Support",
-    icon: LifeBuoy,
-  },
-  {
-    id: "inbound",
-    label: "Inbound Leads",
-    route: "/inbound",
-    group: "Support",
-    icon: Radio,
-  },
-  {
-    id: "lead-sources",
-    label: "Lead Sources",
-    route: "/lead-sources",
-    group: "Support",
-    icon: TrendingUp,
-  },
-
-  // Existing CRM pages
-  {
-    id: "industry-packs",
-    label: "Industry Packs",
-    route: "/packs",
-    group: "Industry",
-    icon: Layers,
-  },
-  {
-    id: "digiverify",
-    label: "DigiVerify",
-    route: "/digiverify",
-    group: "Industry",
-    icon: ShieldCheck,
-  },
-  {
-    id: "fintech",
-    label: "Fintech DSA",
-    route: "/fintech",
-    group: "Industry",
-    icon: Landmark,
-  },
-  {
-    id: "realestate",
-    label: "Real Estate",
-    route: "/realestate",
-    group: "Industry",
-    icon: Home,
-  },
-  {
-    id: "it",
-    label: "IT Company",
-    route: "/it",
-    group: "Industry",
-    icon: Laptop,
-  },
-  {
-    id: "productsales",
-    label: "Product Sales",
-    route: "/productsales",
-    group: "Industry",
-    icon: Package,
-  },
-  {
-    id: "healthcare",
-    label: "Healthcare",
-    route: "/industry/healthcare-clinics",
-    group: "Industry",
-    icon: Stethoscope,
-  },
-  {
-    id: "education",
-    label: "Education",
-    route: "/industry/education",
-    group: "Industry",
-    icon: GraduationCap,
-  },
-  {
-    id: "insurance",
-    label: "Insurance",
-    route: "/industry/insurance",
-    group: "Industry",
-    icon: ShieldCheck,
-  },
-  {
-    id: "automotive",
-    label: "Automotive",
-    route: "/industry/automotive",
-    group: "Industry",
-    icon: Car,
-  },
-  {
-    id: "travel",
-    label: "Travel",
-    route: "/industry/travel",
-    group: "Industry",
-    icon: Plane,
-  },
-  {
-    id: "manufacturing",
-    label: "Manufacturing",
-    route: "/industry/manufacturing",
-    group: "Industry",
-    icon: Factory,
-  },
-
-  // Insights
-  {
-    id: "reports",
-    label: "Reports",
-    route: "/reports",
-    group: "Insights",
-    icon: BarChart3,
-  },
-  {
-    id: "ai",
-    label: "AI Assistant",
-    route: "/ai",
-    group: "Insights",
-    icon: Sparkles,
-  },
-  {
-    id: "proposals",
-    label: "Proposals",
-    route: "/proposals",
-    group: "Insights",
-    icon: FileText,
-  },
-  {
-    id: "automation",
-    label: "Automation",
-    route: "/automation",
-    group: "Insights",
-    icon: Zap,
-  },
-
-  // System
-  {
-    id: "tenant-dashboard",
-    label: "My Workspace",
-    route: "/tenant-dashboard",
-    group: "System",
-    icon: Layers,
-  },
-  {
-    id: "tenant-portal",
-    label: "Portal Desk",
-    route: "/tenant-portal",
-    group: "System",
-    icon: Layers,
-  },
-  {
-    id: "tenant-billing",
-    label: "Billing",
-    route: "/tenant-billing",
-    group: "System",
-    icon: Wallet,
-  },
-  {
-    id: "portal",
-    label: "DigiPortal",
-    route: "/portal",
-    group: "System",
-    icon: Layers,
-  },
-  {
-    id: "partner",
-    label: "Partner Payouts",
-    route: "/partner",
-    group: "System",
-    icon: HandCoins,
-  },
-  {
-    id: "notifications",
-    label: "Notifications",
-    route: "/notifications",
-    group: "System",
-    icon: Bell,
-  },
-  {
-    id: "feature-matrix",
-    label: "Feature Matrix",
-    route: "/feature-matrix",
-    group: "System",
-    icon: ShieldCheck,
-  },
-  {
-    id: "settings",
-    label: "Settings",
-    route: "/settings",
-    group: "System",
-    icon: Settings,
-  },
-
-  // Admin
-  {
-    id: "webhook-dead-letter",
-    label: "Webhook Retries",
-    route: "/webhook-dead-letter",
-    group: "Administration",
-    icon: Inbox,
-  },
-  {
-    id: "webhook-settings",
-    label: "Webhook Settings",
-    route: "/webhook-settings",
-    group: "Administration",
-    icon: Settings,
-  },
-  {
-    id: "audit-logs",
-    label: "Audit Logs",
-    route: "/audit-logs",
-    group: "Administration",
-    icon: ScrollText,
-  },
-  {
-    id: "landing-analytics",
-    label: "Landing Analytics",
-    route: "/landing-analytics",
-    group: "Administration",
-    icon: Activity,
-  },
-  {
-    id: "landing-conversions",
-    label: "Conversions",
-    route: "/landing-conversions",
-    group: "Administration",
-    icon: TrendingUp,
-  },
-  {
-    id: "affiliates",
-    label: "Affiliates",
-    route: "/affiliates",
-    group: "Administration",
-    icon: Users,
-  },
-  {
-    id: "payout-history",
-    label: "Payout History",
-    route: "/payout-history",
-    group: "Administration",
-    icon: Wallet,
-  },
-  {
-    id: "settings-tenants",
-    label: "Tenants",
-    route: "/settings-tenants",
-    group: "Administration",
-    icon: Layers,
-  },
-  {
-    id: "settings-pack",
-    label: "Pack Settings",
-    route: "/settings-pack",
-    group: "Administration",
-    icon: Settings,
-  },
-  {
-    id: "onboarding",
-    label: "New Workspace",
-    route: "/onboarding",
-    group: "Administration",
-    icon: Layers,
-  },
-
-  // Super Admin
-  {
-    id: "admin",
-    label: "Super Admin",
-    route: "/admin",
-    group: "Super Admin",
-    icon: Crown,
-  },
-  {
-    id: "admin-packs",
-    label: "Industry Pack CMS",
-    route: "/admin-packs",
-    group: "Super Admin",
-    icon: Layers,
-  },
-  {
-    id: "settings-plans",
-    label: "Plans & Features",
-    route: "/settings-plans",
-    group: "Super Admin",
-    icon: Crown,
-  },
-  {
-    id: "settings-cms",
-    label: "Content (CMS)",
-    route: "/settings-cms",
-    group: "Super Admin",
-    icon: FileText,
-  },
-];
-
-function getExistingCrmItemsForIndustry(
-  activeGroup: IndustryGroup | null
-): SearchItem[] {
-  if (!activeGroup) {
-    return navigationItems.filter(
-      (item) => item.group === "Industry"
-    );
-  }
-
-  /*
-   * Filter EXISTING CRM routes only.
-   *
-   * No route is created from industry-taxonomy.
-   */
-  return navigationItems.filter((item) => {
-    if (item.group !== "Industry") {
-      return false;
+function availablePages(menu: Menu, access: Access): SearchItem[] {
+  const pages = new Map<string, SearchItem>();
+  const dependencies: Record<string, string> = { tickets: "tasks", proposals: "pipeline" };
+  function visit(node: MenuNode, group: string) {
+    const route = node.url?.split(/[?#]/)[0].replace(/\/+$/, "");
+    const key = node.key.replace(/_/g, "-");
+    const keyedRule = moduleFor(key);
+    const rule = MODULES.find(m => m.route === route && m.key !== "user-roles")
+      ?? MODULES.filter(m => m.route && route?.startsWith(m.route + "/"))
+        .sort((a, b) => b.route!.length - a.route!.length)[0];
+    const keys = new Set([node.key, key, rule?.key, dependencies[key], dependencies[rule?.key ?? ""]]);
+    let granted = false;
+    for (const k of keys) {
+      if (!k) continue;
+      const actions = access.permissions[k];
+      if (actions !== undefined && !actions.includes("view")) return;
+      if (access.nav[k] === false) return;
+      if (actions?.includes("view") || access.nav[k] === true) granted = true;
     }
-
-    return groupForRoute(item.route) === String(activeGroup);
-  });
+    if (keyedRule && !can([access.role], keyedRule.key, "view")) return;
+    if (rule && !can([access.role], rule.key, "view")) return;
+    if (node.children?.length) {
+      node.children.forEach(child => visit(child, group));
+      return;
+    }
+    if (!route?.startsWith("/") || route.startsWith("//") || pages.has(route)) return;
+    if (!rule && !keyedRule && !granted) return;
+    if (/^\/(admin|onboarding|settings-cms)([-/]|$)/.test(route) && access.role !== "super_admin") return;
+    pages.set(route, {
+      id: route, route: node.url, group, label: node.title,
+      icon: (Icons as unknown as Record<string, React.ElementType>)[node.icon] || Icons.Circle,
+    });
+  }
+  menu.modules.forEach(group => group.items.forEach(node => visit(node, group.label)));
+  return [...pages.values()];
 }
 
-export function GlobalSearch({
-  open,
-  onOpenChange,
-}: Props) {
+export function GlobalSearch({ open, onOpenChange }: Props) {
   const navigate = useNavigate();
-
   const [q, setQ] = useState("");
+  const { user } = useAuth();
+  const scope = user ? `${user.id}:${user.role}:${activeTenantId() ?? user.tenant_id}` : "";
+  const [result, setResult] = useState<{ scope: string; pages: SearchItem[]; error?: boolean } | null>(null);
 
-  const {
-    activeGroup,
-    activeName,
-  } = useActiveIndustry();
+  useEffect(() => {
+    let current = true;
+    setResult(null);
+    if (!open || !scope) return;
+    Promise.all([
+      apiFetch<Menu>("/api/v1/tenants/my-modules"),
+      apiFetch<Access>("/api/v1/auth/my-permissions"),
+    ]).then(([menu, access]) => {
+      if (current) setResult({ scope, pages: availablePages(menu, access) });
+    }).catch(() => {
+      if (current) setResult({ scope, pages: [], error: true });
+    });
+    return () => { current = false; };
+  }, [open, scope]);
 
-  /*
-   * Existing CRM entries related to selected industry.
-   */
-  const existingCrms = useMemo(
-    () =>
-      getExistingCrmItemsForIndustry(
-        activeGroup as IndustryGroup | null
-      ),
-    [activeGroup]
-  );
-
-  const searchableItems = useMemo(() => {
-    const baseItems = navigationItems.filter(
-      (item) => {
-        /*
-         * Industry items are handled separately
-         * so only selected industry's existing CRMs
-         * are shown.
-         */
-        if (item.group === "Industry") {
-          return false;
-        }
-
-        return true;
-      }
-    );
-
-    return [
-      ...baseItems,
-      ...existingCrms.map((item) => ({
-        ...item,
-        group:
-          activeGroup
-            ? `${activeName} CRM`
-            : "Industry",
-      })),
-    ];
-  }, [
-    activeGroup,
-    activeName,
-    existingCrms,
-  ]);
+  const searchableItems = open && result?.scope === scope ? result.pages : [];
 
   const filteredItems = useMemo(() => {
     const term = q.trim().toLowerCase();
@@ -585,7 +165,7 @@ export function GlobalSearch({
 
       <CommandList>
         <CommandEmpty>
-          No matching page or CRM found.
+          {result?.scope !== scope ? "Loading modules…" : result.error ? "Could not load modules." : "No matching module found."}
         </CommandEmpty>
 
         {groupedResults.map(

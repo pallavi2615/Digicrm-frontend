@@ -2,7 +2,7 @@ import { tenantHeaders, resetTenantSelection, isStoredSuperAdmin } from "@/lib/t
 import axios, { AxiosError, type AxiosRequestConfig, type Method } from "axios";
 
 // const API_URL = "https://api.digicrmai.com/".replace(/\/+$/, "");
-const API_URL = "http://192.168.0.108:8000/".replace(/\/+$/, "");
+const API_URL = "http://192.168.0.119:8000/".replace(/\/+$/, "");
 let refreshPromise: Promise<string | null> | null = null;
 
 const AUTH_ENDPOINTS = [
