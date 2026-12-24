@@ -5827,7 +5827,7 @@ import { useCustomForm } from "@/hooks/use-custom-form";
 import { useColumnPreferences } from "@/hooks/use-column-preferences";
 import { ColumnCustomizer, ExtraColumnHeaders, ExtraColumnCells } from "@/components/dynamic/ColumnCustomizer";
 import { CustomFormFields } from "@/components/forms/CustomFormFields";
-import { defineRoute } from "@/lib/router-compat";
+import { defineRoute, useNavigate } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@/lib/react-data-client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch, apiUpload, apiDownload } from "@/lib/api";
@@ -5878,7 +5878,7 @@ import {
   ArrowUp, ArrowDown, Minus, Flame, Sparkles, PhoneCall, BadgeCheck,
   FileText, Trophy, XCircle, MessageSquare, ChevronLeft, ChevronRight,
   ChevronsLeft, ChevronsRight, SlidersHorizontal, CalendarDays, Flag, CircleDot,
-  Eye, Check, Link as LinkIcon, PhoneMissed, PhoneForwarded,
+  Eye, Check, PhoneMissed, PhoneForwarded,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Lead360Dialog } from "@/components/leads/Lead360Dialog";
@@ -5938,13 +5938,9 @@ const ASSIGNEE_AVATAR_COLORS = [
 
 const ACTIVITY_TYPES = [
   { value: "call", label: "Call" },
+  { value: "email", label: "Mail" },
   { value: "meeting", label: "Meeting" },
-  { value: "email", label: "Email" },
   { value: "whatsapp", label: "WhatsApp" },
-  { value: "demo", label: "Demo" },
-  { value: "site_visit", label: "Site Visit" },
-  { value: "follow_up", label: "Follow-up" },
-  { value: "other", label: "Other" },
 ];
 
 export const Route = defineRoute("/_authenticated/leads")({
@@ -6086,7 +6082,6 @@ interface ScheduleForm {
   duration_minutes: string;
   reminder_minutes_before: string;
   priority: string;
-  meeting_url: string;
 }
 
 const PAGE_SIZE_OPTIONS = [50, 100, 500];
@@ -6201,7 +6196,6 @@ const emptyScheduleForm: ScheduleForm = {
   duration_minutes: "30",
   reminder_minutes_before: "15",
   priority: "medium",
-  meeting_url: "",
 };
 
 function getLeadAmount(lead: Lead): number {
@@ -6463,6 +6457,8 @@ const renameLeadStatus = useMutation({
     enabled: !authLoading,
   });
 
+  const navigateSchedule = useNavigate();
+  const [activityDetails, setActivityDetails] = useState(false);
   const [scheduleFor, setScheduleFor] = useState<Lead | null>(null);
   const scheduleFields = useCustomForm({ formKey: "lead_schedules", open: !!scheduleFor });
   const [scheduleForm, setScheduleForm] = useState<ScheduleForm>(emptyScheduleForm);
@@ -6712,7 +6708,7 @@ const renameLeadStatus = useMutation({
           activity_label: typeLabel,
           title: form.title.trim(),
           notes: form.notes.trim() || null,
-          attachment_url: form.meeting_url.trim() || null,
+          attachment_url,
           attachment_name,
           scheduled_at: new Date(form.scheduled_at).toISOString(),
           duration_minutes: toNumber(form.duration_minutes) || 30,
@@ -6736,6 +6732,7 @@ const renameLeadStatus = useMutation({
 
   const openScheduleDialog = (lead: Lead) => {
     const now = new Date();
+    now.setMinutes(now.getMinutes() + 30);
     now.setSeconds(0, 0);
     now.setMinutes(Math.ceil(now.getMinutes() / 5) * 5);
     const pad = (n: number) => String(n).padStart(2, "0");
@@ -6743,6 +6740,8 @@ const renameLeadStatus = useMutation({
       `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}` +
       `T${pad(now.getHours())}:${pad(now.getMinutes())}`;
 
+    setActivityDetails(false);
+    setView360Id(null);
     setScheduleFor(lead);
     setScheduleForm({ ...emptyScheduleForm, title: "", scheduled_at: localNow });
     setScheduleFile(null);
@@ -6758,15 +6757,30 @@ const renameLeadStatus = useMutation({
   const handleScheduleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!scheduleFor) return;
-    if (!scheduleForm.title.trim()) {
-      toast.error("Please enter a title");
+    const type = ACTIVITY_TYPES.find(t => t.value === scheduleForm.activity_type);
+    if (!type || createSchedule.isPending) return;
+    if (!activityDetails) {
+      if (type.value === "meeting") {
+        closeScheduleDialog();
+        navigateSchedule("/meetings", { state: { scheduleLeadId: scheduleFor.id } });
+        return;
+      }
+      setActivityDetails(true);
       return;
     }
     if (!scheduleForm.scheduled_at) {
       toast.error("Please choose a date and time");
       return;
     }
-    createSchedule.mutate({ lead: scheduleFor, form: scheduleForm, file: scheduleFile });
+    const reminder = Number(scheduleForm.reminder_minutes_before);
+    const due = Date.parse(scheduleForm.scheduled_at) - reminder * 60000;
+    if (!scheduleForm.reminder_minutes_before || !Number.isInteger(reminder) ||
+        reminder < 0 || reminder > 525600 || !Number.isFinite(due) || due <= Date.now()) {
+      toast.error("Choose an activity time and reminder that are both in the future");
+      return;
+    }
+    const title = scheduleForm.title.trim() || `${type.label} · ${scheduleFor.name || "Lead #" + scheduleFor.id}`.slice(0, 255);
+    createSchedule.mutate({ lead: scheduleFor, form: { ...scheduleForm, title }, file: scheduleFile });
   };
 
   const createLead = useMutation({
@@ -8332,8 +8346,8 @@ const renameLeadStatus = useMutation({
               </DialogDescription>
             </DialogHeader>
 
-            <div className="grid gap-4 py-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {!activityDetails ? <>
+              <div className="grid gap-4 py-4">
                 <div className="grid gap-2">
                   <Label htmlFor="sch-type">Activity Type</Label>
                   <Select
@@ -8348,53 +8362,15 @@ const renameLeadStatus = useMutation({
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="sch-priority">Priority</Label>
-                  <Select
-                    value={scheduleForm.priority}
-                    onValueChange={(v) => setScheduleForm((f) => ({ ...f, priority: v }))}
-                  >
-                    <SelectTrigger id="sch-priority"><SelectValue placeholder="Priority" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="low">Low</SelectItem>
-                      <SelectItem value="medium">Medium</SelectItem>
-                      <SelectItem value="high">High</SelectItem>
-                      <SelectItem value="urgent">Urgent</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
               </div>
-
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={closeScheduleDialog}>Cancel</Button>
+                <Button type="submit">Next</Button>
+              </DialogFooter>
+            </> : <>
+            <div className="grid gap-4 py-4">
               <div className="grid gap-2">
-                <Label htmlFor="sch-title">Title <span className="text-destructive" aria-hidden="true">*</span></Label>
-                <Input
-                  id="sch-title"
-                  value={scheduleForm.title}
-                  onChange={(e) => setScheduleForm((f) => ({ ...f, title: e.target.value }))}
-                  placeholder="e.g. Product demo call"
-                />
-              </div>
-
-              <div className="grid gap-2">
-                <Label htmlFor="sch-meeting-url">
-                  Meeting URL <span className="text-xs font-normal text-muted-foreground">(optional)</span>
-                </Label>
-                <div className="relative">
-                  <LinkIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <Input
-                    id="sch-meeting-url"
-                    type="url"
-                    inputMode="url"
-                    value={scheduleForm.meeting_url}
-                    onChange={(e) => setScheduleForm((f) => ({ ...f, meeting_url: e.target.value }))}
-                    placeholder="https://meet.google.com/... or https://zoom.us/j/..."
-                    className="h-9 pl-9"
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-2">
-                <Label htmlFor="sch-when">Date & Time <span className="text-destructive" aria-hidden="true">*</span></Label>
+                <Label htmlFor="sch-when">{ACTIVITY_TYPES.find(t => t.value === scheduleForm.activity_type)?.label} scheduled time <span className="text-destructive" aria-hidden="true">*</span></Label>
                 <div className="relative">
                   <Input
                     id="sch-when"
@@ -8421,7 +8397,7 @@ const renameLeadStatus = useMutation({
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="sch-reminder">Remind before (minutes)</Label>
+                  <Label htmlFor="sch-reminder">Remind me (minutes before)</Label>
                   <Input
                     id="sch-reminder"
                     inputMode="numeric"
@@ -8432,6 +8408,34 @@ const renameLeadStatus = useMutation({
                     placeholder="15"
                   />
                 </div>
+              </div>
+
+              <div className="grid gap-2">
+                <div className="grid gap-2">
+                  <Label htmlFor="sch-priority">Priority</Label>
+                  <Select
+                    value={scheduleForm.priority}
+                    onValueChange={(v) => setScheduleForm((f) => ({ ...f, priority: v }))}
+                  >
+                    <SelectTrigger id="sch-priority"><SelectValue placeholder="Priority" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="low">Low</SelectItem>
+                      <SelectItem value="medium">Medium</SelectItem>
+                      <SelectItem value="high">High</SelectItem>
+                      <SelectItem value="urgent">Urgent</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid gap-2">
+                <Label htmlFor="sch-title">Title (optional)</Label>
+                <Input
+                  id="sch-title"
+                  value={scheduleForm.title}
+                  onChange={(e) => setScheduleForm((f) => ({ ...f, title: e.target.value }))}
+                  placeholder="Defaults to activity and lead name" maxLength={255}
+                />
               </div>
 
               <div className="grid gap-2">
@@ -8469,12 +8473,13 @@ const renameLeadStatus = useMutation({
 
             <CustomFormFields controller={scheduleFields} title="Lead schedule" />
             <DialogFooter>
-              <Button intent="secondary" type="button" variant="outline" onClick={closeScheduleDialog}>Cancel</Button>
+              <Button intent="secondary" type="button" variant="outline" disabled={createSchedule.isPending} onClick={() => setActivityDetails(false)}>Back</Button>
               <Button type="submit" disabled={createSchedule.isPending}>
                 {createSchedule.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Schedule
               </Button>
             </DialogFooter>
+            </>}
           </form>
         </DialogContent>
       </Dialog>

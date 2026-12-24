@@ -1,3 +1,4 @@
+import { LeadPicker, OnlineLink, type Invitee } from "@/components/MeetingSetup";
 import { useCustomForm } from "@/hooks/use-custom-form";
 import { CustomFormFields } from "@/components/forms/CustomFormFields";
 import { usePermissions } from "@/hooks/use-permissions";
@@ -5,7 +6,9 @@ import { notifyPermissionDenied } from "@/components/permission-denied";
 import { defineRoute } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@/lib/react-data-client";
 import { apiFetch } from "@/lib/api";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { fetchMeetings } from "@/lib/fetch-meetings";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,6 +48,8 @@ export const Route = defineRoute("/_authenticated/meetings")({
 });
 
 interface Meeting {
+  invitation_status?: string;
+  remind_minutes?: number | null;
   id: number;
   tenant_id: number;
   title: string;
@@ -71,7 +76,9 @@ const empty = {
   agenda: "",
   scheduled_at: "",
   duration_minutes: 30,
-  meeting_type: "video",
+  meeting_type: "offline",
+  lead: null as Invitee | null,
+  remind: "15",
   location: "",
   meeting_link: "",
 };
@@ -148,15 +155,73 @@ function MeetingsPage() {
   const canEdit = perms.canEdit("meetings");
   const canDelete = perms.canDelete("meetings");
   const qc = useQueryClient();
+  const [second, setSecond] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const [open, setOpen] = useState(false);
   const meetingFields = useCustomForm({ formKey: "meetings", open });
   const [form, setForm] = useState(empty);
   const [detail, setDetail] = useState<Meeting | null>(null);
 
+  const location = useLocation();
+  const navigate = useNavigate();
+  const requestedId = location.state?.scheduleLeadId;
+  const [fromLead, setFromLead] = useState(false);
+  useEffect(() => {
+    if (!Number.isSafeInteger(requestedId) || requestedId <= 0 || perms.loading) return;
+    const controller = new AbortController();
+    const clearRequest = () => navigate(location.pathname + location.search, {replace: true, state: null});
+    if (!canCreate) {
+      toast.error("You do not have permission to schedule meetings.");
+      clearRequest();
+      return;
+    }
+    apiFetch<Invitee>(`/api/v1/leads/${requestedId}`, {signal: controller.signal})
+      .then(lead => {
+        if (controller.signal.aborted) return;
+        if (lead.id !== requestedId) throw new Error("Lead could not be verified");
+        setForm({...empty, lead});
+        setFromLead(true);
+        setSecond(false);
+        setOpen(true);
+        clearRequest();
+      })
+      .catch(error => {
+        if (!controller.signal.aborted) {
+          toast.error(error.message || "Could not load selected lead");
+          clearRequest();
+        }
+      });
+    return () => controller.abort();
+  }, [requestedId, canCreate, perms.loading, location.pathname, location.search, navigate]);
+
   const { data: meetings, isLoading } = useQuery({
     queryKey: ["meetings"],
-    queryFn: () => apiFetch<Meeting[]>("/api/v1/meetings"),
+    queryFn: () => fetchMeetings<Meeting>(),
   });
+
+  function refreshMeetings() {
+    qc.invalidateQueries({ queryKey: ["meetings"] });
+    qc.invalidateQueries({ queryKey: ["calendar"] });
+    qc.invalidateQueries({ queryKey: ["lead-360"] });
+  }
+
+  function next() {
+    try {
+      if (form.title.length > 255) throw new Error("Title must be 255 characters or fewer");
+      if (!form.title.trim() || !form.lead) throw new Error("Enter a title and select a lead");
+      if (!Number.isInteger(form.duration_minutes) || form.duration_minutes < 5 || form.duration_minutes > 1440)
+        throw new Error("Duration must be 5–1440 minutes");
+      const minutes = Number(form.remind);
+      if (!form.remind || !Number.isInteger(minutes) || minutes < 0 || minutes > 525600)
+        throw new Error("Enter a reminder between 0 and 525600 minutes");
+      if (Date.parse(validateDate(form.scheduled_at)) - minutes * 60000 <= Date.now())
+        throw new Error("The reminder time must be in the future");
+      meetingFields.getPayload();
+      setSecond(true);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Check meeting details");
+    }
+  }
 
   const create = useMutation({
     mutationFn: async () => {
@@ -173,19 +238,24 @@ function MeetingsPage() {
           agenda: form.agenda || null,
           scheduled_at: scheduledAt,
           duration_minutes: form.duration_minutes || 30,
-          meeting_type: form.meeting_type || "video",
+          meeting_type: form.meeting_type,
+          remind_minutes: Number(form.remind),
           location: form.location || null,
           meeting_link: form.meeting_link || null,
           attendees: [],
-          lead_id: null,
+          lead_id: form.lead?.id,
           contact_id: null,
           company_id: null,
         }),
       });
     },
-    onSuccess: () => {
-      toast.success("Meeting scheduled");
-      qc.invalidateQueries({ queryKey: ["meetings"] });
+    onSuccess: (meeting: Meeting) => {
+      const status = meeting.invitation_status;
+      if (status === "sent") toast.success("Meeting scheduled and invitation sent");
+      else if (status === "missing_email") toast.warning("Meeting scheduled. Lead has no email address.");
+      else if (status === "unconfigured") toast.warning("Meeting scheduled. Verify tenant SMTP to send invitations.");
+      else toast.warning("Meeting scheduled. Invitation delivery could not be confirmed.");
+      refreshMeetings();
       setOpen(false);
       setForm(empty);
     },
@@ -196,7 +266,7 @@ function MeetingsPage() {
     mutationFn: (id: number) => apiFetch<void>(`/api/v1/meetings/${id}`, { method: "DELETE" }),
     onSuccess: () => {
       toast.success("Cancelled");
-      qc.invalidateQueries({ queryKey: ["meetings"] });
+      refreshMeetings();
     },
     onError: (e: Error) => notifyPermissionDenied(e),
   });
@@ -209,7 +279,7 @@ function MeetingsPage() {
       }),
     onSuccess: () => {
       toast.success("Meeting updated");
-      qc.invalidateQueries({ queryKey: ["meetings"] });
+      refreshMeetings();
       setDetail(null);
     },
     onError: (e: Error) => notifyPermissionDenied(e),
@@ -314,7 +384,7 @@ function MeetingsPage() {
         {canCreate && (
           <Button
             className="h-9 rounded-lg bg-blue-600 text-white shadow-sm hover:bg-blue-700"
-            onClick={() => { setForm(empty); setOpen(true); }}
+            disabled={!!requestedId} onClick={() => { setFromLead(false); setForm(empty); setSecond(false); setOpen(true); }}
           >
             <Plus className="mr-2 h-4 w-4" /> Schedule
           </Button>
@@ -440,18 +510,19 @@ function MeetingsPage() {
       </Dialog>
 
       {/* ───────── Schedule dialog ───────── */}
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={v => { if (!generating && !create.isPending) setOpen(v); }}>
         <DialogContent formLayout>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2.5">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-100 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300">
                 <Video className="h-4 w-4" />
               </span>
-              Schedule meeting
+              {second ? (form.meeting_type === "offline" ? "Meeting location" : "Online meeting") : "Schedule meeting"}
             </DialogTitle>
+            <DialogDescription>Step {second ? 2 : 1} of 2 · {second ? form.title : "Meeting details"}</DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="space-y-1.5"><Label className={FIELD_LABEL}>Title <span className="text-destructive" aria-hidden="true">*</span></Label><Input className={FIELD} value={form.title} onChange={(e) => setForm({...form, title: e.target.value})} /></div>
+          {!second ? <div className="space-y-4 py-2">
+            <div className="space-y-1.5"><Label className={FIELD_LABEL}>Title <span className="text-destructive" aria-hidden="true">*</span></Label><Input className={FIELD} value={form.title} onChange={(e) => setForm({...form, meeting_link: "", title: e.target.value})} /></div>
             <div className="space-y-1.5"><Label className={FIELD_LABEL}>Description</Label><Textarea className={AREA} rows={2} value={form.description} onChange={(e) => setForm({...form, description: e.target.value})} /></div>
             <div className="space-y-1.5"><Label className={FIELD_LABEL}>Agenda</Label><Textarea className={AREA} rows={2} value={form.agenda} onChange={(e) => setForm({...form, agenda: e.target.value})} /></div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -459,7 +530,7 @@ function MeetingsPage() {
                 <Label className={FIELD_LABEL}>Scheduled at <span className="text-destructive" aria-hidden="true">*</span></Label>
                 <DateTimePicker
                   value={form.scheduled_at}
-                  onChange={(val) => setForm({ ...form, scheduled_at: val })}
+                  onChange={(val) => setForm({ ...form, meeting_link: "", scheduled_at: val })}
                   placeholder="Select date & time"
                 />
               </div>
@@ -471,18 +542,41 @@ function MeetingsPage() {
                   min={5}
                   step={5}
                   value={form.duration_minutes}
-                  onChange={(e) => setForm({ ...form, duration_minutes: Number(e.target.value) || 30 })}
+                  onChange={(e) => setForm({ ...form, meeting_link: "", duration_minutes: Number(e.target.value) })}
                 />
               </div>
             </div>
-            <div className="space-y-1.5"><Label className={FIELD_LABEL}>Location</Label><Input className={FIELD} value={form.location} onChange={(e) => setForm({...form, location: e.target.value})} /></div>
-            <div className="space-y-1.5"><Label className={FIELD_LABEL}>Meeting URL</Label><Input className={FIELD} placeholder="https://meet.google.com/..." value={form.meeting_link} onChange={(e) => setForm({...form, meeting_link: e.target.value})} /></div>
-          </div>
-          <CustomFormFields controller={meetingFields} title="Meeting" />
+            {fromLead && form.lead ? (
+              <div className="space-y-1 rounded-lg border p-3 text-sm">
+                <p className="text-muted-foreground">Lead</p>
+                <p className="font-medium">{form.lead.name || "Lead"} · #{form.lead.id}</p>
+                <p>{form.lead.email || "No email — invitation will be skipped"}</p>
+              </div>
+            ) : <LeadPicker value={form.lead} select={lead => setForm({...form, lead})} />}
+            <Label htmlFor="meeting-remind">Remind me (minutes before) *</Label>
+            <Input id="meeting-remind" type="number" min={0} max={525600} value={form.remind}
+              onChange={e => setForm({...form, remind: e.target.value})} />
+            <CustomFormFields controller={meetingFields} title="Meeting" />
+            <fieldset className="flex gap-5 text-sm">
+              <legend className="mb-2 font-medium">Meeting type</legend>
+              {["offline", "online"].map(mode => <label key={mode} className="flex items-center gap-2 capitalize">
+                <input type="radio" name="mode" checked={form.meeting_type === mode}
+                  onChange={() => setForm({...form, meeting_type: mode, location: "", meeting_link: ""})} />
+                {mode}
+              </label>)}
+            </fieldset>
+          </div> : form.meeting_type === "offline" ? <div className="space-y-2">
+            <Label htmlFor="meeting-location">Location *</Label>
+            <Input id="meeting-location" maxLength={255} placeholder="Enter address or room"
+              value={form.location} onChange={e => setForm({...form, location: e.target.value})} />
+          </div> : <OnlineLink form={form} busy={generating} setBusy={setGenerating}
+            change={meeting_link => setForm({...form, meeting_link})} />}
           <DialogFooter className="gap-2">
-            <Button intent="secondary" variant="outline" className="rounded-lg" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button className="rounded-lg bg-blue-600 text-white hover:bg-blue-700" onClick={() => create.mutate()} disabled={create.isPending}>
-              {create.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Schedule
+            <Button intent="secondary" variant="outline" disabled={generating || create.isPending}
+              onClick={() => second ? setSecond(false) : setOpen(false)}>{second ? "Back" : "Cancel"}</Button>
+            <Button onClick={() => second ? create.mutate() : next()}
+              disabled={generating || create.isPending || (second && !(form.meeting_type === "offline" ? form.location : form.meeting_link).trim())}>
+              {create.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{second ? "Schedule" : "Next"}
             </Button>
           </DialogFooter>
         </DialogContent>

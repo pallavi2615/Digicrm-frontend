@@ -885,6 +885,8 @@ export function Lead360Dialog({ leadId, open, onOpenChange, onEdit, onSchedule }
       toast.success("Marked complete");
       qc.invalidateQueries({ queryKey: ["lead-360", leadId] });
       qc.invalidateQueries({ queryKey: ["lead-schedules"] });
+      qc.invalidateQueries({ queryKey: ["calendar"] });
+      qc.invalidateQueries({ queryKey: ["notifications", "schedule-reminders"] });
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Failed"),
   });
@@ -1220,7 +1222,7 @@ export function Lead360Dialog({ leadId, open, onOpenChange, onEdit, onSchedule }
                             key={sc.id}
                             schedule={sc}
                             tone={schedulesTone}
-                            onComplete={() => completeSchedule.mutate(sc.id)}
+                            onComplete={sc.meeting_id ? undefined : () => completeSchedule.mutate(sc.id)}
                             isCompleting={completeSchedule.isPending}
                           />
                         ))}
@@ -1466,7 +1468,16 @@ function ScheduleItem({
         <div className="mt-1 text-xs text-muted-foreground">
           {fmtDateTime(schedule.scheduled_at)}
           {schedule.duration_minutes ? ` · ${schedule.duration_minutes} min` : ""}
+          {schedule.reminder_minutes_before != null && (
+            schedule.reminder_minutes_before === 0 ? " · Reminder at start" :
+              ` · Reminder ${schedule.reminder_minutes_before} min before`
+          )}
         </div>
+        {schedule.location && <p className="mt-1 text-sm">{schedule.location}</p>}
+        {schedule.meeting_id && /^https:\/\//i.test(schedule.meeting_link || "") && (
+          <a className="text-sm text-primary underline" href={schedule.meeting_link}
+            target="_blank" rel="noopener noreferrer">Join meeting</a>
+        )}
         {schedule.notes && (
           <p className="mt-1.5 whitespace-pre-wrap wrap-break-word text-sm text-muted-foreground">{schedule.notes}</p>
         )}

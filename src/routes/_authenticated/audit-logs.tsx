@@ -1,3 +1,4 @@
+import { MeetingUsage } from "@/components/MeetingUsage";
 import { RoleGuard, ADMINS } from "@/components/role-guard";
 import { defineRoute } from "@/lib/router-compat";
 import { keepPreviousData, useQuery } from "@/lib/react-data-client";
@@ -148,7 +149,8 @@ export const Route = defineRoute("/_authenticated/audit-logs")({
 /* ------------------------------------------------------------------ */
 
 function AuditLogsPage() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isSuperAdmin } = useAuth();
+  const [showUsage, setShowUsage] = useState(false);
 
   const [search, setSearch] = useState("");
   const [entityFilter, setEntityFilter] = useState("all");
@@ -280,6 +282,10 @@ function AuditLogsPage() {
     }
   };
 
+  if (isSuperAdmin && showUsage) {
+    return <MeetingUsage back={() => setShowUsage(false)} />;
+  }
+
   /* ---- Render ---- */
   return (
     <div className="space-y-5">
@@ -293,6 +299,10 @@ function AuditLogsPage() {
             : "Your recent activity across the workspace."}
         </p>
       </div>
+
+      {isSuperAdmin && (
+        <Button variant="outline" onClick={() => setShowUsage(true)}>Meeting API Usage</Button>
+      )}
 
       {!isAdmin ? (
         <Card className="border-destructive/40 bg-destructive/5" data-testid="audit-access-denied">

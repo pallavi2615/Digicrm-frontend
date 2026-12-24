@@ -1,3 +1,4 @@
+import { fetchMeetings } from "@/lib/fetch-meetings";
 import { useCustomForm } from "@/hooks/use-custom-form";
 import { CustomFormFields } from "@/components/forms/CustomFormFields";
 import { defineRoute } from "@/lib/router-compat";
@@ -71,6 +72,7 @@ interface LeadSchedule {
   title: string;
   scheduled_at: string;
   activity_type?: string;
+  display_type?: string;
   status?: string;
 }
 
@@ -202,11 +204,15 @@ function TaskMeetingCalendarPage() {
     queryKey: ["calendar", "meetings", "tasks", "schedules", dashboard?.toString()],
     refetchOnWindowFocus: true,
     queryFn: async (): Promise<Ev[]> => {
-      if (dashboard) return apiFetch<Ev[]>("/api/v1/dashboard/calendar-items?" + dashboard.toString());
+      if (dashboard) {
+        const rows = await apiFetch<Ev[]>("/api/v1/dashboard/calendar-items?" + dashboard.toString());
+        return rows.map(e => e.origin === "meeting" && !/(Z|[+-]\d\d:\d\d)$/i.test(e.date)
+          ? {...e, date: e.date + "Z"} : e);
+      }
       // allSettled: one failing endpoint must not blank the whole calendar
       const [cal, mtg, tsk, sch] = await Promise.allSettled([
         apiFetch<any>("/api/v1/calendar"),
-        apiFetch<any>("/api/v1/meetings"),
+        fetchMeetings<Meeting>(),
         fetchAllTasks(),
         apiFetch<any>("/api/v1/lead-schedules"),
       ]);
@@ -221,7 +227,7 @@ function TaskMeetingCalendarPage() {
         id: e.id, title: e.title, date: e.start_time, type: "meeting", origin: "calendar",
       }));
 
-      const fromMeetings: Ev[] = ok<Meeting>(mtg, "meetings").map((m) => ({
+      const fromMeetings: Ev[] = ok<Meeting>(mtg, "meetings").filter(m => m.status !== "cancelled").map((m) => ({
         id: m.id, title: m.title, date: m.scheduled_at, type: "meeting", origin: "meeting",
       }));
 
@@ -234,7 +240,8 @@ function TaskMeetingCalendarPage() {
       const fromSchedules: Ev[] = ok<LeadSchedule>(sch, "lead-schedules")
         .filter((s) => s.status !== "cancelled" && !!s.scheduled_at)
         .map((s) => ({
-          id: s.id, title: s.title, date: s.scheduled_at, type: "schedule", origin: "schedule",
+          id: s.id, title: s.display_type && !s.title.startsWith(s.display_type + " · ")
+            ? `${s.display_type} · ${s.title}` : s.title, date: s.scheduled_at, type: "schedule", origin: "schedule",
         }));
 
       return [...fromCalendar, ...fromMeetings, ...fromTasks, ...fromSchedules];
@@ -286,6 +293,8 @@ function TaskMeetingCalendarPage() {
     onSuccess: () => {
       toast.success(mode === "meeting" ? "Meeting scheduled" : "Task created");
       qc.invalidateQueries({ queryKey: ["calendar"] });
+      qc.invalidateQueries({ queryKey: ["meetings"] });
+      qc.invalidateQueries({ queryKey: ["lead-360"] });
       setSelected(null);
     },
     onError: (e: Error) => notifyPermissionDenied(e),
@@ -302,6 +311,8 @@ function TaskMeetingCalendarPage() {
     onSuccess: () => {
       toast.success("Removed");
       qc.invalidateQueries({ queryKey: ["calendar"] });
+      qc.invalidateQueries({ queryKey: ["meetings"] });
+      qc.invalidateQueries({ queryKey: ["lead-360"] });
       qc.invalidateQueries({ queryKey: ["notifications"] });
     },
     onError: (e: Error) => notifyPermissionDenied(e),

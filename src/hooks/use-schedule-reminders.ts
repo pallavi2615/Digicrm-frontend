@@ -21,6 +21,7 @@ export interface LeadSchedule {
   activity_label?: string | null;
   display_type?: string | null;
   scheduled_at: string;
+  reminder_sent?: boolean;
   reminder_minutes_before?: number | null;
   status?: string | null;
   lead_name?: string | null;
@@ -76,7 +77,7 @@ export function formatStart(ms: number): string {
   });
 }
 
-export function useScheduleReminders() {
+export function useScheduleReminders(forAlerts = false) {
   const [readKeys, setReadKeys] = useState<Set<string>>(() => loadSet(READ_KEY));
   const [dismissedKeys, setDismissedKeys] = useState<Set<string>>(() => loadSet(DISMISSED_KEY));
   const [now, setNow] = useState(() => Date.now());
@@ -106,13 +107,15 @@ export function useScheduleReminders() {
     refetchInterval: POLL_MS,
     refetchOnWindowFocus: true,
     queryFn: () =>
-      apiFetch<LeadSchedule[]>("/api/v1/lead-schedules").catch(() => [] as LeadSchedule[]),
+      apiFetch<LeadSchedule[]>("/api/v1/lead-schedules?mine=true").catch(() => [] as LeadSchedule[]),
   });
 
   // Due reminders: now >= (scheduled time − reminder_minutes_before)
   const reminders = useMemo<Reminder[]>(() => {
     return (Array.isArray(schedules) ? schedules : [])
       .filter((s) => {
+        // Once delivered, the server inbox owns read state. Toast once independently.
+        if (s.reminder_sent && !forAlerts) return false;
         const st = String(s.status ?? "").toLowerCase();
         return !!s.scheduled_at && st !== "completed" && st !== "cancelled";
       })
@@ -129,7 +132,7 @@ export function useScheduleReminders() {
           !dismissedKeys.has(r.key),
       )
       .sort((a, b) => b.remindAt - a.remindAt);
-  }, [schedules, now, dismissedKeys]);
+  }, [schedules, now, dismissedKeys, forAlerts]);
 
   const unreadReminders = useMemo(
     () => reminders.filter((r) => !readKeys.has(r.key)),
@@ -188,7 +191,7 @@ export function useScheduleReminders() {
  * schedule reminder becomes due. Mount once in the topbar so it works on every page.
  */
 export function useScheduleReminderAlerts(onView: () => void) {
-  const { unreadReminders, now } = useScheduleReminders();
+  const { unreadReminders, now } = useScheduleReminders(true);
 
   useEffect(() => {
     if (unreadReminders.length === 0) return;
