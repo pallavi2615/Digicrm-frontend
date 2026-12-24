@@ -164,7 +164,27 @@ app.include_router(pipelines_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(followup_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(task_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(calendar_routes.router, prefix=settings.API_V1_PREFIX)
+import asyncio
+from contextlib import suppress
+from app.routes import meeting_links
+from app.services.meeting_schedule import reminder_loop
+
 app.include_router(meeting_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(meeting_links.router, prefix=settings.API_V1_PREFIX)
+
+
+@app.on_event("startup")
+async def start_meeting_reminders():
+    app.state.meeting_task = asyncio.create_task(reminder_loop())
+
+
+@app.on_event("shutdown")
+async def stop_meeting_reminders():
+    app.state.meeting_task.cancel()
+    with suppress(asyncio.CancelledError):
+        await app.state.meeting_task
+
+
 from app.routes import bin_routes
 app.include_router(bin_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(ticket_routes.router, prefix=settings.API_V1_PREFIX)

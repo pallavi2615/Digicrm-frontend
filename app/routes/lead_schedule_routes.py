@@ -53,6 +53,7 @@ def _enrich(schedule: LeadSchedule, db: Session) -> LeadScheduleResponse:
 # ════════════════════════════════════════════════════════════
 @router.get("", response_model=List[LeadScheduleResponse])
 def list_schedules(
+    mine: bool = False,
     lead_id: Optional[int] = None,
     from_date: Optional[datetime] = Query(None, alias="from"),
     to_date: Optional[datetime] = Query(None, alias="to"),
@@ -62,7 +63,7 @@ def list_schedules(
 ):
     q = db.query(LeadSchedule).filter(LeadSchedule.tenant_id == user.tenant_id)
 
-    if user.role == EXECUTIVE_ROLE:
+    if mine or user.role == EXECUTIVE_ROLE:
         q = q.filter(LeadSchedule.user_id == user.id)
 
     if lead_id:
@@ -151,7 +152,7 @@ def update_schedule(
     for k, v in update_data.items():
         setattr(schedule, k, v)
 
-    if "scheduled_at" in update_data:
+    if "scheduled_at" in update_data or "reminder_minutes_before" in update_data:
         schedule.reminder_sent = False
 
     db.commit()

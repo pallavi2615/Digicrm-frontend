@@ -2104,7 +2104,7 @@ def get_lead_360(
 
     all_schedules_raw = (
         db.query(LeadSchedule)
-        .filter(LeadSchedule.lead_id == lead.id)
+        .filter(LeadSchedule.lead_id == lead.id, LeadSchedule.tenant_id == lead.tenant_id)
         .order_by(LeadSchedule.scheduled_at.desc())
         .all()
     )
@@ -2129,6 +2129,31 @@ def get_lead_360(
             })
         except Exception as e:
             logger.warning(f"Skipping schedule {getattr(s, 'id', '?')}: {e}")
+
+    # Merge on read. Meeting IDs and activity IDs are independent sequences.
+    from app.models.meeting import Meeting
+    from app.core.permissions import FEATURE_MATRIX
+    if "view" in FEATURE_MATRIX["meetings"].get(user.role, []):
+        meetings = db.query(Meeting).filter(
+            Meeting.tenant_id == lead.tenant_id, Meeting.lead_id == lead.id
+        )
+        for m in meetings:
+            all_schedules.append({
+                "id": f"meeting-{m.id}",
+                "meeting_id": m.id,
+                "activity_type": "meeting",
+                "display_type": "Meeting",
+                "title": m.title,
+                "notes": "\n".join(filter(None, [m.description, m.agenda, m.notes])),
+                "status": "pending" if m.status == "scheduled" else m.status,
+                "scheduled_at": _aware_utc(m.scheduled_at),
+                "duration_minutes": m.duration_minutes,
+                "reminder_minutes_before": m.remind_minutes,
+                "location": m.location,
+                "meeting_link": m.meeting_link,
+            })
+    all_schedules.sort(key=lambda item: _aware_utc(item["scheduled_at"]) or
+                       datetime.min.replace(tzinfo=timezone.utc), reverse=True)
 
     upcoming_schedules = [
         s for s in all_schedules
@@ -2221,7 +2246,8 @@ def get_lead_360(
             "title": s["title"],
             "description": s["notes"],
             "status": s["status"],
-            "schedule_id": s["id"],
+            "schedule_id": None if s.get("meeting_id") else s["id"],
+            "meeting_id": s.get("meeting_id"),
         })
         if s.get("completed_at"):
             timeline.append({

@@ -64,13 +64,14 @@ from sqlalchemy.orm import Session
 
 from app.db.database import SessionLocal
 from app.models.lead_schedule import LeadSchedule, ScheduleStatus
-from app.services.notification_service import NotificationService
+from app.models.notification import Notification
+from sqlalchemy import func, text
 
 logger = logging.getLogger(__name__)
 
 _stop_event = threading.Event()
 _thread = None
-POLL_INTERVAL_SECONDS = 60
+POLL_INTERVAL_SECONDS = 10
 
 
 # ════════════════════════════════════════════════════════════
@@ -80,34 +81,33 @@ def send_due_reminders():
     db: Session = SessionLocal()
     try:
         now = datetime.now(timezone.utc)
+        minute = text("interval '1 minute'")
         candidates = (
             db.query(LeadSchedule)
             .filter(
                 LeadSchedule.status == ScheduleStatus.PENDING,
                 LeadSchedule.reminder_sent.is_(False),
-                LeadSchedule.scheduled_at > now,
-                LeadSchedule.scheduled_at <= now + timedelta(minutes=60),
+                LeadSchedule.scheduled_at > now - timedelta(minutes=5),
+                LeadSchedule.scheduled_at - func.coalesce(
+                    LeadSchedule.reminder_minutes_before, 15
+                ) * minute <= now,
             )
+            .order_by(LeadSchedule.scheduled_at)
+            .limit(200)
+            .with_for_update(skip_locked=True)
             .all()
         )
         for s in candidates:
-            remind_at = s.scheduled_at - timedelta(
-                minutes=s.reminder_minutes_before or 15
-            )
-            if remind_at <= now:
-                try:
-                    NotificationService(db).notify_schedule_reminder(
-                        user_id=s.user_id,
-                        tenant_id=s.tenant_id,
-                        schedule_id=s.id,
-                        lead_id=s.lead_id,
-                        title=s.title,
-                        scheduled_at=s.scheduled_at,
-                        activity_type=s.activity_type,
-                    )
-                    s.reminder_sent = True
-                except Exception as e:
-                    logger.exception("Reminder failed for schedule %s: %s", s.id, e)
+            # Save the inbox notification and sent flag in the same transaction.
+            label = s.activity_label or s.activity_type.replace("_", " ").title()
+            db.add(Notification(
+                user_id=s.user_id, tenant_id=s.tenant_id,
+                title=f"Reminder: {label}", type="schedule_reminder",
+                message=f"{s.title} · {s.scheduled_at.astimezone(timezone.utc):%d %b %Y %H:%M} UTC",
+                entity_id=s.id, entity_type="lead_schedule",
+                action_url=f"/leads?lead_id={s.lead_id}&schedule={s.id}",
+            ))
+            s.reminder_sent = True
         db.commit()
     except Exception:
         logger.exception("send_due_reminders tick failed")

@@ -4,6 +4,7 @@ from datetime import datetime
 
 
 class MeetingCreate(BaseModel):
+    remind_minutes: Optional[int] = Field(None, ge=0, le=525600)
     configured_fields: Optional[dict] = None
     title: str = Field(..., min_length=1, max_length=255)
     description: Optional[str] = None
@@ -36,6 +37,8 @@ class MeetingUpdate(BaseModel):
 
 
 class MeetingResponse(BaseModel):
+    remind_minutes: Optional[int] = None
+    invitation_status: Optional[str] = None
     custom_fields: Optional[dict] = None
     id: int
     tenant_id: int

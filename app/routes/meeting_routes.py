@@ -12,6 +12,7 @@ from app.core.constants import SUPER_ADMIN_ROLE as SA_CONST        # ⭐
 from app.services.audit_service import AuditService                # ⭐
 from app.models.user import User
 from app.models.meeting import Meeting
+from app.services.meeting_schedule import prepare, invite, utc
 from app.schemas.meeting import MeetingCreate, MeetingUpdate, MeetingResponse
 
 router = APIRouter(prefix="/meetings", tags=["Meetings"])
@@ -52,7 +53,7 @@ def list_meetings(
     if upcoming:
         query = query.filter(Meeting.scheduled_at >= datetime.utcnow(), Meeting.status == "scheduled")
 
-    return query.order_by(Meeting.scheduled_at).offset(skip).limit(limit).all()
+    return query.order_by(Meeting.scheduled_at, Meeting.id).offset(skip).limit(limit).all()
 
 
 # ============ STATS ============
@@ -96,7 +97,9 @@ def create_meeting(
     if not user.tenant_id:
         raise HTTPException(400, "User has no tenant")
 
+    recipient = prepare(db, user, payload)
     meeting = Meeting(
+        remind_minutes=payload.remind_minutes,
         custom_fields=create_custom_fields(db, user.tenant_id, "meetings", payload.configured_fields),
         tenant_id=user.tenant_id,
         title=payload.title,
@@ -125,7 +128,10 @@ def create_meeting(
 
     db.commit()
     db.refresh(meeting)
-    return meeting
+    response = MeetingResponse.model_validate(meeting)
+    if recipient is not None:
+        response.invitation_status = invite(db, meeting, recipient)
+    return response
 
 
 # ============ UPDATE ============
@@ -148,6 +154,10 @@ def update_meeting(
 
     update_data = payload.model_dump(exclude_unset=True)
     apply_custom_fields_update(db, meeting, "meetings", update_data)
+    if update_data.get("scheduled_at"):
+        update_data["scheduled_at"] = utc(update_data["scheduled_at"])
+        if update_data["scheduled_at"] != meeting.scheduled_at:
+            meeting.reminded_at = None
     for key, value in update_data.items():
         setattr(meeting, key, value)
     db.flush()                                                     # ⭐
