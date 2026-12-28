@@ -1112,7 +1112,8 @@ from app.services.notification_service import NotificationService
 from app.services.lead_service import auto_assign_lead, bulk_auto_assign_leads
 from app.models.user import User
 from app.models.tenant import Tenant
-from app.models.lead import Lead
+from app.models.lead import Lead, LeadNote
+from pydantic import BaseModel, Field
 from app.models.company import Company
 from app.models.contact import Contact
 from app.models.fintech import LoanApplication
@@ -2018,6 +2019,39 @@ def create_lead(
 # ════════════════════════════════════════════════════════════
 # ⭐ 360° VIEW — MUST come BEFORE /{lead_id} route
 # ════════════════════════════════════════════════════════════
+class LeadNoteInput(BaseModel):
+    body: str = Field(min_length=1, max_length=20000)
+
+
+@router.post("/{lead_id:int}/notes", status_code=201)
+@router.put("/{lead_id:int}/notes/{note_id:int}")
+def write_lead_note(
+    lead_id: int,
+    payload: LeadNoteInput,
+    request: Request,
+    user: User = Depends(require_feature_permission("leads", "edit")),
+    db: Session = Depends(get_db),
+):
+    lead = db.query(Lead).filter_by(id=lead_id).first()
+    if not lead:
+        raise HTTPException(404, "Lead not found")
+    ensure_can_view_lead(user, lead, db)
+    body = payload.body.strip()
+    if not body:
+        raise HTTPException(422, "Enter a note")
+    note_id = request.path_params.get("note_id")
+    if note_id is None:
+        note = LeadNote(lead_id=lead.id, body=body)
+        db.add(note)
+    else:
+        note = db.query(LeadNote).filter_by(id=note_id, lead_id=lead.id).first()
+        if not note:
+            raise HTTPException(404, "Note not found")
+        note.body = body
+    db.commit()
+    return {"id": note.id}
+
+
 @router.get("/{lead_id:int}/360")
 def get_lead_360(
     lead_id: int,
@@ -2043,6 +2077,11 @@ def get_lead_360(
     from app.services.lead_workflow import stage_details
     profile = {
         **stage_details(db, lead),
+        "notes": [
+            {"id": note.id, "body": note.body, "created_at": note.created_at}
+            for note in db.query(LeadNote).filter_by(lead_id=lead.id)
+            .order_by(LeadNote.created_at.desc(), LeadNote.id.desc()).all()
+        ],
         "stage_labels": (tenant.settings or {}).get("lead_status_labels", {}) if tenant else {},
         "id": lead.id,
         "name": lead.name,

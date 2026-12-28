@@ -71,6 +71,14 @@ class Lead(Base):
     created_at = Column(DateTime, server_default=func.now(), index=True)
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
+class LeadNote(Base):
+    __tablename__ = "lead_notes"
+    id = Column(BigInteger, primary_key=True)
+    lead_id = Column(Integer, ForeignKey("leads.id", ondelete="CASCADE"), nullable=False, index=True)
+    body = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
 class LeadStageEvent(Base):
     __tablename__ = "lead_stage_events"
     __table_args__ = {"info": {"skip_create": True}}
