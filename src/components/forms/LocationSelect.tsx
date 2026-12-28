@@ -31,8 +31,8 @@ const cityOptions = (cities: ReturnType<typeof City.getAllCities>, linked = fals
     const location = linked ? { city: city.name, state: stateName(city.countryCode, city.stateCode), country: countryNames.get(city.countryCode) ?? "" } : undefined;
     result.push({
       value: key,
-      label: location ? [location.city, location.state, location.country].filter(Boolean).join(", ") : city.name,
-      keywords: `${city.countryCode} ${city.stateCode}`,
+      label: city.name,
+      keywords: `${city.countryCode} ${city.stateCode} ${location?.state ?? ""} ${location?.country ?? ""}`,
       customMatchText: linked ? city.name : undefined,
       location, countryCode: city.countryCode, stateCode: city.stateCode,
     });
@@ -48,11 +48,11 @@ function preserveValue(options: readonly SearchOption[], value: string): readonl
 }
 export function CountrySelect(props: Props) {
   const options = useMemo(() => preserveValue(countryOptions, props.value), [props.value]);
-  return <SearchableSelect {...props} options={options} placeholder={props.placeholder ?? "Select country"} allowClear />;
+  return <SearchableSelect {...props} loadOnScroll options={options} placeholder={props.placeholder ?? "Select country"} allowClear />;
 }
 export function StateSelect({ country, ...props }: Props) {
   const options = useMemo(() => { const c = findCountry(country); return c ? State.getStatesOfCountry(c.isoCode).map(s => ({ value: s.name, label: s.name, keywords: s.isoCode })) : []; }, [country]);
-  return <SearchableSelect {...props} options={preserveValue(options, props.value)} placeholder={props.placeholder ?? "Select state"} allowClear allowCustom />;
+  return <SearchableSelect {...props} loadOnScroll options={preserveValue(options, props.value)} placeholder={props.placeholder ?? "Select state"} allowClear allowCustom />;
 }
 /** Linked forms receive the selected location in one update; city-only forms keep their original string API. */
 export function CitySelect({ country, state, onLocationChange, ...props }: Props & { onLocationChange?: (location: SelectedLocation) => void }) {
@@ -75,7 +75,7 @@ export function CitySelect({ country, state, onLocationChange, ...props }: Props
     return options.find(o => o.countryCode === c?.isoCode && o.stateCode === s?.isoCode && o.location?.city === props.value)?.value ?? props.value;
   }, [linked, country, state, props.value, options]);
   const withLegacy = useMemo(() => linked ? options : preserveValue(options, selected), [linked, options, selected]);
-  return <SearchableSelect {...props} value={selected} displayLabel={linked ? props.value : undefined} options={withLegacy} placeholder={props.placeholder ?? "Select city"} allowClear allowCustom
+  return <SearchableSelect {...props} loadOnScroll value={selected} displayLabel={linked ? props.value : undefined} options={withLegacy} placeholder={props.placeholder ?? "Select city"} allowClear allowCustom
     onValueChange={value => {
       if (!onLocationChange) { props.onValueChange(value); return; }
       const match = options.find(o => o.value === value)?.location;

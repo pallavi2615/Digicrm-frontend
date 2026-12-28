@@ -317,7 +317,7 @@ export function StageHistory({ p }: { p: any }) {
                     </div>
                     {e.amount != null && (
                       <div className="font-medium">
-                        Amount · {Number(e.amount).toLocaleString("en-IN")}
+                        Amount · {Number(e.amount).toLocaleString("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 0, maximumFractionDigits: 2 })}
                       </div>
                     )}
                     <span className="text-xs text-muted-foreground">
@@ -337,54 +337,71 @@ export function StageHistory({ p }: { p: any }) {
     </div>
   );
 }
+type LeadNote = { id: number | "original"; body: string; created_at: string };
+
 export function EditableNotes({ p, allowed }: { p: any; allowed: boolean }) {
-  const [draft, setDraft] = useState<string | null>(null);
+  const [editing, setEditing] = useState<LeadNote["id"] | "new" | null>(null);
+  const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const qc = useQueryClient();
+  const notes: LeadNote[] = [...(p.notes ?? [])];
+  if (p.message) notes.push({ id: "original", body: p.message, created_at: p.created_at });
+
   async function save() {
+    if (!allowed || busy || editing === null || !draft.trim()) return;
     setBusy(true);
     try {
-      await apiFetch("/api/v1/leads/" + p.id, {
-        method: "PUT",
-        body: JSON.stringify({ message: draft }),
+      const base = "/api/v1/leads/" + p.id;
+      const path = editing === "original" ? "" : editing === "new" ? "/notes" : "/notes/" + editing;
+      await apiFetch(base + path, {
+        method: editing === "new" ? "POST" : "PUT",
+        body: JSON.stringify(editing === "original" ? { message: draft.trim() } : { body: draft.trim() }),
       });
+      setEditing(null);
       await qc.invalidateQueries();
-      setDraft(null);
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
       setBusy(false);
     }
   }
-  return draft === null ? (
-    <button
-      type="button"
-      disabled={!allowed}
-      className="w-full text-left text-sm whitespace-pre-wrap"
-      onClick={() => setDraft(p.message || "")}
-    >
-      {p.message || (allowed ? "Click to add notes" : "No notes yet")}
-    </button>
-  ) : (
-    <>
-      <Textarea
-        autoFocus
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-      />
+
+  const editor = (
+    <div>
+      <Textarea autoFocus aria-label="Note" value={draft} disabled={busy}
+        maxLength={editing === "original" ? undefined : 20000}
+        onChange={e => setDraft(e.target.value)} />
       <div className="mt-2 flex justify-end gap-2">
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={() => setDraft(null)}
-        >
-          Cancel
-        </Button>
-        <Button disabled={busy} onClick={save}>
-          Save
-        </Button>
+        <Button type="button" variant="outline" disabled={busy} onClick={() => setEditing(null)}>Cancel</Button>
+        <Button type="button" disabled={busy || !draft.trim()} onClick={save}>Save</Button>
       </div>
-    </>
+    </div>
+  );
+  return (
+    <div className="space-y-3">
+      {allowed && editing === null && (
+        <Button type="button" size="sm" disabled={busy} onClick={() => { setDraft(""); setEditing("new"); }}>
+          New Note
+        </Button>
+      )}
+      {editing === "new" && editor}
+      {!notes.length && editing === null && <p className="text-sm text-muted-foreground">No notes yet</p>}
+      {notes.map(note => (
+        <div key={note.id} className="border-t pt-2">
+          <div className="mb-1 text-xs text-muted-foreground">
+            {note.id === "original" && "Lead created · "}
+            {new Date(note.created_at).toLocaleString()}
+          </div>
+          {editing === note.id ? editor : (
+            <button type="button" className="w-full text-left text-sm whitespace-pre-wrap break-words"
+              disabled={!allowed || busy || editing !== null}
+              onClick={() => { setDraft(note.body); setEditing(note.id); }}>
+              {note.body}
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
   );
 }
 export function WonFiles({ p }: { p: any }) {

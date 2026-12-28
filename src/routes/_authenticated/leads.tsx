@@ -7227,10 +7227,10 @@ const renameLeadStatus = useMutation({
                         <Label htmlFor="industry">{leadCreateFields.standardLabel("industry", "Industry")}{leadCreateFields.standardRequired("industry") && <span className="text-destructive"> *</span>}</Label>
                         <Input id="industry" value={form.industry} onChange={(e) => setForm((f) => ({ ...f, industry: e.target.value }))} placeholder="e.g. IT" />
                       </div>}
-                      {leadCreateFields.standardVisible("country") && <div className="grid min-w-0 content-start gap-1.5">
+                      <div className="grid min-w-0 content-start gap-1.5">
                         <Label htmlFor="country">{leadCreateFields.standardLabel("country", "Country")}{leadCreateFields.standardRequired("country") && <span className="text-destructive"> *</span>}</Label>
                         <CountrySelect id="country" value={form.country} required={leadCreateFields.standardRequired("country")} onValueChange={(value) => setForm((f) => ({ ...f, country: value, state: "", city: "" }))} />
-                      </div>}
+                      </div>
                       {leadCreateFields.standardVisible("state") && <div className="grid min-w-0 content-start gap-1.5">
                         <Label htmlFor="state">{leadCreateFields.standardLabel("state", "State")}{leadCreateFields.standardRequired("state") && <span className="text-destructive"> *</span>}</Label>
                         <StateSelect id="state" value={form.state} country={form.country} disabled={!form.country} required={leadCreateFields.standardRequired("state")} onValueChange={(value) => setForm((f) => ({ ...f, state: value, city: "" }))} />

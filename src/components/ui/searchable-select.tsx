@@ -14,7 +14,7 @@ type Props = {
   options: readonly SearchOption[]; value: string; onValueChange: (value: string) => void;
   id?: string; className?: string; placeholder?: string; disabled?: boolean; required?: boolean;
   ariaLabel?: string; ariaLabelledby?: string; ariaDescribedby?: string; ariaInvalid?: React.AriaAttributes["aria-invalid"];
-  style?: React.CSSProperties; allowClear?: boolean; allowCustom?: boolean; maxResults?: number;
+  style?: React.CSSProperties; allowClear?: boolean; allowCustom?: boolean; maxResults?: number; loadOnScroll?: boolean;
   onBlur?: React.FocusEventHandler<HTMLInputElement>;
   popupClassName?: string; displayLabel?: string; testId?: string;
 };
@@ -22,7 +22,7 @@ type Props = {
 /** Shared searchable single-choice control. Typing filters; it does not commit a value. */
 export const SearchableSelect = React.forwardRef<HTMLInputElement, Props>(function SearchableSelect({
   options, value, onValueChange, id, className, placeholder = "Select an option", disabled, required,
-  ariaLabel, ariaLabelledby, ariaDescribedby, ariaInvalid, style, allowClear = false, allowCustom = false, maxResults = 150, onBlur, popupClassName, displayLabel, testId,
+  ariaLabel, ariaLabelledby, ariaDescribedby, ariaInvalid, style, allowClear = false, allowCustom = false, maxResults = 150, loadOnScroll = false, onBlur, popupClassName, displayLabel, testId,
 }, ref) {
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
@@ -36,7 +36,15 @@ export const SearchableSelect = React.forwardRef<HTMLInputElement, Props>(functi
     const words = normalizeSearch(query).split(/\s+/);
     return indexed.filter(row => words.every(word => row.search.includes(word))).map(row => row.option);
   }, [indexed, options, query]);
-  const visible = matched.slice(0, maxResults);
+  const [limit, setLimit] = React.useState(maxResults);
+  React.useEffect(() => {
+    setLimit(maxResults);
+    if (loadOnScroll) document.getElementById(listId)?.scrollTo(0, 0);
+  }, [query, open, maxResults, loadOnScroll, listId]);
+  const visible = matched.slice(0, loadOnScroll ? limit : maxResults);
+  function loadMore() {
+    setLimit(current => Math.min(current + maxResults, matched.length));
+  }
   const choices: SearchOption[] = [...(allowClear && !required && value && !query ? [{ value: "", label: "Clear selection" }] : []), ...visible];
   if (allowCustom && query.trim() && !options.some(o => normalizeSearch(o.value) === normalizeSearch(query) || normalizeSearch(o.label) === normalizeSearch(query) || (o.customMatchText != null && normalizeSearch(o.customMatchText) === normalizeSearch(query)))) {
     choices.push({ value: query.trim(), label: `Use “${query.trim()}”` });
@@ -53,6 +61,8 @@ export const SearchableSelect = React.forwardRef<HTMLInputElement, Props>(functi
     let next = active < 0 && direction < 0 ? 0 : active;
     for (let i = 0; i < choices.length; i++) {
       next = (next + direction + choices.length) % choices.length;
+      if (loadOnScroll && direction > 0 && visible.length < matched.length &&
+          next === choices.length - 1) loadMore();
       if (!choices[next].disabled) { setActive(next); return; }
     }
   }
@@ -81,10 +91,15 @@ export const SearchableSelect = React.forwardRef<HTMLInputElement, Props>(functi
       onOpenAutoFocus={event => event.preventDefault()} onCloseAutoFocus={event => event.preventDefault()}
       onInteractOutside={event => { if (anchor.current?.contains(event.target as Node)) event.preventDefault(); }}
       onEscapeKeyDown={event => { event.preventDefault(); changeOpen(false); }}>
-      <div id={listId} role="listbox" aria-label="Options" className="crm-search-options">
+      <div id={listId} role="listbox" aria-label="Options" className="crm-search-options"
+        onScroll={event => {
+          const list = event.currentTarget;
+          if (loadOnScroll && visible.length < matched.length &&
+              list.scrollHeight - list.scrollTop - list.clientHeight < 96) loadMore();
+        }}>
         {choices.map((option, index) => <div key={`${option.value}-${index}`} id={`${listId}-${index}`} role="option" aria-selected={option.value === value} aria-disabled={option.disabled || undefined} onMouseDown={e => e.preventDefault()} onClick={() => choose(option)} className={cn("flex min-h-8 cursor-pointer items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-sm", active === index && "bg-accent text-accent-foreground", option.disabled ? "cursor-not-allowed opacity-50" : "hover:bg-accent hover:text-accent-foreground", option.className)}><span>{option.content ?? option.label}</span>{option.value === value && <Check className="h-4 w-4 shrink-0"/>}</div>)}
         {!choices.length && <div className="px-2 py-3 text-sm text-muted-foreground">No matching options</div>}
-        {matched.length > maxResults && <div className="px-2 py-2 text-xs text-muted-foreground">Showing {maxResults} of {matched.length}. Type to narrow results.</div>}
+        {!loadOnScroll && matched.length > maxResults && <div className="px-2 py-2 text-xs text-muted-foreground">Showing {maxResults} of {matched.length}. Type to narrow results.</div>}
       </div>
     </PopoverContent>
   </Popover>;
