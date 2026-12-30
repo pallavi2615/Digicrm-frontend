@@ -19,6 +19,9 @@ router = APIRouter(prefix="/automation", tags=["Automation"])
 
 SUPER_ADMIN_ROLE = "super_admin"
 
+from app.routes.lead_mail_routes import router as lead_mail_router
+router.include_router(lead_mail_router)
+
 
 # ============ LIST ============
 @router.get("/rules")

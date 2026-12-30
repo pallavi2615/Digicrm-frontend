@@ -21,6 +21,9 @@ def run_time_rules():
 
 
 def start_automation_worker():
+    from app.services.lead_mail import poll
+    scheduler.add_job(poll, "interval", minutes=5, id="lead_report_mail",
+                      max_instances=1, coalesce=True, replace_existing=True)
     scheduler.add_job(
         run_time_rules,
         "interval",
