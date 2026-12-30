@@ -1,3 +1,4 @@
+import { LeadReportMail } from "@/components/LeadReportMail";
 import { defineRoute } from "@/lib/router-compat";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -192,6 +193,7 @@ function AutomationPage() {
 
         {/* ---------- RULES ---------- */}
         <TabsContent value="rules" className="space-y-3 mt-4">
+          <LeadReportMail />
           {rulesLoading && (
             <div className="grid gap-3">
               {[...Array(3)].map((_, i) => (
