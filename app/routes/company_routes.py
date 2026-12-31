@@ -286,11 +286,11 @@ OWNER_FIELD = "owner_id"
 
 
 def _scope(query, user, db):
-    """Apply role-based scoping."""
     from app.models.lead import Lead
     won = db.query(Lead.id).filter(Lead.tenant_id == Company.tenant_id,
         Lead.company_id == Company.id, Lead.status == "won").exists()
-    return scope_query(query.filter(won), user, db, owner_field=OWNER_FIELD)
+    visible = Company.directory_entry.is_(True) | won
+    return scope_query(query.filter(visible), user, db, owner_field=OWNER_FIELD)
 
 
 def _get_company_or_404(db: Session, company_id: int, user: User) -> Company:
@@ -364,7 +364,7 @@ def list_companies(
     
     # 2. Offset aur Limit calculate karo
     offset = (page - 1) * size
-    companies = query.order_by(desc(Company.created_at)).offset(offset).limit(size).all()
+    companies = query.order_by(desc(Company.created_at), desc(Company.id)).offset(offset).limit(size).all()
 
     # 3. Total pages calculate karo
     total_pages = math.ceil(total_items / size) if size > 0 else 0
@@ -412,34 +412,10 @@ async def import_companies(
 ):
     if not user.tenant_id:
         raise HTTPException(400, "User has no tenant")
-    content = await file.read()
-    reader = csv.DictReader(io.StringIO(content.decode("utf-8")))
-    total_rows = imported = failed = 0
-    errors: List[str] = []
-    for row_num, row in enumerate(reader, start=2):
-        total_rows += 1
-        row = {k.strip().lower(): (v.strip() if v else None) for k, v in row.items()}
-        name = row.get("name")
-        if not name:
-            failed += 1
-            errors.append(f"Row {row_num}: Missing name")
-            continue
-        try:
-            db.add(Company(
-                tenant_id=user.tenant_id,
-                name=name,
-                industry=row.get("industry"),
-                location=row.get("location"),
-                website=row.get("website"),
-                phone=row.get("phone"),
-                email=row.get("email"),
-                owner_id=user.id if user.role == EXECUTIVE_ROLE else None,
-            ))
-            imported += 1
-        except Exception as e:
-            failed += 1
-            errors.append(f"Row {row_num}: {e}")
-    db.commit()
+    from app.services.directory_csv import import_directory
+    total_rows, imported, failed, errors = import_directory(
+        db, user, await file.read(), Company, CompanyCreate,
+    )
     return CompanyImportResult(total_rows=total_rows, imported=imported, failed=failed, errors=errors[:20])
 
 
@@ -485,6 +461,7 @@ def create_company(
 
     submitted_version = validate_standard(db, user.tenant_id, "companies", payload.model_dump(), payload.form_version)
     company = Company(
+        directory_entry=True,
         form_version_id=submitted_version,
         custom_fields=create_custom_fields(db, user.tenant_id, "companies", payload.configured_fields if payload.configured_fields is not None else {}),
         tenant_id=user.tenant_id,

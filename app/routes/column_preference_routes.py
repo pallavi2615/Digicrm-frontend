@@ -29,7 +29,7 @@ def context(db, user, request, view_key):
     check_access(db,user,key,tenant)
     ind=industry_key(db,tenant)
     ctx=f'tenant:{tid}:{ind}' if tenant else 'platform:all'
-    catalog=field_catalog(db,key,tenant)
+    catalog=field_catalog(db,key,tenant,active_only=key in ("leads","contacts","companies"))
     # Match existing UI permissions for assignees; tenant identifier is platform-only.
     if user.role not in ('admin','manager','sales_manager','super_admin'):
         catalog.pop('assigned_to',None)

@@ -289,11 +289,27 @@ SUPER_ADMIN_ROLE = "super_admin"
 OWNER_FIELD = "owner_id"
 
 
+def _starred(db, user):
+    from app.models.lead import Lead
+    leads = scope_query(db.query(Lead), user, db, owner_field="assigned_to")
+    return leads.filter(Lead.tenant_id == Contact.tenant_id,
+                        Lead.contact_id == Contact.id,
+                        Lead.custom_fields["on_priority"].astext == "true").exists()
+
+
+def _priority_rows(query, db, user):
+    rows = query.add_columns(_starred(db, user)).all()
+    for contact, starred in rows:
+        contact.lead_starred = bool(starred)
+    return [contact for contact, _ in rows]
+
+
 def _scope(query, user, db):
     from app.models.lead import Lead
     won = db.query(Lead.id).filter(Lead.tenant_id == Contact.tenant_id,
         Lead.contact_id == Contact.id, Lead.status == "won").exists()
-    return scope_query(query.filter(won), user, db, owner_field=OWNER_FIELD)
+    visible = Contact.directory_entry.is_(True) | won | _starred(db, user)
+    return scope_query(query.filter(visible), user, db, owner_field=OWNER_FIELD)
 
 
 def _get_contact_or_404(db: Session, contact_id: int, user: User) -> Contact:
@@ -315,10 +331,10 @@ def contact_stats(
     query = _scope(db.query(Contact), user, db)
     
     # Priority count safely nikalne ke liye
-    all_contacts = query.all()
+    all_contacts = _priority_rows(query, db, user)
     priority_count = sum(
         1 for c in all_contacts 
-        if c.tags and isinstance(c.tags, list) and "priority" in [str(t).lower() for t in c.tags]
+        if c.lead_starred or c.tags and isinstance(c.tags, list) and "priority" in [str(t).lower() for t in c.tags]
     )
 
     return {
@@ -371,9 +387,11 @@ def list_contacts(
         query = query.filter(Contact.company_id.isnot(None))
 
     # Fetch filtered records; priority tags are JSON and are filtered safely in Python.
-    all_contacts = query.order_by(desc(Contact.created_at)).all()
+    all_contacts = _priority_rows(query.order_by(desc(Contact.created_at), desc(Contact.id)), db, user)
 
     def has_priority(c):
+        if c.lead_starred:
+            return True
         if c.tags and isinstance(c.tags, list):
             return "priority" in [str(t).lower() for t in c.tags]
         return False
@@ -435,33 +453,10 @@ async def import_contacts(
 ):
     if not user.tenant_id:
         raise HTTPException(400, "User has no tenant")
-    content = await file.read()
-    reader = csv.DictReader(io.StringIO(content.decode("utf-8")))
-    total_rows = imported = failed = 0
-    errors: List[str] = []
-    for row_num, row in enumerate(reader, start=2):
-        total_rows += 1
-        row = {k.strip().lower(): (v.strip() if v else None) for k, v in row.items()}
-        first_name = row.get("first_name") or row.get("firstname") or row.get("name")
-        if not first_name:
-            failed += 1
-            errors.append(f"Row {row_num}: Missing first_name")
-            continue
-        try:
-            db.add(Contact(
-                tenant_id=user.tenant_id,
-                first_name=first_name,
-                last_name=row.get("last_name") or row.get("lastname"),
-                designation=row.get("designation"),
-                email=row.get("email"),
-                phone=row.get("phone"),
-                owner_id=user.id if user.role == EXECUTIVE_ROLE else None,
-            ))
-            imported += 1
-        except Exception as e:
-            failed += 1
-            errors.append(f"Row {row_num}: {e}")
-    db.commit()
+    from app.services.directory_csv import import_directory
+    total_rows, imported, failed, errors = import_directory(
+        db, user, await file.read(), Contact, ContactCreate,
+    )
     return ContactImportResult(total_rows=total_rows, imported=imported, failed=failed, errors=errors[:20])
 
 
@@ -507,6 +502,7 @@ def create_contact(
 
     submitted_version = validate_standard(db, user.tenant_id, "contacts", payload.model_dump(), payload.form_version)
     contact = Contact(
+        directory_entry=True,
         form_version_id=submitted_version,
         custom_fields=create_custom_fields(db, user.tenant_id, "contacts", payload.configured_fields if payload.configured_fields is not None else {}),
         tenant_id=user.tenant_id,

@@ -47,6 +47,8 @@ class CustomFieldDefinition(BaseModel):
             self.options = [option.strip() for option in self.options]
             if not self.options or any(not o or len(o) > 120 for o in self.options):
                 raise ValueError("Choice fields need non-empty options (max 120 characters each)")
+            if self.type == "select" and len({dropdown_answer(o) for o in self.options}) != len(self.options):
+                raise ValueError("Two dropdown paths produce the same answer. Rename one option.")
             if len(set(self.options)) != len(self.options):
                 raise ValueError("Options must be unique")
         else:
@@ -104,6 +106,12 @@ def read_configuration(tenant: Tenant, form_key: str, db: Session | None = None)
     )
 
 
+def dropdown_answer(option: str) -> str:
+    if " › " not in option:
+        return option
+    return ", ".join(reversed(option.split(" › ")))
+
+
 def validate_answers(db: Session, tenant_id: int, form_key: str, answers: dict[str, Any]) -> dict[str, Any]:
     """Validate a submitted form against current definitions, not client-supplied definitions."""
     config = read_configuration(get_form_tenant(db, tenant_id), form_key, db)
@@ -126,7 +134,11 @@ def validate_answers(db: Session, tenant_id: int, form_key: str, answers: dict[s
             valid = isinstance(value, str) and len(value) <= (5000 if field.type == "textarea" else 500)
             if valid:
                 value = value.strip()
-                if field.type in ("select", "radio"):
+                if field.type == "select":
+                    choices = {option: dropdown_answer(option) for option in field.options}
+                    valid = value in choices or value in choices.values()
+                    value = choices.get(value, value)
+                elif field.type == "radio":
                     valid = value in field.options
                 elif field.type == "email":
                     valid = bool(re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value))

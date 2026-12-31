@@ -38,6 +38,7 @@ class ContactUpdate(BaseModel):
 
 
 class ContactResponse(BaseModel):
+    lead_starred: bool = False
     custom_fields: Optional[dict] = None
     id: int
     tenant_id: Optional[int] = None

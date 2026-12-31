@@ -1,5 +1,5 @@
 from sqlalchemy import (
-    Column, BigInteger, Integer, String, Text, DateTime,
+    Boolean, Column, BigInteger, Integer, String, Text, DateTime,
     ForeignKey, JSON
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID   # ← ⭐ ADDED
@@ -18,6 +18,7 @@ class Contact(Base):
     tenant's B2B network.
     """
     __tablename__ = "contacts"
+    directory_entry = Column(Boolean, nullable=False, default=False, server_default="false")
     form_version_id = Column(BigInteger, nullable=True)
     custom_fields = Column(JSONB, default=dict)
 

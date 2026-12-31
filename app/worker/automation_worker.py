@@ -31,6 +31,9 @@ def start_automation_worker():
         id="automation_time_rules",
         replace_existing=True,
     )
+    from app.services.bin_expiry import purge_expired
+    scheduler.add_job(purge_expired, "interval", minutes=5, id="bin_expiry",
+                      replace_existing=True, max_instances=1, coalesce=True)
     scheduler.start()
     logger.info("Automation worker started")
 

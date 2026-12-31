@@ -151,7 +151,7 @@ def provision(db, tenant, template, enabled_modules):
             write(db, 'INSERT INTO tenant_form_assignments VALUES (:tid,:ind,:key,:v) ON CONFLICT DO NOTHING',tid=tenant.id,ind=template.key,key=key,v=cfg['version'])
 
 
-def field_catalog(db,key,tenant):
+def field_catalog(db,key,tenant, *, active_only=False):
     rows=registry(db,key,tenant)
     fields={r['field_key']:{'key':r['field_key'],'label':r['label'],'type':r['data_type'],'source':r['source_type'],'options':r['options']} for r in rows if r['table_available']}
     if tenant:
@@ -159,6 +159,9 @@ def field_catalog(db,key,tenant):
         for f in cfg['standard_fields']+cfg['fields']:
             if f['key'] in fields or (f['key'].startswith('cf_') and f['key'] not in {r['field_key'] for r in rows}):
                 fields[f['key']]={**fields.get(f['key'], {'source':'custom'}), **{k:f[k] for k in ('key','label','type','options')}}
+        if active_only:
+            current = {f['key'] for f in cfg['fields']}
+            return {k: f for k, f in fields.items() if f['source'] != 'custom' or k in current}
         # Most recently published labels for retired fields.
         history=read(db, '''SELECT DISTINCT ON (f.field_key) f.field_key, ff.config FROM form_templates t
             JOIN form_template_versions v ON v.template_id=t.id JOIN form_template_fields ff ON ff.version_id=v.id
