@@ -1,3 +1,4 @@
+import { OptionTree, parseTree, paths, type Branch } from "./OptionTree";
 import { SearchableNativeSelect } from "@/components/ui/searchable-select";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,7 @@ import { toast } from "sonner";
 import { newFieldId, type CustomField, type StandardField, type FieldType, type CustomFormController } from "@/hooks/use-custom-form";
 
 const TYPES: Array<[FieldType, string]> = [["text", "Text"], ["email", "Email"], ["phone", "Phone"], ["number", "Number"], ["date", "Date"], ["textarea", "Long text"], ["select", "Dropdown"], ["radio", "Radio buttons"], ["checkbox", "Checkbox"]];
-type Draft = CustomField & { optionsText: string };
+type Draft = CustomField & { tree: Branch[]; optionsText: string };
 type Props = { open: boolean; onOpenChange: (open: boolean) => void; title: string; controller: CustomFormController };
 
 export function CustomFormBuilderDialog({ open, onOpenChange, title, controller }: Props) {
@@ -21,7 +22,7 @@ export function CustomFormBuilderDialog({ open, onOpenChange, title, controller 
   useEffect(() => {
     if (!open) return;
     setStandard(controller.standardFields.map(f => ({...f})));
-    setDraft(controller.fields.map(f => ({ ...f, optionsText: f.options.join("\n") })));
+    setDraft(controller.fields.map(f => ({ ...f, tree: parseTree(f.options), optionsText: f.options.join("\n") })));
     setExistingKeys(new Set(controller.fields.map(f => f.key)));
   }, [open, controller.fields]);
   const change = (key: string, patch: Partial<Draft>) => setDraft(prev => prev.map(f => f.key === key ? { ...f, ...patch } : f));
@@ -30,10 +31,12 @@ export function CustomFormBuilderDialog({ open, onOpenChange, title, controller 
     if (target < 0 || target >= prev.length) return prev;
     const copy = [...prev]; [copy[index], copy[target]] = [copy[target], copy[index]]; return copy;
   });
-  const add = () => setDraft(prev => [...prev, { key: newFieldId(), label: "", type: "text", required: false, options: [], optionsText: "" }]);
+  const add = () => setDraft(prev => [...prev, { key: newFieldId(), label: "", type: "text", required: false, options: [], tree: [], optionsText: "" }]);
 
   const save = async () => {
-    const fields = draft.map(({ optionsText, ...f }) => ({ ...f, label: f.label.trim(), options: ["select", "radio"].includes(f.type) ? optionsText.split("\n").map(s => s.trim()).filter(Boolean) : [] }));
+    let fields: CustomField[];
+    try { fields = draft.map(({ optionsText, tree, ...f }) => ({ ...f, label: f.label.trim(), options: f.type === "select" ? paths(tree) : f.type === "radio" ? optionsText.split("\n").map(s => s.trim()).filter(Boolean) : [] })); }
+    catch (e) { return toast.error(e instanceof Error ? e.message : "Invalid options"); }
     if (fields.some(f => !f.label || f.label.length > 120)) return toast.error("Every field needs a label (max 120 characters).");
     if (new Set(fields.map(f => f.label.toLowerCase())).size !== fields.length) return toast.error("Field labels must be unique.");
     if (fields.some(f => ["select", "radio"].includes(f.type) && (!f.options.length || f.options.length > 50 || new Set(f.options).size !== f.options.length || f.options.some(o => o.length > 120)))) return toast.error("Choice fields need 1–50 unique options (max 120 characters each).");
@@ -68,7 +71,8 @@ export function CustomFormBuilderDialog({ open, onOpenChange, title, controller 
                 <div className="space-y-1"><Label htmlFor={`${field.key}-label`}>Label</Label><Input id={`${field.key}-label`} maxLength={120} value={field.label} disabled={saving} onChange={e => change(field.key, { label: e.target.value })} /></div>
                 <div className="space-y-1"><Label htmlFor={`${field.key}-type`}>Type</Label><SearchableNativeSelect id={`${field.key}-type`} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm" value={field.type} disabled={saving || existingKeys.has(field.key)} onChange={e => change(field.key, { type: e.target.value as FieldType })}>{TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</SearchableNativeSelect></div>
               </div>
-              {["select", "radio"].includes(field.type) && <div className="space-y-1"><Label htmlFor={`${field.key}-options`}>Options (one per line)</Label><Textarea id={`${field.key}-options`} rows={3} value={field.optionsText} disabled={saving} onChange={e => change(field.key, { optionsText: e.target.value })} /></div>}
+              {field.type === "select" && <OptionTree nodes={field.tree} disabled={saving} change={tree => change(field.key, {tree})} />}
+              {field.type === "radio" && <div className="space-y-1"><Label htmlFor={`${field.key}-options`}>Options (one per line)</Label><Textarea id={`${field.key}-options`} rows={3} value={field.optionsText} disabled={saving} onChange={e => change(field.key, { optionsText: e.target.value })} /></div>}
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={field.required} disabled={saving} onChange={e => change(field.key, { required: e.target.checked })} /> Required field</label>
             </div>
           ))}

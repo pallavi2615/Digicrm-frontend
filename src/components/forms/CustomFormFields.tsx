@@ -1,3 +1,4 @@
+import { Cascade, separator } from "./OptionTree";
 import { SearchableNativeSelect } from "@/components/ui/searchable-select";
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ export function CustomFormFields({ controller, disabled = false, className = "" 
       <Label htmlFor={id}>{field.label}{field.required && <span className="text-destructive"> *</span>}</Label>
       {field.type === "textarea" ? <Textarea id={id} value={text} rows={2} maxLength={5000} disabled={disabled} required={field.required} onChange={e => controller.setValue(field.key, e.target.value)} />
         : field.type === "checkbox" ? <label className="flex gap-2 items-center text-sm"><input id={id} type="checkbox" disabled={disabled} required={field.required} checked={value === true} onChange={e => controller.setValue(field.key, e.target.checked)} /> Yes</label>
+        : field.type === "select" && field.options.some(o => o.includes(separator)) ? <Cascade id={id} options={field.options} value={text} required={field.required} disabled={disabled} change={v => controller.setValue(field.key,v || null)} />
         : field.type === "select" ? <SearchableNativeSelect id={id} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm" value={text} disabled={disabled} required={field.required} onChange={e => controller.setValue(field.key, e.target.value)}><option value="">Select an option</option>{invalidOption && <option value={text} disabled>{text} (previous option)</option>}{field.options.map(o => <option key={o} value={o}>{o}</option>)}</SearchableNativeSelect>
         : field.type === "radio" ? <div id={id} role="group" aria-label={field.label} className="flex flex-wrap gap-3">{field.options.map(o => <label key={o} className="flex items-center gap-1.5 text-sm"><input type="radio" name={id} value={o} disabled={disabled} required={field.required} checked={text === o} onChange={() => controller.setValue(field.key, o)} />{o}</label>)}{invalidOption && <span className="text-xs text-muted-foreground">Previous value: {text}</span>}{!field.required && text && <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => controller.setValue(field.key, null)}>Clear</Button>}</div>
         : <Input id={id} type={field.type === "phone" ? "tel" : field.type} step={field.type === "number" ? "any" : undefined} maxLength={500} value={text} disabled={disabled} required={field.required} onChange={e => controller.setValue(field.key, e.target.value)} />}

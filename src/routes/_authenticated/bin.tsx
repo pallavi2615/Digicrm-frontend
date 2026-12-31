@@ -17,6 +17,7 @@ type Entry = {
   label: string;
   actor: string;
   deleted_at: string;
+  expires_at: string;
 };
 type Listing = { tabs: Record<string, string>; items: Entry[]; can_restore: boolean };
 
@@ -32,6 +33,7 @@ function Bin() {
     queryKey: ["bin", tenant ?? user?.tenant_id, user?.id],
     queryFn: () => apiFetch<Listing>("/api/v1/bin"),
     enabled: !needsTenant,
+    refetchInterval: 60000,
   });
 
   if (needsTenant) return <p className="p-6">Select a tenant to view its Bin.</p>;
@@ -44,6 +46,26 @@ function Bin() {
   const checked = rows.filter(item => selected.has(item.id));
   const counts: Record<string, number> = { all: items.length };
   for (const item of items) counts[item.source] = (counts[item.source] || 0) + 1;
+
+  const expired = (entry: Entry) => Date.parse(entry.expires_at) <= Date.now();
+  async function purge(entries: Entry[]) {
+    if (busy || !entries.length || !writable) return;
+    const target = entries.length === 1 ? entries[0].label : entries.length + " selected records";
+    if (!window.confirm("Permanently delete " + target + "? This cannot be undone.")) return;
+    setBusy(true);
+    try {
+      await apiFetch("/api/v1/bin/purge", {
+        method: "POST", body: JSON.stringify({ ids: entries.map(item => item.id) }),
+      });
+      setSelected(new Set());
+      toast.success("Deleted permanently");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Delete failed");
+    } finally {
+      await refetch().catch(() => undefined);
+      setBusy(false);
+    }
+  }
 
   async function restore(entries: Entry[]) {
     if (busy || !entries.length || !writable) return;
@@ -69,11 +91,14 @@ function Bin() {
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-semibold"><Trash2 size={22} /> Bin</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {writable ? "Restore deleted records to their original modules." : "Read-only view for the selected tenant."}
+            {writable ? "Restore records within 30 days. Expired entries are automatically deleted." : "Read-only view for the selected tenant."}
           </p>
         </div>
-        {writable && <Button disabled={busy || !checked.length} onClick={() => void restore(checked)}>
-          <ArchiveRestore size={16} /> {busy ? "Restoring…" : "Restore selected (" + checked.length + ")"}
+        {writable && <Button variant="destructive" disabled={busy || !checked.length} onClick={() => void purge(checked)}>
+          <Trash2 size={16} /> Delete permanently ({checked.length})
+        </Button>}
+        {writable && <Button disabled={busy || !checked.length || checked.some(expired)} onClick={() => void restore(checked)}>
+          <ArchiveRestore size={16} /> {"Restore selected (" + checked.length + ")"}
         </Button>}
       </div>
       <nav aria-label="Bin modules" className="flex gap-5 overflow-x-auto border-b">
@@ -94,7 +119,7 @@ function Bin() {
                 disabled={busy || !rows.length}
                 checked={!checked.length ? false : checked.length === rows.length ? true : "indeterminate"}
                 onCheckedChange={value => setSelected(new Set(value === true ? rows.map(row => row.id) : []))} /></th>}
-              {["Record", "Module", "Deleted by", "Deleted on", ...(writable ? ["Restore"] : [])].map(title =>
+              {["Record", "Module", "Deleted by", "Deleted on", "Days remaining", ...(writable ? ["Actions"] : [])].map(title =>
                 <th className="p-3 font-medium" key={title}>{title}</th>)}
             </tr>
           </thead>
@@ -112,9 +137,15 @@ function Bin() {
               <td className="p-3">{tabs[row.source]}</td>
               <td className="p-3">{row.actor}</td>
               <td className="p-3">{new Date(row.deleted_at).toLocaleString()}</td>
-              {writable && <td className="w-20 p-3"><Button size="icon" variant="ghost"
+              <td className="p-3" title={new Date(row.expires_at).toLocaleString()}>
+                {expired(row) ? "Expired" : Math.ceil((Date.parse(row.expires_at) - Date.now()) / 86400000)}
+              </td>
+              {writable && <td className="w-24 p-3"><Button size="icon" variant="ghost"
                 aria-label={"Restore " + row.label} title={"Restore to " + tabs[row.source]}
-                disabled={busy} onClick={() => void restore([row])}><ArchiveRestore size={17} /></Button></td>}
+                disabled={busy || expired(row)} onClick={() => void restore([row])}><ArchiveRestore size={17} /></Button>
+                <Button size="icon" variant="ghost" className="text-destructive" disabled={busy}
+                  aria-label={"Permanently delete " + row.label} title="Delete permanently"
+                  onClick={() => void purge([row])}><Trash2 size={17} /></Button></td>}
             </tr>
           ))}</tbody>
         </table>

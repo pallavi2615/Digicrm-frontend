@@ -1,8 +1,8 @@
 import { defineRoute } from "@/lib/router-compat";
 import { diffRolePermissions } from "@/lib/permissions";
-import { useAuth } from "@/hooks/use-auth";
+import { clearAuthStorage, useAuth } from "@/hooks/use-auth";
 import { useMutation, useQuery, useQueryClient } from "@/lib/react-data-client";
-import { useMemo, useState, useEffect } from "react";
+import { type FormEvent, useMemo, useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+  Dialog, DialogTrigger, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -28,6 +28,79 @@ export const Route = defineRoute("/_authenticated/settings")({
   head: () => ({ meta: [{ title: "Settings — DigiCRM AI" }] }),
   component: SettingsPage,
 });
+
+function ChangePasswordDialog() {
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const data = new FormData(event.currentTarget);
+    const password = String(data.get("new_password") ?? "");
+    if (!password.trim() || Array.from(password).length < 6) {
+      setError("Enter a password with at least 6 characters.");
+      return;
+    }
+    if (password !== data.get("confirm_password")) {
+      setError("The passwords don't match.");
+      return;
+    }
+    setPending(true);
+    setError("");
+    try {
+      await apiFetch("/api/v1/auth/change-password", {
+        method: "POST",
+        body: JSON.stringify({ new_password: password }),
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to change password.");
+      setPending(false);
+      return;
+    }
+    clearAuthStorage();
+    window.location.replace("/auth");
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={next => {
+      if (!pending) { setError(""); setOpen(next); }
+    }}>
+      <DialogTrigger asChild>
+        <Button type="button" variant="outline">Change password</Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Change password</DialogTitle>
+          <DialogDescription>You'll need to sign in again with your new password.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-4" onChange={() => setError("")}>
+          <div className="space-y-1.5">
+            <Label htmlFor="profile-new-password">New password</Label>
+            <Input id="profile-new-password" name="new_password" type="password"
+              autoComplete="new-password" required minLength={6} disabled={pending}
+              placeholder="At least 6 characters" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="profile-confirm-password">Confirm password</Label>
+            <Input id="profile-confirm-password" name="confirm_password" type="password"
+              autoComplete="new-password" required disabled={pending} />
+          </div>
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => {
+              setOpen(false); setError("");
+            }}>Cancel</Button>
+            <Button type="submit" disabled={pending}>
+              {pending ? "Updating…" : "Update password"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 type Role = "super_admin" | "admin" | "sales_manager" | "sales_executive";
 
@@ -115,7 +188,7 @@ interface RoleChangeListResponse {
 }
 
 function SettingsPage() {
-  const { roles, isAdmin, user: settingsUser } = useAuth();
+  const { roles, isAdmin } = useAuth();
   const qc = useQueryClient();
 
   /* ---------------- Profile (GET/PUT /users/me) ---------------- */
@@ -285,11 +358,6 @@ function SettingsPage() {
         <p className="text-muted-foreground text-sm mt-1">
           Manage your profile and workspace preferences.
         </p>
-        {settingsUser?.role === "admin" && (
-          <Button asChild intent="outline" className="mt-3">
-            <a href="/settings-form-configuration">Form Configuration</a>
-          </Button>
-        )}
       </div>
 
       {/* ============ PROFILE CARD ============ */}
@@ -327,14 +395,17 @@ function SettingsPage() {
               <Input value={phone} onChange={(e) => setPhone(e.target.value)} />
             </div>
           </div>
-          <Button intent="primary" onClick={() => saveProfile.mutate()} disabled={saveProfile.isPending}>
-            {saveProfile.isPending ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Save className="mr-2 h-4 w-4" />
-            )}
-            Save changes
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button intent="primary" onClick={() => saveProfile.mutate()} disabled={saveProfile.isPending}>
+              {saveProfile.isPending ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Save className="mr-2 h-4 w-4" />
+              )}
+              Save changes
+            </Button>
+            <div className="ml-auto"><ChangePasswordDialog /></div>
+          </div>
         </CardContent>
       </Card>
 

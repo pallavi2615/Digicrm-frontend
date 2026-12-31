@@ -5888,7 +5888,6 @@ import { CopyField } from "@/components/dynamic/ColumnCustomizer";
 
 const VALID_STATUSES = ["new", "attempt_to_call", "call_again", "contacted", "qualified", "proposal_sent", "won", "lost"];
 
-const PRIORITY_TAG = "priority";
 const MANAGER_ROLES = ["manager", "sales_manager"];
 const EXECUTIVE_ROLES = ["executive", "sales_executive"];
 const STATUS_OPTIONS = [
@@ -5999,10 +5998,6 @@ interface ContactLite {
   phone: string | null;
   designation: string | null;
   company_id?: number | null;
-}
-
-interface ContactFull extends ContactLite {
-  tags?: string[];
 }
 
 interface CompanyLite {
@@ -6288,33 +6283,8 @@ function getUserDisplayName(
 }
 
 
-async function findContactForLead(lead: Lead): Promise<ContactFull | null> {
-  if (lead.contact_id) {
-    try {
-      return await apiFetch<ContactFull>(`/api/v1/contacts/${lead.contact_id}`);
-    } catch { }
-  }
-  const email = lead.email?.trim();
-  if (!email) return null;
-  try {
-    const res = await apiFetch<ContactFull[] | { items: ContactFull[] }>(
-      `/api/v1/contacts?search=${encodeURIComponent(email)}&limit=50`
-    );
-    const list = Array.isArray(res) ? res : res.items ?? [];
-    return list.find((c) => c.email?.toLowerCase() === email.toLowerCase()) ?? null;
-  } catch {
-    return null;
-  }
-}
-
 async function setLeadPriority(lead: Lead, on: boolean): Promise<void> {
   const full = await fetchLeadDetail(lead);
-  const contact = full.status === "won" ? await findContactForLead(full) : null;
-  if (contact) {
-    const tags = (contact.tags ?? []).filter(t => t !== PRIORITY_TAG);
-    if (on) tags.push(PRIORITY_TAG);
-    await apiFetch(`/api/v1/contacts/${contact.id}`, {method:"PUT",body:JSON.stringify({tags})});
-  }
   await apiFetch(`/api/v1/leads/${lead.id}`, {
     method: "PUT",
     body: JSON.stringify({
@@ -6623,6 +6593,7 @@ const renameLeadStatus = useMutation({
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
 
   const invalidateLeadRelated = () => {
+    qc.invalidateQueries({ queryKey: ["contacts-stats"] });
     qc.invalidateQueries({ queryKey: ["leads"] });
     qc.invalidateQueries({ queryKey: ["contacts"] });
     qc.invalidateQueries({ queryKey: ["companies"] });

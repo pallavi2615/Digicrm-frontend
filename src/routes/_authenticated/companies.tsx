@@ -1269,6 +1269,7 @@ function CompaniesPage() {
       });
     },
     onSuccess: () => {
+      if (!editing) { setSearch(""); setPage(1); setTileFilter("all"); setDebouncedSearch(""); }
       toast.success(editing ? "Company updated" : "Company created");
       refreshAll();
       setOpen(false); setEditing(null); setForm(empty);
@@ -1289,6 +1290,7 @@ function CompaniesPage() {
   const importCsv = useMutation({
     mutationFn: async (file: File) => apiUpload<ImportResult>(`${BASE}/import`, await csvPayload(file)),
     onSuccess: (result) => {
+      if (result.imported > 0) { setSearch(""); setPage(1); setTileFilter("all"); setDebouncedSearch(""); }
       setImportResult(result);
       refreshAll();
     },

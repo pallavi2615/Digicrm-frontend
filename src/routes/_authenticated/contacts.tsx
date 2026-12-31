@@ -559,6 +559,7 @@ interface Contact {
   linkedin_url?: string | null;
   avatar_url?: string | null;
   owner_id?: number | null;
+  lead_starred?: boolean;
   tags?: string[];
   status?: string;
   created_at: string;
@@ -589,7 +590,7 @@ interface ImportResult {
 const empty = { first_name: "", last_name: "", email: "", phone: "", designation: "", linkedin_url: "", company_id: "", notes: "" };
 const nullIfEmpty = (v: string) => (v.trim() === "" ? null : v.trim());
 const contactName = (c: Contact) => `${c.first_name} ${c.last_name ?? ""}`.trim();
-const isPriorityContact = (c: Contact) => !!c.tags?.includes(PRIORITY_TAG);
+const isPriorityContact = (c: Contact) => !!c.lead_starred || !!c.tags?.includes(PRIORITY_TAG);
 
 const PANEL = "rounded-2xl border border-border/60 bg-card shadow-sm";
 
@@ -715,8 +716,8 @@ function ContactsPage() {
     const rawItems = contactsData?.items ?? [];
     // Priority waale contacts ko sabse upar laane ke liye sorting
     return [...rawItems].sort((a, b) => {
-      const aPriority = a.tags?.includes("priority") ? 1 : 0;
-      const bPriority = b.tags?.includes("priority") ? 1 : 0;
+      const aPriority = isPriorityContact(a) ? 1 : 0;
+      const bPriority = isPriorityContact(b) ? 1 : 0;
       return bPriority - aPriority;
     });
 }, [contactsData]);
@@ -753,6 +754,7 @@ function ContactsPage() {
       return apiFetch<Contact>(BASE, { method: "POST", body: JSON.stringify(payload) });
     },
     onSuccess: () => {
+      if (!editing) { setSearch(""); setPage(1); setTileFilter("all"); setCompanyFilter("all"); }
       toast.success(editing ? "Contact updated" : "Contact created");
       qc.invalidateQueries({ queryKey: ["contacts"] });
       qc.invalidateQueries({ queryKey: ["contacts-stats"] });
@@ -770,6 +772,7 @@ function ContactsPage() {
   const importCsv = useMutation({
     mutationFn: async (file: File) => apiUpload<ImportResult>(`${BASE}/import`, await csvPayload(file)),
     onSuccess: (result) => {
+      if (result.imported > 0) { setSearch(""); setPage(1); setTileFilter("all"); setCompanyFilter("all"); }
       setImportResult(result);
       qc.invalidateQueries({ queryKey: ["contacts"] });
       qc.invalidateQueries({ queryKey: ["contacts-stats"] });

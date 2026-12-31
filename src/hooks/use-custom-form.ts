@@ -48,6 +48,17 @@ export function useCustomForm({ formKey, open, recordId, stored }: Options) {
     if (!tenant) { setError("Select a tenant workspace first."); return; }
     apiFetch<CustomFormConfig>(endpoint).then(data => {
       if (attempt !== generation.current) return;
+      // Resolve stored leaf-first answers to the configured path when editing.
+      setValues(previous => {
+        const next = { ...previous };
+        for (const field of data.fields) {
+          const saved = previous[field.key];
+          if (field.type !== "select" || typeof saved !== "string" || field.options.includes(saved)) continue;
+          const path = field.options.find(o => o.includes(" › ") && o.split(" › ").reverse().join(", ") === saved);
+          if (path) next[field.key] = path;
+        }
+        return next;
+      });
       setConfig(data);
       setLoaded(session);
     }).catch((err: unknown) => {
